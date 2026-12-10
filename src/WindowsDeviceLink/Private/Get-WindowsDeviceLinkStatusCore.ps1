@@ -131,6 +131,7 @@ function Get-WindowsDeviceLinkStatusCore {
         FirmwarePresentNames=$firmwarePresentNames; FirmwareError=$firmwareError; CloudChecked=$cloudChecked; AssociationPresent=$associationPresent; AssociationState=$associationState
         AssociationId=if($association){$association.Id}else{$null}; TenantId=if($association){$association.TenantId}elseif($Online -and $TenantId){$TenantId}else{$null}
         ManagedDeviceId=if($association){$association.ManagedDeviceId}else{$null}; ManagedDeviceName=if($association){$association.ManagedDeviceName}else{$null}
+        AssignedDeviceName=if($association){$association.AssignedDeviceName}else{$null}; AssignedDeviceNameKnown=if($association){[bool]$association.AssignedDeviceNameKnown}else{$false}
         PreassociationDateTime=if($association){$association.PreassociationDateTime}else{$null}; AssociationDateTime=if($association){$association.AssociationDateTime}else{$null}
         EnrolledDateTime=if($association){$association.EnrolledDateTime}else{$null}; LastContactedDateTime=if($association){$association.LastContactedDateTime}else{$null}
         DevicePreparationPolicyId=if($association){$association.DevicePreparationPolicyId}else{$null}; AssociationError=$associationError

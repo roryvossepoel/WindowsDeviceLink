@@ -694,7 +694,6 @@ function Show-WindowsDeviceLink {
     $assignedNameInput.Font = New-GuiFont -Size 8.5 -Style Regular
     $assignedNameInput.Location = [System.Drawing.Point]::new(660,12)
     $assignedNameInput.Size = [System.Drawing.Size]::new(220,28)
-    $assignedNameInput.MaxLength = 63
     $assignedNameInput.Enabled = $false
     $assignedNameRow.Controls.Add($assignedNameInput)
     $toolTip.SetToolTip($assignedNameInput,'Optional literal computer name. Leave blank for no name change; blank never clears a name.')

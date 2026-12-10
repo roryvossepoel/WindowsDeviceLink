@@ -20,10 +20,11 @@ Get-Help Show-WindowsDeviceLink -Full
 | `Get-WindowsDeviceLinkRepairPlan` | Return a non-destructive repair recommendation for the observed lifecycle state. |
 | `Get-WindowsDeviceLinkStatus` | Combine runtime, identity, firmware and optional tenant-side diagnostics. |
 | `Initialize-WindowsDeviceLink` | Safely initialize pre-association and optionally complete association with explicit `-Associate`. |
-| `Register-WindowsDeviceLink` | Explicitly create a tenant-side pre-association directly or through a webhook. |
+| `Register-WindowsDeviceLink` | Explicitly create a tenant-side pre-association directly or through a webhook; optional `-DeviceName` in Direct mode. |
 | `Remove-WindowsDeviceLinkAssociation` | Remove a tenant-side Device Association record. |
 | `Reset-WindowsDeviceLinkFirmwareState` | Reset and immediately verify local DeviceLink UEFI identity state. |
-| `Set-WindowsDeviceLinkTenant` | Apply New/no-op in Direct mode or New/no-op/verified Move in Backend mode. |
+| `Set-WindowsDeviceLinkDeviceName` | Assign and verify a name on an explicitly selected pre-associated record (Direct mode). |
+| `Set-WindowsDeviceLinkTenant` | Apply New/no-op in Direct mode or New/no-op/verified Move in Backend mode; optional `-DeviceName` in Direct mode. |
 | `Show-WindowsDeviceLink` | Open the Windows 11 or WinPE operator GUI. Native completion remains disabled in WinPE. |
 | `Test-WindowsDeviceLinkAssociationJwt` | Validate local association JWT structure, time and identity correlation without exposing the raw JWT. |
 | `Test-WindowsDeviceLinkDiscovery` | Perform read-only native DeviceLink association discovery. |

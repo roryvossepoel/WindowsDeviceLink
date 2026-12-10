@@ -13,7 +13,11 @@ $legacySettings = @(
     'WINDOWSDEVICELINK_CLIENT_SECRET','WINDOWSDEVICELINK_API_KEY'
 )
 $saved = @{}
-foreach ($name in @($setting) + $legacySettings) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+$savedPresence = @{}
+foreach ($name in @($setting) + $legacySettings) {
+    $savedPresence[$name] = [Environment]::GetEnvironmentVariables().Contains($name)
+    $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+}
 $tenantA = '11111111-1111-1111-1111-111111111111'
 $tenantB = '22222222-2222-2222-2222-222222222222'
 $clientA = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
@@ -43,7 +47,8 @@ function New-ValidConfiguration {
 }
 
 function Set-TestLegacyConfiguration {
-    foreach ($name in @($setting) + $legacySettings) { [Environment]::SetEnvironmentVariable($name,$null) }
+    foreach ($name in @($setting) + $legacySettings) { Remove-Item -LiteralPath ('Env:'+$name) -ErrorAction SilentlyContinue }
+    Assert-True (-not [Environment]::GetEnvironmentVariables().Contains($setting)) 'Legacy fixture must remove the JSON setting rather than leave an explicitly empty value.'
     # Duplicates and mixed delimiters are accepted by the historical set reader.
     $env:WINDOWSDEVICELINK_ALLOWED_TENANTS = "$tenantA; $tenantB,$tenantA"
     $env:WINDOWSDEVICELINK_CLIENT_ID = $clientA.ToUpperInvariant()
@@ -62,7 +67,7 @@ function Assert-CurrentConfigurationRejected([string]$Message) {
 }
 
 try {
-    foreach ($name in $legacySettings) { [Environment]::SetEnvironmentVariable($name,$null) }
+    foreach ($name in $legacySettings) { Remove-Item -LiteralPath ('Env:'+$name) -ErrorAction SilentlyContinue }
     Set-TestConfiguration (New-ValidConfiguration)
     $configuration=Get-WindowsDeviceLinkBackendConfiguration
     Assert-True ($configuration.Tenants.Count -eq 2) 'Both configured tenants were not loaded.'
@@ -118,33 +123,51 @@ try {
     foreach ($secret in @('legacy-certificate-value-not-returned','legacy-password-not-returned','legacy-api-key-not-returned')) {
         Assert-True (-not $serialized.Contains($secret)) 'Normalized legacy configuration exposed a credential value.'
     }
+    $env:WINDOWSDEVICELINK_TENANT_NAMES_JSON=" `t`r`n"+$env:WINDOWSDEVICELINK_TENANT_NAMES_JSON
+    $configuration=Get-WindowsDeviceLinkBackendConfiguration
+    Assert-True ($configuration.Tenants[$tenantA].Name -eq 'Tenant Alpha' -and $configuration.Tenants[$tenantB].Name -eq 'Tenant Beta') 'Leading JSON whitespace prevented a valid legacy name object from loading.'
 
-    [Environment]::SetEnvironmentVariable('WINDOWSDEVICELINK_TENANT_NAMES_JSON',$null)
+    Remove-Item -LiteralPath 'Env:WINDOWSDEVICELINK_TENANT_NAMES_JSON' -ErrorAction SilentlyContinue
     $configuration=Get-WindowsDeviceLinkBackendConfiguration
     Assert-True ($configuration.Tenants[$tenantA].Name -eq $tenantA) 'Missing legacy friendly names must retain the tenant-ID display fallback.'
+    $env:WINDOWSDEVICELINK_TENANT_NAMES_JSON='{}'
+    $configuration=Get-WindowsDeviceLinkBackendConfiguration
+    Assert-True ($configuration.Tenants[$tenantA].Name -eq $tenantA -and $configuration.Tenants[$tenantB].Name -eq $tenantB) 'An empty legacy name object must retain the tenant-ID display fallback.'
     $env:WINDOWSDEVICELINK_DEFAULT_TENANT_ID=$tenantB
     Assert-True ((Get-WindowsDeviceLinkBackendConfiguration).DefaultTenantId -eq $tenantB) 'An explicitly configured allowed legacy default was not preserved.'
 
     $env:WINDOWSDEVICELINK_CLIENT_SECRET='legacy-secret-not-returned'
     Assert-True ((Get-WindowsDeviceLinkBackendConfiguration).Tenants[$tenantA].AuthenticationProfile.Method -eq 'Certificate') 'A client secret displaced a configured legacy certificate.'
-    [Environment]::SetEnvironmentVariable('WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64',$null)
+    Remove-Item -LiteralPath 'Env:WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64' -ErrorAction SilentlyContinue
     $configuration=Get-WindowsDeviceLinkBackendConfiguration
     Assert-True ($configuration.Tenants[$tenantA].AuthenticationProfile.Method -eq 'ClientSecret' -and $configuration.Tenants[$tenantA].AuthenticationProfile.CredentialSetting -eq 'WINDOWSDEVICELINK_CLIENT_SECRET') 'The legacy client-secret fallback was not preserved.'
 
-    foreach ($mutation in @(
-        { $env:WINDOWSDEVICELINK_ALLOWED_TENANTS='' },
-        { $env:WINDOWSDEVICELINK_ALLOWED_TENANTS='not-a-tenant' },
-        { $env:WINDOWSDEVICELINK_ALLOWED_TENANTS=[guid]::Empty.ToString() },
-        { $env:WINDOWSDEVICELINK_CLIENT_ID='not-an-application' },
-        { $env:WINDOWSDEVICELINK_TENANT_NAMES_JSON='{bad json' },
-        { $env:WINDOWSDEVICELINK_TENANT_NAMES_JSON='[]' },
-        { $env:WINDOWSDEVICELINK_TENANT_NAMES_JSON=@{ $tenantA='Duplicate';$tenantB='duplicate' } | ConvertTo-Json -Compress },
-        { $env:WINDOWSDEVICELINK_TENANT_NAMES_JSON=@{ $tenantA=@{name='Not a string'} } | ConvertTo-Json -Depth 4 -Compress },
-        { $env:WINDOWSDEVICELINK_DEFAULT_TENANT_ID='cccccccc-cccc-cccc-cccc-cccccccccccc' }
+    foreach ($case in @(
+        @{Name='missing allow list';Setting='WINDOWSDEVICELINK_ALLOWED_TENANTS';Value=$null},
+        @{Name='blank allow list';Setting='WINDOWSDEVICELINK_ALLOWED_TENANTS';Value=' '},
+        @{Name='invalid tenant GUID';Setting='WINDOWSDEVICELINK_ALLOWED_TENANTS';Value='not-a-tenant'},
+        @{Name='empty tenant GUID';Setting='WINDOWSDEVICELINK_ALLOWED_TENANTS';Value=([guid]::Empty).ToString()},
+        @{Name='invalid client GUID';Setting='WINDOWSDEVICELINK_CLIENT_ID';Value='not-an-application'},
+        @{Name='malformed name map';Setting='WINDOWSDEVICELINK_TENANT_NAMES_JSON';Value='{bad json'},
+        @{Name='array instead of name object';Setting='WINDOWSDEVICELINK_TENANT_NAMES_JSON';Value='[]'},
+        @{Name='singleton array instead of name object';Setting='WINDOWSDEVICELINK_TENANT_NAMES_JSON';Value=('[{"'+$tenantA+'":"Tenant Alpha"}]')},
+        @{Name='null instead of name object';Setting='WINDOWSDEVICELINK_TENANT_NAMES_JSON';Value='null'},
+        @{Name='scalar instead of name object';Setting='WINDOWSDEVICELINK_TENANT_NAMES_JSON';Value='42'},
+        @{Name='string instead of name object';Setting='WINDOWSDEVICELINK_TENANT_NAMES_JSON';Value='"Tenant Alpha"'},
+        @{Name='duplicate case-insensitive friendly names';Setting='WINDOWSDEVICELINK_TENANT_NAMES_JSON';Value=(@{ $tenantA='Duplicate';$tenantB='duplicate' } | ConvertTo-Json -Compress)},
+        @{Name='non-string tenant name';Setting='WINDOWSDEVICELINK_TENANT_NAMES_JSON';Value=(@{ $tenantA=@{name='Not a string'} } | ConvertTo-Json -Depth 4 -Compress)},
+        @{Name='default outside allow list';Setting='WINDOWSDEVICELINK_DEFAULT_TENANT_ID';Value='cccccccc-cccc-cccc-cccc-cccccccccccc'}
     )) {
         Set-TestLegacyConfiguration
-        & $mutation
-        Assert-CurrentConfigurationRejected 'Invalid legacy settings must fail before Graph access.'
+        if ($null -eq $case.Value) {
+            Remove-Item -LiteralPath ('Env:'+$case.Setting) -ErrorAction SilentlyContinue
+            Assert-True (-not [Environment]::GetEnvironmentVariables().Contains($case.Setting)) "Invalid-case fixture did not remove the setting: $($case.Name)."
+        }
+        else {
+            [Environment]::SetEnvironmentVariable($case.Setting,[string]$case.Value)
+            Assert-True ([Environment]::GetEnvironmentVariable($case.Setting) -ceq [string]$case.Value) "Invalid-case fixture did not apply its value: $($case.Name)."
+        }
+        Assert-CurrentConfigurationRejected "Invalid legacy settings must fail before Graph access: $($case.Name)."
     }
     Write-Host 'PASS: legacy fixed setting names, exact allow list, friendly names, certificate-first auth, explicit default and fail-closed validation'
 
@@ -168,6 +191,9 @@ try {
     Write-Host 'PASS: explicit JSON is authoritative; malformed, blank and invalid JSON never fall back to legacy configuration'
 }
 finally {
-    foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name,$saved[$name]) }
+    foreach ($name in $saved.Keys) {
+        if ($savedPresence[$name]) { [Environment]::SetEnvironmentVariable($name,$saved[$name]) }
+        else { Remove-Item -LiteralPath ('Env:'+$name) -ErrorAction SilentlyContinue }
+    }
 }
 

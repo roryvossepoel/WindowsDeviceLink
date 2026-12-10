@@ -148,10 +148,15 @@ $settings=@(
     'WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64','WINDOWSDEVICELINK_CERTIFICATE_PASSWORD','WINDOWSDEVICELINK_CLIENT_SECRET'
 )
 $saved=@{}
-foreach ($name in $settings) { $saved[$name]=[Environment]::GetEnvironmentVariable($name) }
+$savedPresence=@{}
+foreach ($name in $settings) {
+    $savedPresence[$name]=[Environment]::GetEnvironmentVariables().Contains($name)
+    $saved[$name]=[Environment]::GetEnvironmentVariable($name)
+}
 $rsa=$null
 try {
-    foreach ($name in $settings) { [Environment]::SetEnvironmentVariable($name,$null) }
+    foreach ($name in $settings) { Remove-Item -LiteralPath ('Env:'+$name) -ErrorAction SilentlyContinue }
+    Assert-LegacyRuntime (-not [Environment]::GetEnvironmentVariables().Contains('WINDOWSDEVICELINK_CONFIGURATION_JSON')) 'Legacy runtime fixture must remove the JSON setting rather than leave an explicitly empty value.'
     $rsa=[Security.Cryptography.RSA]::Create(2048)
     $certificateRequest=[Security.Cryptography.X509Certificates.CertificateRequest]::new(
         'CN=WindowsDeviceLink-Legacy-Offline-Test',$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1
@@ -194,7 +199,8 @@ try {
     $env:WINDOWSDEVICELINK_CONFIGURATION_JSON=' '
     $invalid=Invoke-LegacyTestHandler 'Set-WindowsDeviceLinkDeviceName' (New-LegacyNameRequest)
     Assert-LegacyRuntime ($invalid.StatusCode -eq 500 -and $invalid.Calls.Count -eq 0) 'Invalid explicit JSON silently fell back to the legacy allow list.'
-    [Environment]::SetEnvironmentVariable('WINDOWSDEVICELINK_CONFIGURATION_JSON',$null)
+    Remove-Item -LiteralPath 'Env:WINDOWSDEVICELINK_CONFIGURATION_JSON' -ErrorAction SilentlyContinue
+    Assert-LegacyRuntime (-not [Environment]::GetEnvironmentVariables().Contains('WINDOWSDEVICELINK_CONFIGURATION_JSON')) 'Legacy runtime fixture did not restore the absence of the JSON setting.'
     Write-Host 'PASS: legacy allow-list isolation and explicit-JSON failure before authentication or mutation'
 
     $env:WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64=[Convert]::ToBase64String($global:wdlLegacyTest_Certificate.Export([Security.Cryptography.X509Certificates.X509ContentType]::Pfx,$global:wdlLegacyTest_Password))
@@ -209,7 +215,7 @@ try {
     $failed=$false
     try { $null=Get-WindowsDeviceLinkBackendGraphToken -TenantId $global:wdlLegacyTest_TenantA } catch { $failed=$true }
     Assert-LegacyRuntime ($failed -and $global:wdlLegacyTest_HttpCalls.Count -eq 0) 'A malformed configured legacy certificate downgraded to client-secret authentication.'
-    [Environment]::SetEnvironmentVariable('WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64',$null)
+    Remove-Item -LiteralPath 'Env:WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64' -ErrorAction SilentlyContinue
     $global:wdlLegacyTest_CredentialMode='ClientSecret'
     $lookup=Invoke-LegacyTestHandler 'Lookup-WindowsDeviceLink' $lookupRequest
     Assert-LegacyRuntime ($lookup.StatusCode -eq 200 -and $lookup.Body.success -eq $true) 'Legacy client-secret fallback failed when the certificate was absent.'
@@ -233,5 +239,8 @@ try {
 finally {
     if ($global:wdlLegacyTest_Certificate) { $global:wdlLegacyTest_Certificate.Dispose() }
     if ($rsa) { $rsa.Dispose() }
-    foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name,$saved[$name]) }
+    foreach ($name in $saved.Keys) {
+        if ($savedPresence[$name]) { [Environment]::SetEnvironmentVariable($name,$saved[$name]) }
+        else { Remove-Item -LiteralPath ('Env:'+$name) -ErrorAction SilentlyContinue }
+    }
 }

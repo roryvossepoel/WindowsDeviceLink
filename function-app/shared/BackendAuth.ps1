@@ -130,6 +130,10 @@ function Get-WindowsDeviceLinkLegacyBackendConfiguration {
     $namesRaw = [Environment]::GetEnvironmentVariable('WINDOWSDEVICELINK_TENANT_NAMES_JSON')
     if (-not [string]::IsNullOrWhiteSpace($namesRaw)) {
         if ([Text.Encoding]::UTF8.GetByteCount($namesRaw) -gt 1MB) { throw 'The legacy tenant-name map exceeds 1 MiB.' }
+        # ConvertFrom-Json handles root arrays differently across PS versions and
+        # -is [pscustomobject] can also match wrapped pipeline arrays. Require the
+        # JSON object root before conversion so arrays cannot become name maps.
+        if (-not $namesRaw.TrimStart().StartsWith('{')) { throw 'WINDOWSDEVICELINK_TENANT_NAMES_JSON must be a tenant-ID to name JSON object.' }
         try { $nameMap = $namesRaw | ConvertFrom-Json -ErrorAction Stop }
         catch { throw 'WINDOWSDEVICELINK_TENANT_NAMES_JSON is not valid JSON.' }
         if ($nameMap -isnot [pscustomobject]) { throw 'WINDOWSDEVICELINK_TENANT_NAMES_JSON must be a tenant-ID to name JSON object.' }

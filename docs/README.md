@@ -7,7 +7,7 @@
 | Install the module or troubleshoot runtime support | [Installation](INSTALLATION.md) |
 | Find the right command for a task | [FAQ and common operations](FAQ.md) |
 | Use the operator interface | [GUI guide](GUI.md) |
-| Assign an individual name in the source candidate | [Assigned device names](ASSIGNED-DEVICE-NAME-PLAN.md) |
+| Assign an individual device name | [Assigned device names](ASSIGNED-DEVICE-NAME-PLAN.md) |
 | Prepare devices before Windows installation | [WinPE workflow](WINPE-WORKFLOW.md) |
 | Choose tenant scope and authentication | [Direct and Backend modes](TENANT-ASSIGNMENT-MODES.md) |
 | Deploy the recommended multitenant backend | [Azure Function backend](AZURE-BACKEND.md) |
@@ -37,7 +37,7 @@
 ## Release status
 
 - [Published 1.0.0](releases/1.0.0.md)
-- [Prepared 1.1.0](releases/1.1.0.md)
+- [1.1.0 release notes](releases/1.1.0.md)
 - [Unreleased changes](releases/unreleased.md)
 - [Release procedure](RELEASING.md)
 

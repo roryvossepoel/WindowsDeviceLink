@@ -1,7 +1,7 @@
 # Current validation and polish checklist
 
 Reviewed: 2026-12-10 for 1.1.0 preparation; the earlier stable Gallery smoke evidence is retained.
-Current published and live-tested stable Gallery package: `1.0.0`.
+Most recent recorded operator Gallery install/import/GUI smoke test: `1.0.0`.
 
 This checklist separates current passes, earlier evidence, remaining live checks and
 optional polish. [TESTING.md](../TESTING.md#published-0121-preview1-windows-11-amd64-validation)
@@ -24,7 +24,7 @@ not marked Pass merely because the release scope has been narrowed.
 - [x] Retain automated coverage for other named routes and compatibility in both directions.
 - [x] Prepare stable `1.1.0` manifest metadata and curated release notes for naming, compatibility and filtered lookups.
 - [x] Use synthetic public examples and review changes for operational organization, tenant, account and device information.
-- [ ] Require successful Module CI for the exact release-preparation candidate and merged main commit.
+- [x] Require successful Module CI for the exact release-preparation candidate and merged main commit (CI #570 and #571); the final publication source must also pass.
 - [ ] Create immutable GitHub release/tag `v1.1.0` and attach the matching deployable Function package.
 - [ ] Publish the same immutable tag to the PowerShell Gallery.
 - [ ] Install the actual Gallery `1.1.0` package and record import, version and GUI startup.

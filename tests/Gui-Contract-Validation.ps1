@@ -491,7 +491,7 @@ foreach ($case in $nameCases) {
         param($case, $nameScript, $nameTenantA, $nameTenantB, $nameAssociationId)
         . $nameScript
         $backendMode = [bool]$case.Backend
-        $backendCapabilities = if ($case.Legacy) { @('TenantCatalog') } else { @('TenantCatalog','AssignedDeviceName') }
+        $backendCapabilities = if ($case.Legacy) { @('TenantCatalog','MultitenantLookup','Reconcile','Offboarding') } else { @('TenantCatalog','AssignedDeviceName') }
         $usesInteractiveUserAuthentication = -not $backendMode
         $hasDirectTenantCatalog = [bool]$case.Catalog
         $Method = [string]$case.Method
@@ -540,6 +540,56 @@ foreach ($case in $nameCases) {
     Write-Host "PASS: $($case.Name)"
 }
 
+# An older backend still opens the same dashboard. Run the actual capability
+# policy to prove that missing naming support disables only the naming controls.
+$legacyCapabilityDefinitions = foreach ($name in @('Set-GuiCapabilities','Get-GuiAssignedNameAvailability','Test-GuiLocalResetAvailable')) {
+    $definition = $command.ScriptBlock.Ast.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+    }, $true)
+    if (-not $definition) { throw "FAIL: GUI capability function '$name' was not found." }
+    $definition.Extent.Text
+}
+$legacyCapabilityScript = [scriptblock]::Create($legacyCapabilityDefinitions -join [Environment]::NewLine)
+foreach ($present in @($false,$true)) {
+    & {
+        param($present,$legacyCapabilityScript,$nameTenantA,$nameAssociationId)
+        . $legacyCapabilityScript
+        $backendMode=$true
+        $backendCapabilities=@('TenantCatalog','MultitenantLookup','Reconcile','Offboarding')
+        $hasDirectTenantCatalog=$false; $usesInteractiveUserAuthentication=$false; $Method=$null
+        $script:WdlGuiSessionAuthenticated=$false; $script:WdlGuiSessionTenantId=$null
+        $script:WdlGuiSupport=[pscustomobject]@{Supported=$true;Environment='Windows'}
+        $script:WdlGuiLocalAssociation=[pscustomobject]@{FirmwareState='2/4'}
+        $script:WdlGuiCloudStatus=[pscustomobject]@{
+            AssociationPresent=$present; AssociationState=$(if ($present) {'preassociated'} else {'NotAssociated'})
+            TenantId=$(if ($present) {$nameTenantA} else {$null}); AssociationId=$(if ($present) {$nameAssociationId} else {$null})
+            SerialNumber='SYNTHETIC-SERIAL'; ManagedDeviceId=$null; AssociationError=$null
+            AssignedDeviceName=$null; AssignedDeviceNameKnown=$false; ManagedDeviceName=$null
+        }
+        function Get-SelectedTenantId { $nameTenantA }
+        foreach ($buttonName in @('btnRefresh','btnSignIn','btnOnline','btnExport','btnAssign','btnAssociate','btnCloudOffboard','btnLocalOffboard','btnFullOffboard','btnUpdateName','btnAssociateHost')) {
+            Set-Variable -Name $buttonName -Value ([pscustomobject]@{Enabled=$false})
+        }
+        $assignedNameInput=[pscustomobject]@{Text='';Enabled=$true}
+        $assignedNameDescription=[pscustomobject]@{Text=''}
+        $toolTip=[pscustomobject]@{}
+        $toolTip | Add-Member ScriptMethod SetToolTip { param($Control,$Message) }
+        Set-GuiCapabilities
+        if (-not $btnRefresh.Enabled -or -not $btnOnline.Enabled -or -not $btnExport.Enabled -or -not $btnAssociate.Enabled) {
+            throw 'FAIL: The old backend lost existing refresh, export or association controls.'
+        }
+        if ($btnAssign.Enabled -ne (-not $present) -or $btnCloudOffboard.Enabled -ne $present -or
+            $btnFullOffboard.Enabled -ne $present -or $btnLocalOffboard.Enabled -ne (-not $present)) {
+            throw 'FAIL: The old backend changed the existing registration/offboarding availability.'
+        }
+        if ($assignedNameInput.Enabled -or $btnUpdateName.Enabled -or $assignedNameDescription.Text -notlike '*Update the Function App*') {
+            throw 'FAIL: The old backend must disable only naming with an actionable explanation.'
+        }
+    } $present $legacyCapabilityScript $nameTenantA $nameAssociationId
+}
+Write-Host 'PASS: older Backend capabilities preserve existing dashboard controls while disabling naming'
+
 # Exercise actual click handlers and intercept only their cmdlet/UI boundaries.
 $nameHandlerCases = @(
     @{ Name='Backend Apply name routing'; Backend=$true; Action='Apply'; Core=1; Cleared=$true },
@@ -551,12 +601,14 @@ $nameHandlerCases = @(
     @{ Name='Backend pre-associate with name'; Backend=$true; Action='Assign'; Assignment=1; Cleared=$true },
     @{ Name='Backend pre-associate name failure'; Backend=$true; Action='Assign'; NameFailed=$true; Assignment=1; Cleared=$false; Error=$true },
     @{ Name='Backend pre-associate old server'; Backend=$true; Action='Assign'; Legacy=$true; Assignment=0; Cleared=$false; Error=$true },
+    @{ Name='Legacy Backend pre-associate without name'; Backend=$true; Action='Assign'; Legacy=$true; EmptyName=$true; Assignment=1; Cleared=$false; MissingNameResult=$true },
     @{ Name='Backend pre-associate cancelled'; Backend=$true; Action='Assign'; Cancel=$true; Assignment=0; Cleared=$false },
     @{ Name='Backend Associate verified name'; Backend=$true; Action='Associate'; Assignment=1; Completion=1; Cleared=$true },
     @{ Name='Backend Associate name failure'; Backend=$true; Action='Associate'; NameFailed=$true; Assignment=1; Completion=0; Cleared=$false; Error=$true },
     @{ Name='Backend Associate missing name result'; Backend=$true; Action='Associate'; MissingNameResult=$true; Assignment=1; Completion=0; Cleared=$false; Error=$true },
     @{ Name='Backend Associate assignment failed'; Backend=$true; Action='Associate'; AssignmentFailed=$true; Assignment=1; Completion=0; Cleared=$false; Error=$true },
     @{ Name='Backend Associate old server'; Backend=$true; Action='Associate'; Legacy=$true; Assignment=0; Completion=0; Cleared=$false; Error=$true },
+    @{ Name='Legacy Backend Associate without name'; Backend=$true; Action='Associate'; Legacy=$true; EmptyName=$true; Assignment=1; Completion=1; Cleared=$false; MissingNameResult=$true },
     @{ Name='Backend Associate in WinPE'; Backend=$true; Action='Associate'; WinPE=$true; Assignment=0; Completion=0; Cleared=$false; Error=$true },
     @{ Name='Backend Associate cancelled'; Backend=$true; Action='Associate'; Cancel=$true; Assignment=0; Completion=0; Cleared=$false },
     @{ Name='Backend busy action'; Backend=$true; Action='Apply'; Busy=$true; Core=0; Cleared=$false }
@@ -565,7 +617,7 @@ foreach ($case in $nameHandlerCases) {
     & {
         param($case, $nameScript, $nameTenantA, $nameTenantB, $nameAssociationId)
         . $nameScript
-        $backendMode=[bool]$case.Backend; $backendCapabilities=if ($case.Legacy) { @() } else { @('AssignedDeviceName') }
+        $backendMode=[bool]$case.Backend; $backendCapabilities=if ($case.Legacy) { @('TenantCatalog','MultitenantLookup','Reconcile','Offboarding') } else { @('AssignedDeviceName') }
         $hasDirectTenantCatalog=$false; $usesInteractiveUserAuthentication=-not $backendMode
         $Method='DeviceCode'; $isWinPE=[bool]$case.WinPE
         $BackendUri=[uri]'https://backend.example.invalid/api/devicelink'
@@ -583,7 +635,7 @@ foreach ($case in $nameHandlerCases) {
         }
         $script:WdlGuiCloudStatus=$script:NameCloudFixture
         $tenantSelector=[pscustomobject]@{SelectedItem='Tenant Alpha'}
-        $assignedNameInput=[pscustomobject]@{Text='DEVICE-NEW'; Enabled=$true; ClearCount=0}
+        $assignedNameInput=[pscustomobject]@{Text=$(if ($case.EmptyName) {''} else {'DEVICE-NEW'}); Enabled=$true; ClearCount=0}
         $assignedNameInput | Add-Member ScriptMethod Clear { $this.Text=''; $this.ClearCount++ }
         $btnUpdateName=[pscustomobject]@{Enabled=$true}
         $script:NameTrace=New-Object System.Collections.Generic.List[string]
@@ -656,11 +708,19 @@ foreach ($case in $nameHandlerCases) {
                 throw 'FAIL: Direct Apply name must retain the delegated session parameters.'
             }
         }
-        if ($script:AssignmentNameParameters -and ($script:AssignmentNameParameters.DeviceName -ne 'DEVICE-NEW' -or
-            [string]$script:AssignmentNameParameters.TargetTenantId -ne $nameTenantA)) {
-            throw 'FAIL: Backend pre-association/completion did not forward the requested name and target.'
+        if ($script:AssignmentNameParameters) {
+            if ([string]$script:AssignmentNameParameters.TargetTenantId -ne $nameTenantA) {
+                throw 'FAIL: Backend pre-association/completion did not forward the selected target.'
+            }
+            if ($case.EmptyName) {
+                if ($script:AssignmentNameParameters.ContainsKey('DeviceName')) {
+                    throw 'FAIL: An unnamed legacy Backend action must not add a DeviceName parameter.'
+                }
+            } elseif ($script:AssignmentNameParameters.DeviceName -ne 'DEVICE-NEW') {
+                throw 'FAIL: Backend pre-association/completion did not forward the requested name.'
+            }
         }
-        if ($script:NamePrompt -and ($script:NamePrompt -notlike '*DEVICE-NEW*' -or
+        if (-not $case.EmptyName -and $script:NamePrompt -and ($script:NamePrompt -notlike '*DEVICE-NEW*' -or
             ($case.Action -ne 'Assign' -and $script:NamePrompt -notlike "*$nameTenantA*"))) {
             throw 'FAIL: Name confirmation must identify the requested name and target.'
         }

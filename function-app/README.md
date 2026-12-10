@@ -38,8 +38,15 @@ The Function reads these application settings:
 | Setting | Purpose |
 |---|---|
 | `WINDOWSDEVICELINK_API_KEY` | Shared API key expected in `X-WindowsDeviceLink-Key`. |
-| `WINDOWSDEVICELINK_CONFIGURATION_JSON` | Non-secret backend JSON containing tenants and authentication profiles. Required; backend fails closed when invalid. |
+| `WINDOWSDEVICELINK_CONFIGURATION_JSON` | Optional structured tenant/authentication configuration. When present it is authoritative and must be valid; when absent the existing fixed settings are supported. |
 | Profile-defined credential settings | Key Vault-backed settings containing a base64 PFX or client secret. Setting names are referenced from the backend JSON. |
+
+Existing deployments can keep `WINDOWSDEVICELINK_ALLOWED_TENANTS`,
+`WINDOWSDEVICELINK_TENANT_NAMES_JSON`, `WINDOWSDEVICELINK_CLIENT_ID`,
+`WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64` and their existing API key. The Function
+normalizes these settings in memory; no settings migration is required. Existing
+optional certificate-password, client-secret and default-tenant settings are also
+supported. See [configuration compatibility](../docs/BACKEND-CONFIGURATION.md#existing-deployments).
 
 For Microsoft Graph authentication, each tenant references exactly one authentication
 profile. A profile explicitly selects certificate or client-secret authentication;

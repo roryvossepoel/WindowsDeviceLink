@@ -11,6 +11,11 @@ has not yet been recorded. The manifest still shows `1.0.0`; the published Galle
 `1.0.0` package does not contain this feature. Import the candidate explicitly and
 deploy the matching Function App source for Backend naming.
 
+Existing module operations remain available on compatible older API 1.0 backends;
+only naming requires the `AssignedDeviceName` capability. When updating the Function
+code, existing fixed application settings are accepted without a migration to JSON.
+See [backend compatibility](BACKEND-CONFIGURATION.md#existing-deployments).
+
 An assigned name is the requested Windows computer name for Device Preparation.
 `AssignedDeviceName` and `AssignedDeviceNameKnown` describe the cloud assignment.
 `ManagedDeviceName` is the separately reported enrolled-device name. A verified

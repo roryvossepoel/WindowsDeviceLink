@@ -93,6 +93,29 @@ existing module/authentication/regression gates in CI. The candidate must pass t
 complete workflow before release. A separate Function App artifact preserves the
 `host.json`, function directories and `shared` helpers for deployment.
 
+### Existing backend and configuration compatibility
+
+The 2026-12-10 operator deployment succeeded and exposed the new name Function, but
+the first backend catalog request returned HTTP 500. The deployment retained the
+original `WINDOWSDEVICELINK_ALLOWED_TENANTS`, `WINDOWSDEVICELINK_TENANT_NAMES_JSON`,
+`WINDOWSDEVICELINK_CLIENT_ID`, certificate and API-key settings. Structured JSON was
+absent. This is a configuration-compatibility failure, not live Graph naming evidence.
+
+The corrected Function supports those original settings without mutation or migration.
+`Backend-Legacy-Configuration-Runtime-Validation.ps1` exercises actual handlers with
+synthetic original settings and mocked external HTTP. Configuration tests cover
+allowlist preservation, certificate precedence, optional default handling and explicit
+JSON precedence, including invalid-JSON failure without fallback.
+
+`Backend-Legacy-Compatibility-Validation.ps1` exercises the current module against
+the `v0.10.1-preview1` API 1.0 contract: the four original capabilities and no assigned
+name fields. Existing operations remain available; an explicit name request is
+rejected before mutation. GUI tests also keep unnamed actions available when the
+optional naming capability is absent.
+
+These are automated compatibility checks. A successful redeployment/catalog load
+and actual app-authenticated name write have not yet been recorded for this fix.
+
 The smallest remaining live Backend check is one name update on an eligible existing
 pre-association through the deployed Function App, followed by exact read-back. This
 checks deployment/configuration and Graph acceptance under the actual application

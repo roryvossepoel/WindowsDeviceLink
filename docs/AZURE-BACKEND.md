@@ -92,10 +92,12 @@ See [APP-REGISTRATION.md](APP-REGISTRATION.md) and [MULTITENANT-CONSENT.md](MULT
 
 ## Backend settings
 
-The Function uses `WINDOWSDEVICELINK_API_KEY` for client-to-backend authentication and
-`WINDOWSDEVICELINK_CONFIGURATION_JSON` for the tenant and authentication-profile map.
-Each profile references a Key Vault-backed application setting containing its PFX or
-client secret. See [BACKEND-CONFIGURATION.md](BACKEND-CONFIGURATION.md).
+The Function uses `WINDOWSDEVICELINK_API_KEY` for client-to-backend authentication.
+It accepts the existing fixed tenant/client/certificate settings or an explicit
+`WINDOWSDEVICELINK_CONFIGURATION_JSON` tenant/profile map. A code update does not
+require a migration of existing settings. When structured JSON is present it is
+authoritative and must be valid; credential values are referenced by app-setting
+name. See [BACKEND-CONFIGURATION.md](BACKEND-CONFIGURATION.md).
 
 ## Function-backed initialization
 
@@ -216,6 +218,11 @@ validated `function-app` directory. Its root contains `host.json`; preserve the 
 folders and `shared` helpers when deploying. Updating the Gallery module alone does
 not update an already deployed Function App. Keep the existing app settings and
 credential references when deploying the matching code package.
+
+The current module retains existing operations on compatible older API 1.0 backends.
+Only naming requires the new capability. The updated Function accepts the original
+settings without `WINDOWSDEVICELINK_CONFIGURATION_JSON`; see
+[existing-deployment compatibility](BACKEND-CONFIGURATION.md#existing-deployments).
 
 The source extension is covered by automated Function runtime and module tests.
 A live assigned-name PATCH/read-back using the actual app identity has not yet been

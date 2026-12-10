@@ -1,9 +1,51 @@
 # Backend configuration
 
-The Function App reads one non-secret JSON setting named
-`WINDOWSDEVICELINK_CONFIGURATION_JSON`. It defines the allowed tenants and maps each
+The Function App supports both the original application settings and the structured
+`WINDOWSDEVICELINK_CONFIGURATION_JSON` setting. Existing deployments can keep their
+tenant list, application ID, certificate/secret references and API key when updating
+the Function code. A configuration migration is not required for assigned names.
+
+When present, the non-secret JSON setting defines the allowed tenants and maps each
 tenant to an authentication profile. The JSON never contains a certificate, client
-secret, token, or private key.
+secret, token, or private key. It is authoritative: empty or invalid JSON is an error
+and does not cause a fallback to the original settings.
+
+## Existing deployments
+
+When `WINDOWSDEVICELINK_CONFIGURATION_JSON` is absent, the Function uses the existing
+fixed setting names without renaming or writing application settings:
+
+| Setting | Behavior |
+| --- | --- |
+| `WINDOWSDEVICELINK_ALLOWED_TENANTS` | Required allowed tenant IDs, separated by commas, semicolons or whitespace; duplicates are normalized. |
+| `WINDOWSDEVICELINK_TENANT_NAMES_JSON` | Optional JSON object mapping tenant ID to friendly name. A missing name falls back to the tenant ID. The name map never adds an allowed tenant. |
+| `WINDOWSDEVICELINK_CLIENT_ID` | Required application/client ID shared by these tenants. |
+| `WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64` | Existing base64 PFX setting or resolved Key Vault reference; certificate authentication takes precedence when configured. |
+| `WINDOWSDEVICELINK_CERTIFICATE_PASSWORD` | Existing optional PFX password setting. |
+| `WINDOWSDEVICELINK_CLIENT_SECRET` | Existing secret setting used when no certificate is configured. |
+| `WINDOWSDEVICELINK_DEFAULT_TENANT_ID` | Optional explicit default for requests omitting the target; it must belong to the allowlist. No default is inferred. |
+| `WINDOWSDEVICELINK_API_KEY` | Existing client-to-Function authentication key. |
+
+The original settings are normalized in memory into the same tenant/profile contract
+as structured JSON. Tenant boundaries, certificate precedence, authorization and
+name verification remain in effect. A malformed configured certificate does not
+silently switch to secret authentication.
+
+New JSON profiles still require credential setting names beginning with
+`WINDOWSDEVICELINK_GRAPH_`. Compatibility uses only the fixed legacy credential names;
+it does not permit arbitrary environment-variable names in a JSON profile.
+
+## Module and Function version compatibility
+
+A current module continues to use the existing API 1.0 catalog, lookup, registration,
+reconcile and offboarding contracts on compatible older Function backends. The
+`v0.10.1-preview1` four-capability backend is a regression baseline. An upgrade is
+needed only for operations requiring a capability that the deployed backend lacks.
+
+Assigned names require `AssignedDeviceName`. Without that capability, the GUI keeps
+existing operations available and disables naming. An explicit CLI name request
+fails before mutation instead of silently ignoring the name or replaying the
+operation. Updating the Function code adds naming while retaining the settings above.
 
 ## Shared multitenant application
 
@@ -90,3 +132,4 @@ managed identity needs only `secrets/get` access to the referenced values.
 
 The existing `WINDOWSDEVICELINK_API_KEY` remains independent and protects calls from
 the module or another client to the Function backend.
+

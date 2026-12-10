@@ -35,6 +35,24 @@ post-association rename, atomic import naming and policy-template precedence rem
 outside this implementation. Existing authentication UI responsiveness is unchanged.
 See [usage and result handling](../ASSIGNED-DEVICE-NAME-PLAN.md).
 
+## Compatibility with existing Function deployments
+
+The current module retains existing operations against compatible API 1.0 backends,
+including the `v0.10.1-preview1` four-capability contract. Absence of the optional
+`AssignedDeviceName` capability disables naming only; explicitly named operations
+stop before mutation.
+
+The updated Function code also accepts the original tenant/application/credential
+setting names when `WINDOWSDEVICELINK_CONFIGURATION_JSON` is absent. Existing
+allowlists, names, client IDs, certificate/secret references and API keys can remain
+in place; no configuration migration is required. Explicit structured JSON remains
+authoritative and must be valid. This restores code-upgrade compatibility for
+deployments that had not adopted the structured configuration introduced in the
+earlier previews. See [backend configuration](../BACKEND-CONFIGURATION.md).
+
+Automated compatibility checks exercise both directions: the current module against
+older backend responses, and the current Function handlers with original settings.
+
 ## Filtered association lookups
 
 [PR #83](https://github.com/roryvossepoel/WindowsDeviceLink/pull/83), already on main,

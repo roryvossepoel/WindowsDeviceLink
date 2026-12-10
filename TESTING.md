@@ -1,6 +1,6 @@
 # WindowsDeviceLink validation matrix
 
-Last updated: 2026-10-02
+Last updated: 2026-12-10
 
 This file preserves recorded validation evidence, including results from earlier previews.
 An earlier Pass does not certify every later package, authentication route or hardware build.
@@ -11,11 +11,61 @@ for follow-up polish and deferred coverage. A documentation review does not coun
 
 | Area | Recorded evidence | Remaining current-run evidence |
 |---|---|---|
+| Direct assigned device names (unreleased source) | DeviceCode CLI update, GUI update and GUI registration with a name passed on 2026-12-10; OOBE success reported for the earlier tested route | Final candidate CI; separate module Interactive, Backend/application and wider naming behavior remain outside this live run |
 | Automated regression | Module CI and both release workflows passed for stable source `d9aa44fb3cb2418474832b355df8c95720c80e6e` | Retest affected paths after relevant changes |
 | Backend on Windows 11 AMD64 / ARM64 and AMD64 WinPE | Physical-device lifecycle tests recorded below; ARM64 completion uses full Windows | Retest affected paths only after relevant changes; no blanket lifecycle rerun for stable |
 | Direct CLI / GUI | Preview lifecycle checks and subsequent source-build tenant switching/sign-out checks passed on 2026-10-02; see the run record below | Earlier app-authentication evidence retained; wider failure/UI coverage remains separately identified |
 | Direct JSON configuration | Inline, local file and HTTPS loading passed live; fixed-name, tenant switching and final sign-out behavior validated on source builds | Shared/overridden client routing covered offline; no blanket live authentication rerun |
 | Published Gallery installation | Actual stable 1.0.0 Gallery install/import and GUI startup passed on Windows 11 AMD64 | Broader stable lifecycle repetition is not required |
+
+## Assigned device name source-candidate validation
+
+Execution date: **2026-12-10**. These results cover source candidates from
+[PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85), not the published
+Gallery `1.0.0` package. The manifest still uses `1.0.0` pending release preparation.
+Evidence consists of operator-provided output, private screenshots and explicit
+operator confirmation. The documentation editor did not execute the hardware tests.
+
+| Field | Recorded evidence |
+| --- | --- |
+| Environment | Physical Microsoft Surface Laptop 3, Windows 11 AMD64 |
+| New naming route | Direct delegated DeviceCode, CLI and GUI |
+| Automated implementation candidate | Head `141fed22fcad759954257b305919f05fbb147d03`; all jobs passed in [Module CI #561](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48597709379) |
+| Artifact | [Staged source candidate](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48597709379/artifacts/16429554633), subject to CI retention |
+| Public evidence | Sanitized descriptions only; actual device/tenant identifiers, authentication codes and screenshots remain private |
+
+| Live scenario | Result |
+| --- | --- |
+| Existing-record Graph PATCH/GET | Delegated update persisted and the portal showed the assigned name |
+| Module lookup and standalone name update | `Success=True`, `Status=Verified`, `Changed=True`, exact requested name and `AssignedDeviceNameKnown=True`; portal agreed |
+| GUI **Apply name** | Existing pre-association updated; final idle GUI showed the requested name and cleared input |
+| Cloud removal and fresh lookup before the registration test | Removal reported success; separate refresh showed `AssociationPresent=False` and no association ID |
+| GUI **Pre-associate** with a supplied name | Registration verified as pre-associated, name verified in Graph, input cleared and final portal/GUI agreed |
+| Windows name after OOBE | Operator explicitly reported success for the earlier tested route; no independent hostname capture and no repeat after the final re-registration |
+
+The last re-registration returned the same association ID as before removal.
+The confirmed absence, refreshed pre-association timestamp and verified assigned
+name establish the observed result; a newly generated ID is not an acceptance criterion.
+The final portal screenshot still showed pre-associated and not enrolled. It is not
+evidence of an additional completed OOBE run.
+
+Two HTTP 504 responses during the earlier standalone test recovered through the
+existing GET retry behavior. The final result was verified; no repeated name PATCH
+is inferred from those read-retry messages.
+
+A GUI confirmation-string fix at `141fed22` restores the displayed tenant ID by
+bracing a PowerShell variable before an adjacent question mark. The target checks
+and actual write parameters already used the tenant value. Existing DeviceCode GUI
+responsiveness/log-copy behavior while waiting for authentication was left unchanged
+at the operator's request.
+
+Automated naming, public-contract, GUI, authentication, documentation and backend
+regressions passed on the implementation head above. Documentation-only follow-up
+commits run the normal CI gates again; they do not require repeating these live
+scenarios. This record does not claim separate live module Interactive, Backend/
+application naming, ARM64 or WinPE naming, clearing, post-association rename, atomic
+import naming, or policy-template precedence. The
+[assigned-name guide](docs/ASSIGNED-DEVICE-NAME-PLAN.md) describes the implemented scope.
 
 ## Published 1.0.0 Windows 11 AMD64 smoke test
 

@@ -195,6 +195,36 @@ app registrations, validation and equivalent CLI usage. Configuration cannot be 
 with explicit TenantId or ClientId parameters or with Backend mode. This is tenant
 selection, not cross-tenant lookup or Move orchestration.
 
+## Assign a device name in Direct mode
+
+This is an unreleased source-candidate feature. Published Gallery `1.0.0` does not
+include it; see the [assigned-name guide](ASSIGNED-DEVICE-NAME-PLAN.md).
+
+1. Sign in to the intended tenant and wait for the cloud lookup to finish.
+2. Enter the requested literal name under **Assigned device name (optional)**.
+3. If an eligible pre-association already exists, choose **Apply name** and confirm
+   the displayed tenant and name. If no association exists, choose **Pre-associate**
+   to register first and then apply the name.
+4. Wait for the operation and cloud refresh to finish. Check **Assigned** and the
+   result in Activity; the input clears after a successful operation.
+
+**Assigned** is the requested name stored in the Device Association record.
+**Enrolled** is the separately reported managed-device name. **No name reported**
+does not establish that Windows has completed enrollment or that its current name
+matches the assignment.
+
+Blank input leaves an existing assignment unchanged. Updating a name requires
+`preassociated` cloud state without a linked managed device. An already matching
+name is a verified no-op. The row is hidden in Backend mode.
+
+Registration and naming have separate outcomes. If registration succeeds but the
+name cannot be verified, the association is retained and the failure is reported.
+Read the cloud state before another attempt. The **Associate** route does not
+continue to local completion when a requested name is unverified.
+
+The completed live tests cover Windows 11 AMD64 with Direct DeviceCode. A separate
+live naming test for the module Interactive route, ARM64 or WinPE is not claimed.
+
 ## Windows 11 and Windows PE
 
 | Capability | Windows 11 | Windows PE |
@@ -235,6 +265,7 @@ The DLL must come from an administrator-controlled compatible Windows source. Se
 
 - **Pre-associate** — ensure the device is pre-associated with the selected target. In Backend mode this can perform a verified New, no-op, Move, or same-tenant Repair as required.
 - **Associate** — first ensure the selected tenant assignment, then explicitly complete and verify the device-side association on supported full Windows. This action is disabled in WinPE.
+- **Apply name** — update and verify the requested name on an eligible Direct pre-association; see the source-candidate naming section above.
 - **Sign in** — establish the target tenant for the current Direct-mode UI session and immediately load the cloud association.
 - **Sign out** — clear the current Direct-mode authentication context; with a tenant catalog, this also unlocks target selection for the next sign-in.
 - **Refresh local** — refresh local DeviceLink identity and firmware information.

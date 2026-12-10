@@ -1,117 +1,154 @@
-# Assigned device name: experimental implementation plan
+# Individual assigned device names in Direct mode
 
-Tracking: [#84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84). Related: #33 (reconciliation) and #47 (policy assignment).
+Tracking: [issue #84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84).
+Implementation: [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85).
 
-**Draft implementation only; not released.** On 2026-12-10 a live delegated Graph PATCH of `displayName` on a pre-associated record succeeded, and a subsequent GET returned the requested value. The portal also saved the name. The Direct module implementation is now prepared; module runtime validation, Backend/application authentication, clearing, direct import naming and OOBE validation remain open.
+**Implemented and validated in source candidates; not yet released.** The Direct
+DeviceCode CLI and GUI workflows passed live tests on 2026-12-10. The manifest still
+shows `1.0.0`; the published Gallery `1.0.0` package does not contain this feature.
+Import the feature candidate explicitly until a new release is published.
 
-## Current evidence
+An assigned name is the requested Windows computer name for Device Preparation.
+`AssignedDeviceName` and `AssignedDeviceNameKnown` describe the cloud assignment.
+`ManagedDeviceName` is the separately reported enrolled-device name. A verified
+assignment alone does not prove that Windows has completed OOBE with that name.
 
-| Observation | Result |
+## Supported workflow
+
+| Operation | Behavior |
 | --- | --- |
-| Portal name field and captured write | `PATCH /beta/deviceManagement/tenantAssociatedDevices/{associationId}` with `displayName` |
-| GET on a fresh pre-association | Succeeded; `displayName` absent |
-| Explicit `$select=displayName` | HTTP 400; property absent from OData type |
-| PATCH `displayName`, both associated and pre-associated | HTTP 400 `UnknownError` |
-| PATCH `managedDeviceName` | HTTP 400 `UnknownError` |
-| Portal save on pre-associated device | Failed |
+| Update an existing pre-associated record | `Set-WindowsDeviceLinkDeviceName` validates the target and updates the assigned name |
+| Register with a requested name | Direct `Register-WindowsDeviceLink`, `Set-WindowsDeviceLinkTenant` and `Initialize-WindowsDeviceLink` accept optional `-DeviceName` |
+| GUI update | **Apply name** updates an eligible existing pre-association |
+| GUI registration | **Pre-associate** creates or reuses the association, then applies the supplied name |
+| Read assigned and enrolled names | Direct association/status results and the GUI expose them separately |
 
-Root cause remains unknown. Do not equate `managedDeviceName` with the requested OOBE computer name. A visible portal field alone does not establish operational API support.
+The module keeps the existing import body unchanged. Naming is a separate guarded
+`PATCH /beta/deviceManagement/tenantAssociatedDevices/{associationId}` whose body
+contains only `displayName`, followed by an exact GET read-back check. Before writing,
+it requires the expected tenant and association, an optional matching serial number,
+`preassociated` state and no linked managed-device ID. It rechecks eligibility
+immediately before the write.
 
-## Updated evidence (2026-12-10)
+Public naming commands accept delegated `Interactive` and `DeviceCode` authentication.
+The live module evidence below covers DeviceCode. The module Interactive route has
+automated coverage but no separate live name-update confirmation in this run.
 
-- Portal assigned-name save and GET persisted value confirmed.
-- Graph PowerShell delegated PATCH of `displayName` and GET verification confirmed on an existing pre-associated record.
-- This confirms the separate write-after-registration path; it does not prove that `displayName` is accepted at import, that clearing is supported, or that app-only authentication succeeds.
+## Use the source candidate
 
-## Manual probe
-
-The standalone [validation script](../tests/manual/Test-AssignedDeviceNameContract.ps1) requires Windows PowerShell 5.1 or later and an installed Microsoft.Graph.Authentication module. Run from the repository root in an isolated test session. Obtain tenant ID, association ID and serial number from your own disposable test registration. Do not publish those values or Graph tokens in issue comments.
-
-```powershell
-Import-Module Microsoft.Graph.Authentication
-Connect-MgGraph -TenantId $tenantId -Scopes 'DeviceManagementServiceConfig.ReadWrite.All' -UseDeviceCode -ContextScope Process
-
-# Read-only: reports both candidate fields and whether each is present.
-.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber
-
-# Preview a proposed write without changing anything.
-.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'DEVICE-002' -Apply -WhatIf
-
-# Explicit test write, with a confirmation prompt. Only use a disposable pre-associated record.
-.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'DEVICE-002' -Apply
-```
-
-The probe checks tenant, association ID and serial before writing; requires `preassociated` state and no managed device link; sends one logical PATCH; and checks read-back before reporting a verified name. It does not import, remove or reset devices. It does not establish the final naming restrictions, clear semantics or Graph import support. Its conservative input restrictions are only for test names. A failed or unverified write must not trigger blind retries. The Graph SDK may apply its own transport retry policy.
-
-## Release gates
-
-- [x] Confirm portal save and persistence for a nonempty name.
-- [x] Confirm normal GET returns the assigned name when populated.
-- [x] Confirm delegated update through the Graph SDK and exact persisted value.
-- [ ] Verify empty versus omitted versus null and name clearing.
-- [ ] Confirm supported import path and whether a second PATCH is needed.
-- [ ] Verify change, clear and allowed characters/length, and the behavior with a policy naming template.
-- [ ] Confirm delegated and application authentication and required permissions.
-- [ ] Confirm name on Windows after OOBE on disposable test hardware.
-
-## Proposed module integration (subject to verified service contract)
-
-| Layer | Proposed work |
-| --- | --- |
-| Graph adapter | Single shared name-update helper for the SDK and native token routes; use confirmed endpoint and property only; verify post-state |
-| Registration | Review `Private/Register-WindowsDeviceLinkCore.ps1` and `Private/Invoke-WindowsDeviceLinkGraphRegistration.ps1`; optional name input without changing default import body |
-| Tenant orchestration | Review `Public/Set-WindowsDeviceLinkTenant.ps1` and its private core; keep tenant/identity reconciliation separate from naming |
-| Read model | Review `Private/ConvertTo-WindowsDeviceLinkAssociationResult.ps1`; keep assigned and enrolled names distinct, handle omitted properties explicitly |
-| GUI | Optional name input and separate assigned/enrolled name display; delegate writes to the public command layer |
-| Backend | Review `function-app/shared/AssociationOperations.ps1` and reconcile/API contracts; authorized name-only operation with target tenant and verified identity |
-| Tests | Extend Graph association, GUI and backend contract/runtime validation; cover backward compatibility and errors |
-
-Direct public command shape in this draft branch:
-
-```powershell
-Set-WindowsDeviceLinkTenant -Method Interactive -DeviceName 'DEVICE-002'
-```
-
-A separate `Set-WindowsDeviceLinkDeviceName` command is implemented for verified pre-associated records. Clear and Backend writes remain deferred. The Direct name workflow uses the existing import body unchanged, then GET/PATCH/GET. The API is beta and must still be validated from the actual module.
-
-## Try the Direct draft candidate
-
-Import from the feature branch checkout, or use the staged package produced by CI after it passes. The manifest still carries the stable version until a separate release decision; verify the imported source path or candidate commit rather than assuming a Gallery update.
+Import from the feature checkout or the staged package produced by successful CI.
+The manifest version alone cannot distinguish this candidate from the published
+package; verify the imported path and the presence of the new command.
 
 ```powershell
 Import-Module .\src\WindowsDeviceLink\WindowsDeviceLink.psd1 -Force
 Get-Command Set-WindowsDeviceLinkDeviceName
 
-# Inspect an existing test record.
+# Inspect an existing test record using identifiers from your own environment.
 Get-WindowsDeviceLinkAssociation -Method DeviceCode -TenantId $tenantId -AssociationId $associationId | Format-List
 
-# Preview or update an existing pre-associated record; serial is optional but recommended.
+# Preview or update an eligible pre-associated record.
 Set-WindowsDeviceLinkDeviceName -Method DeviceCode -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'DEVICE-003' -WhatIf
 Set-WindowsDeviceLinkDeviceName -Method DeviceCode -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'DEVICE-003'
 
-# From a suitable physical Windows or AMD64 WinPE device, create or reuse the pre-association and verify the requested name.
+# Create or reuse the pre-association and verify the requested name.
 Set-WindowsDeviceLinkTenant -Method DeviceCode -TenantId $tenantId -DeviceName 'DEVICE-003'
 
 # Explicit registration uses the existing import body, then a verified name update.
 Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method DeviceCode -TenantId $tenantId -DeviceName 'DEVICE-003'
 ```
 
-In the draft Direct GUI, the optional name field is enabled only with the selected authenticated tenant and eligible cloud state. Blank leaves the name unchanged. Use **Apply name** to update an existing pre-associated record without registration; for a missing registration, **Pre-associate** applies the supplied name after registration. The GUI separates assigned and enrolled names. The row is hidden in Backend mode until Backend support exists.
+In the [Direct GUI](GUI.md#assign-a-device-name-in-direct-mode), sign in and let the
+cloud lookup finish before entering a name. Blank input leaves the assignment
+unchanged; it does not clear an existing name. The assigned-name row is hidden in
+Backend mode.
 
-The current Direct implementation intentionally accepts a conservative literal-name subset: 1–63 ASCII letters, digits and internal hyphens, not exclusively numeric. This is a client safety boundary, not a claim about all individual-name values the service supports. No truncation or policy-template substitution occurs. Clear, app-only writes, post-association rename and atomic import naming are not enabled. Missing or malformed read properties are reported as unknown rather than interpreted as a cleared name.
+## Name validation and result handling
 
-Check `Success`, `Status`, `RetrySafe` and `AssignedDeviceName` on the standalone name result. For a combined registration or assignment, inspect `NameUpdateResult` separately: registration can be verified while naming is unverified. Do not retry an entire registration or move to recover a name-only failure. Read the association again first. If an explicitly requested name is not verified, the Direct initializer does not proceed to local association completion.
+The client accepts a conservative literal-name subset: 1–63 ASCII letters, digits
+and internal hyphens, with at least one letter or hyphen rather than an all-numeric
+name. Leading and trailing hyphens are rejected. This is the module's validation
+boundary, not a complete statement of service or Windows naming rules. The module
+does not truncate names or substitute policy-template tokens.
 
-## Failure semantics and compatibility
+Inspect `Success`, `Status`, `RetrySafe` and `AssignedDeviceName` on the standalone
+result. A matching existing name is a verified no-op with `Changed=False`.
+Missing or malformed assigned-name properties mean unknown state, not a cleared name.
 
-- Omitted name: existing behavior unchanged; never implicitly clear or rename.
-- Explicit same name: verified no-op if the read contract supports it.
-- Missing read property: unknown capability/state, not proof of an empty assigned name.
-- Successfully created association followed by failed name update: retain the association and return a clear partial result. Do not delete the new record, reset UEFI, or repeat registration.
-- Tenant move followed by naming failure: retain verified move outcome, report naming failure separately; never infer that a move needs repeating.
-- Ambiguous PATCH result or failed read-back: report unverified outcome. Require explicit reconciliation before another write.
-- Clear: explicit separate intent only after verification; never infer from omitted arguments or empty default values.
+For combined registration or assignment, inspect `NameUpdateResult` separately.
+Registration can succeed while naming remains unverified. The module retains a
+successfully created association and reports the naming outcome without deleting
+the record, resetting firmware or repeating registration. If an explicitly requested
+name is not verified, initialization does not proceed to local association completion.
 
-## Offline regression scenarios
+An ambiguous PATCH response or failed/mismatched read-back produces an unverified
+result. Read the association again before deciding on another write. Do not retry
+the whole registration to recover a name-only failure. Read requests may use the
+existing transient-error retry logic; this is not permission to repeat a mutation.
 
-Use synthetic records and mock Graph calls. Cover wrong tenant/ID/serial, missing property, existing matching name, new or updated name, omitted input, explicit clear, HTTP 400/403/404/429/5xx, unexpected response, failed read-back, unchanged or mismatched name, registration succeeded but naming failed, and same-tenant update without any import, DELETE or firmware operation. Keep GUI/backend contracts aligned. Do not enable production behavior until release gates pass.
+## Live evidence
+
+The detailed record is in [TESTING.md](../TESTING.md#assigned-device-name-source-candidate-validation).
+
+| Test on 2026-12-10 | Recorded outcome |
+| --- | --- |
+| Portal save and delegated Graph PATCH/GET | Requested value persisted on a pre-associated record |
+| Module Direct DeviceCode lookup and update | Verified result and independent portal confirmation |
+| GUI DeviceCode **Apply name** | Verified update, final assigned-name display and cleared input |
+| GUI **Pre-associate** with a name after confirmed cloud absence | Registration and requested name verified; final GUI and portal agreed |
+| Windows name after OOBE | Operator reported success for the earlier tested route; not independently captured or repeated after the final re-registration |
+
+The re-registration reused the previous association ID. A changed ID is not a test
+criterion: absence had first been confirmed, and the subsequent record had a refreshed
+pre-association timestamp and the requested name.
+
+Earlier checks on 2026-12-04 returned HTTP 400 for name writes and portal saving
+failed. The successful 2026-12-10 observations supersede that failure for the tested
+route. The reason for the earlier service behavior is not established.
+
+## Automated coverage
+
+[Module CI run #561](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48597709379)
+passed on implementation head `141fed22fcad759954257b305919f05fbb147d03`.
+The suites cover assigned-name validation, identity/state guards, no-op and WhatIf
+behavior, mutation/read-back failures, registration/naming partial results, GUI
+contracts, the standalone probe and existing module/backend regressions.
+Later documentation-only changes retain this live evidence and run normal CI again.
+
+## Scope and future work
+
+The following are outside the implemented naming scope and do not block release of
+the validated Direct workflow:
+
+- Backend and application-authenticated naming.
+- Empty/null name clearing and post-association device rename.
+- Atomic naming in the initial import request.
+- Policy naming-template precedence and broader service naming limits.
+- Separate live module Interactive, ARM64 and WinPE naming coverage.
+
+The broader issue remains open for those follow-ups. Existing DeviceCode GUI
+responsiveness and log-copy behavior during authentication remain unchanged.
+
+## Standalone contract probe
+
+The [manual probe](../tests/manual/Test-AssignedDeviceNameContract.ps1) remains
+available for focused service-contract investigation. It requires Windows PowerShell
+5.1 or later and Microsoft.Graph.Authentication. Use identifiers from a disposable
+test registration and keep them and all tokens out of public reports.
+
+```powershell
+Import-Module Microsoft.Graph.Authentication
+Connect-MgGraph -TenantId $tenantId -Scopes 'DeviceManagementServiceConfig.ReadWrite.All' -UseDeviceCode -ContextScope Process
+
+# Read-only inspection.
+.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber
+
+# Preview a proposed write, then explicitly apply it with confirmation.
+.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'DEVICE-002' -Apply -WhatIf
+.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'DEVICE-002' -Apply
+```
+
+The probe checks tenant, association, serial and eligible state before one logical
+PATCH and verifies read-back. It does not import, remove or reset devices. The Graph
+SDK can apply its own transport retry policy. This probe is not a required repeat of
+the completed module and GUI tests.

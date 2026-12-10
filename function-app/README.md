@@ -7,7 +7,7 @@ The Function provides pre-association, fast multitenant lookup, safe New / Updat
 The authenticated tenant-catalog response is also the compatibility handshake. Backend
 API version `1.0` requires WindowsDeviceLink `0.10.0` or newer and advertises
 `TenantCatalog`, `MultitenantLookup`, `Reconcile`, and `Offboarding` capabilities. The
-source candidate additionally advertises optional `AssignedDeviceName` support. A client
+Function package released with `1.1.0` additionally advertises optional `AssignedDeviceName` support. A client
 requesting a name must verify that capability before a lifecycle mutation. Clients fail closed
 when the version or required capabilities do not match.
 
@@ -57,15 +57,16 @@ The Function's system-assigned Managed Identity is used for Key Vault access in 
 
 ## Deployment package
 
-The prepared release workflow produces `WindowsDeviceLink-FunctionApp-<version>.zip`
+The release workflow produces `WindowsDeviceLink-FunctionApp-<version>.zip`
 and a SHA-256 sidecar from the exact release source. The ZIP contains `host.json` at
 its root, all six handlers and the required shared files. It is deployed separately
 from the PowerShell Gallery module. Existing valid application settings remain in
 place; the original fixed setting names are supported.
 
-During preparation, download the versioned package artifact from successful Module
-CI and extract its inner ZIP for deployment. After publication, the versioned ZIP is
-a persistent GitHub release asset. See [deployment guidance](../docs/AZURE-BACKEND.md#deployment-status)
+Download the versioned Function ZIP and SHA-256 sidecar from the matching
+[GitHub release](https://github.com/roryvossepoel/WindowsDeviceLink/releases).
+During development, the successful Module CI run also provides a versioned package
+artifact; extract its inner ZIP for deployment. See [deployment guidance](../docs/AZURE-BACKEND.md#deployment-status)
 and [package construction](../docs/RELEASING.md#deployable-function-app-asset).
 
 ## Deployment scope
@@ -162,7 +163,8 @@ association is absent returns a successful no-change result.
 
 ## Assigned device names
 
-This source-candidate capability is not included in the published 1.0.0 package.
+Assigned device names are available in the Function package released with `1.1.0`.
+Existing unnamed operations remain compatible with older supported backends.
 `POST /api/devicelink/name` updates an eligible existing pre-association. It requires
 schema v1 headers, the API key, and this body shape:
 

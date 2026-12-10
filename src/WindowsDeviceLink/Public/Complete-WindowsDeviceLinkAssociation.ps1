@@ -9,6 +9,8 @@ function Complete-WindowsDeviceLinkAssociation {
     DeviceLinkCreationTimeUtc only), invokes ConfigureDeviceLinkAsync exactly once, and then
     verifies that all four known DeviceLink firmware variables are present and the resulting
     association JWT is structurally/temporally valid and bound to the current device identity.
+    An existing 4/4 firmware state is reported as AlreadyComplete only when its JWT passes
+    the same validation. Failed validation leaves the existing association unchanged.
 
     Progress information is emitted for each major phase. While the native Windows configure
     operation remains in progress, a heartbeat is emitted every 15 seconds with elapsed time.
@@ -57,7 +59,11 @@ function Complete-WindowsDeviceLinkAssociation {
     if ($alreadyComplete) {
         Write-Information -InformationAction Continue -MessageData 'Local DeviceLink firmware state is already complete (4/4). Validating the existing association JWT...'
         $existingJwt=Test-WindowsDeviceLinkAssociationJwt
+        $existingJwtValid=($existingJwt.State -eq 'Valid' -and $existingJwt.Present -and $existingJwt.IdentityMatch -ne $false)
         $totalTimer.Stop()
+        if (-not $existingJwtValid) {
+            throw "Local DeviceLink firmware state is complete (4/4), but the existing association JWT could not be verified. JwtState=$($existingJwt.State); JwtPresent=$($existingJwt.Present); IdentityMatch=$($existingJwt.IdentityMatch). No native configuration, firmware reset, cloud deletion, retry or reboot was performed."
+        }
         Write-Information -InformationAction Continue -MessageData "Existing DeviceLink association is complete. JWT state: $($existingJwt.State); identity match: $($existingJwt.IdentityMatch)."
         return [pscustomobject]@{
             PSTypeName='Windows.DeviceLink.AssociationCompletion'

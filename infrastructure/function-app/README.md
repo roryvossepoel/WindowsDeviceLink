@@ -18,8 +18,12 @@ Key Vault-backed Function App settings with names beginning `WINDOWSDEVICELINK_G
 
 ## Experimental status
 
-The Bicep/ARM route is not a supported deployment method for `0.10.0-preview1`. Use the
-supplied Function App package and documented manual Azure configuration for the preview.
+The Bicep/ARM route remains experimental and is not a supported deployment method.
+Use the versioned Function App release package and documented manual Azure configuration.
+The current embedded-file layout places helper scripts beside each function while the
+handlers load them from the app-level `shared` directory. A clean deployment from this
+template alone therefore does not provide the required helper layout. The release ZIP
+contains the expected `shared` directory.
 Clean deployment, safe redeployment, secret preservation and the public Deploy to Azure
 experience are tracked in
 [issue #43](https://github.com/roryvossepoel/WindowsDeviceLink/issues/43).

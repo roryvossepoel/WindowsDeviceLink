@@ -56,6 +56,15 @@ function Initialize-WindowsDeviceLinkCore {
 
     $nameRequested=$PSBoundParameters.ContainsKey('DeviceName')
     if ($nameRequested) { Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName }
+    if ($Associate) {
+        # Completion always uses the registered full-Windows runtime. An explicit
+        # DLL remains available for identity/lookup, but cannot enable completion.
+        $completionSupport = Test-WindowsDeviceLinkSupport
+        if (-not $completionSupport.Supported -or $completionSupport.Environment -ne 'Windows' -or
+            $completionSupport.ActivationMode -ne 'RegisteredWinRT') {
+            throw 'DeviceLink association completion requires full Windows with the registered DeviceLink runtime. No registration or naming change was made.'
+        }
+    }
 
     if ($PSCmdlet.ParameterSetName -eq 'Backend') {
         $targetTenant = $TargetTenantId.ToString().ToLowerInvariant()
@@ -193,9 +202,6 @@ function Initialize-WindowsDeviceLinkCore {
             $target = if ($afterStatus.SerialNumber) { $afterStatus.SerialNumber } else { 'DeviceLink' }
             if ($PSCmdlet.ShouldProcess($target, 'Associate this device with the tenant')) {
                 $completeParameters = @{ TimeoutSeconds = $TimeoutSeconds; Confirm = $false }
-                if ($PSBoundParameters.ContainsKey('WindowsManagementServicePath')) {
-                    $completeParameters.WindowsManagementServicePath = $WindowsManagementServicePath
-                }
 
                 $completion = Complete-WindowsDeviceLinkAssociation @completeParameters
                 $associationResult = [string]$completion.Result
@@ -392,9 +398,6 @@ function Initialize-WindowsDeviceLinkCore {
             $target = if ($afterStatus.SerialNumber) { $afterStatus.SerialNumber } else { 'DeviceLink' }
             if ($PSCmdlet.ShouldProcess($target, 'Complete the tenant DeviceLink association on this device')) {
                 $completeParameters = @{ TimeoutSeconds = $TimeoutSeconds; Confirm = $false }
-                if ($PSBoundParameters.ContainsKey('WindowsManagementServicePath')) {
-                    $completeParameters.WindowsManagementServicePath = $WindowsManagementServicePath
-                }
                 $completion = Complete-WindowsDeviceLinkAssociation @completeParameters
                 $associationResult = [string]$completion.Result
                 if ($completion.Changed) { $changed = $true }

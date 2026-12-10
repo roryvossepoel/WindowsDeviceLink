@@ -21,7 +21,11 @@ $observed = & $module {
         -RequestScript {
             param($Uri,$Headers,$TimeoutSeconds)
             $script:ObservedLookupTimeout = $TimeoutSeconds
-            [pscustomobject]@{ success=$true; matches=@(); tenants=@() }
+            [pscustomobject]@{
+                success=$true; serialNumber='TEST-SERIAL'; searchedTenantCount=1
+                successfulTenantCount=1; failedTenantCount=0; matchCount=0; matches=@(); tenantErrors=@()
+                tenants=@([pscustomobject]@{tenantId='11111111-1111-1111-1111-111111111111';success=$true;matchCount=0})
+            }
         }
     [pscustomobject]@{ Timeout=$script:ObservedLookupTimeout; Success=$response.success }
 }

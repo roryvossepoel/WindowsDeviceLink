@@ -25,9 +25,17 @@ Write-Host 'PASS: naming is exposed through all Backend command parameter sets'
 
 $status=& $module {
     function script:Get-WindowsDeviceLinkStatus { param($TimeoutSeconds,$WindowsManagementServicePath) [pscustomobject]@{SerialNumber='TEST-SERIAL';AssignedDeviceName='STALE-NAME';AssignedDeviceNameKnown=$true} }
+    function script:Invoke-WindowsDeviceLinkBackendTenantCatalog {
+        param($BackendUri,$BackendApiKey,$TimeoutSeconds)
+        [pscustomobject]@{tenants=@([pscustomobject]@{tenantId='11111111-1111-1111-1111-111111111111';name='Tenant Alpha'})}
+    }
     function script:Invoke-WindowsDeviceLinkBackendLookup {
         param($BackendUri,$BackendApiKey,$SerialNumber,$TimeoutSeconds)
-        [pscustomobject]@{failedTenantCount=0;matches=@([pscustomobject]@{tenantId='11111111-1111-1111-1111-111111111111';associationId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';associationState='preassociated';managedDeviceId=[guid]::Empty.ToString();managedDeviceName='ENROLLED-OLD';assignedDeviceName='DEVICE-010';assignedDeviceNameKnown=$true})}
+        [pscustomobject]@{
+            success=$true;serialNumber='TEST-SERIAL';searchedTenantCount=1;successfulTenantCount=1;failedTenantCount=0;matchCount=1;tenantErrors=@()
+            tenants=@([pscustomobject]@{tenantId='11111111-1111-1111-1111-111111111111';success=$true;matchCount=1})
+            matches=@([pscustomobject]@{tenantId='11111111-1111-1111-1111-111111111111';associationId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';serialNumber='TEST-SERIAL';associationState='preassociated';managedDeviceId=[guid]::Empty.ToString();managedDeviceName='ENROLLED-OLD';assignedDeviceName='DEVICE-010';assignedDeviceNameKnown=$true})
+        }
     }
     Get-WindowsDeviceLinkBackendStatus -BackendUri 'https://example.test/api/devicelink' -BackendApiKey 'synthetic-key'
 }
@@ -229,6 +237,7 @@ foreach ($scenario in @('Existing','ExistingNameFailure','Register','RegisterNam
             param($BackendUri,$BackendApiKey,$TimeoutSeconds,$WindowsManagementServicePath)
             [pscustomobject]@{State=$script:InitNameState;AssociationPresent=$script:InitNameState -ne 'LocalOnly';TenantId='11111111-1111-1111-1111-111111111111';SerialNumber='TEST-SERIAL';LinkId='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';AssociationId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';AssociationState=if($script:InitNameState -eq 'Associated'){'associated'}else{'preassociated'};AssignedDeviceName='DEVICE-010';AssignedDeviceNameKnown=$true;FirmwareVariablesPresent='2/4'}
         }
+        function script:Test-WindowsDeviceLinkSupport { [pscustomobject]@{Supported=$true;Environment='Windows';ActivationMode='RegisteredWinRT'} }
         function script:Test-WindowsDeviceLinkHealth {
             [CmdletBinding()]param([Parameter(ValueFromPipeline)]$InputObject)
             process { [pscustomobject]@{State=$InputObject.State;Severity='Information';Summary='Synthetic state';RecommendedAction='None'} }
@@ -247,7 +256,7 @@ foreach ($scenario in @('Existing','ExistingNameFailure','Register','RegisterNam
             $success=$script:InitNameScenario -ne 'RegisterNameFailure'
             [pscustomobject]@{RegistrationSucceeded=$true;NameUpdateResult=[pscustomobject]@{Success=$success;Changed=$success;Status=if($success){'Verified'}else{'Unverified'};RetrySafe=$false;AssociationId='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';AssignedDeviceName=if($success){$DeviceName}else{$null};AssignedDeviceNameKnown=$success;Message='Synthetic name outcome'}}
         }
-        function script:Complete-WindowsDeviceLinkAssociation { param($TimeoutSeconds,$Confirm,$WindowsManagementServicePath) $script:InitNameCompletes++;$script:InitNameState='Associated';[pscustomobject]@{Result='AssociatedLocally';Changed=$true} }
+        function script:Complete-WindowsDeviceLinkAssociation { param($TimeoutSeconds,$Confirm) $script:InitNameCompletes++;$script:InitNameState='Associated';[pscustomobject]@{Result='AssociatedLocally';Changed=$true} }
     } $scenario
     $blocked=$false; $result=$null
     try { $result=Initialize-WindowsDeviceLink -BackendUri 'https://example.test/api/devicelink' -BackendApiKey $key -TargetTenantId $tenant -DeviceName 'DEVICE-010' -Associate -WhatIf:($scenario -eq 'WhatIf') -Confirm:$false } catch { $blocked=$true; if($scenario -ne 'OldBackend'){throw} }

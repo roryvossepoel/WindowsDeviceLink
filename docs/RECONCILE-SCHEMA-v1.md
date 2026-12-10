@@ -75,8 +75,9 @@ The target must be configured/allowed by the backend.
 
 ## Optional device name
 
-The unreleased naming extension adds optional top-level `deviceName` to reconcile
-and preassociate requests. Existing requests that omit it keep their previous behavior.
+The Function package released with WindowsDeviceLink `1.1.0` accepts optional
+top-level `deviceName` in reconcile and preassociate requests. Existing requests that
+omit it keep their previous behavior.
 Empty/null is rejected; omission never clears a name.
 
 The authenticated tenant catalog advertises capability `AssignedDeviceName`.

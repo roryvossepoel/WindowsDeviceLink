@@ -57,6 +57,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate Gallery package source protection
+        shell: powershell
+        run: .\tests\Gallery-Package-Validation.ps1
+
       - name: Build staged Gallery package
         shell: powershell
         run: |
@@ -205,6 +209,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           .\tests\Initialize-Completion-Contract-Validation.ps1
 
+      - name: Validate existing association JWT completion
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\tests\Completion-Existing-Jwt-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+
       - name: Validate firmware safety and timestamp parsing
         shell: powershell
         run: |
@@ -228,6 +238,12 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           .\tests\Gui-Contract-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+
+      - name: Validate operator GUI result handling
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\tests\Gui-Result-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
 
       - name: Validate Function-backed initializer contract
         shell: powershell

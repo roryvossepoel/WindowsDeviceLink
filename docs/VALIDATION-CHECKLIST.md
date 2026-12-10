@@ -53,7 +53,8 @@ its live Interactive display check passed on source commit
 `b1861088304bdbab3d47450f36508065676188af`. The final requested refinement resets a
 multi-tenant selection to the placeholder on sign-out (fixed single tenants remain);
 its live Interactive and DeviceCode sign-out checks passed on source commit
-`de82a23e87b1256c7a3ccead6cc36e1c7779bc78`. These fixes are not yet in the Gallery preview.
+`de82a23e87b1256c7a3ccead6cc36e1c7779bc78`. These checks used source builds;
+the fixes are included in the subsequent stable releases.
 The same source passed inline/local-file/HTTPS loading and an Interactive tenant switch
 after a Windows restart. Earlier intermittent authentication failures and a passkey-page
 error are recorded in TESTING.md; their root cause remains unproven.

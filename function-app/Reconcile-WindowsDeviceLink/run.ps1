@@ -106,7 +106,7 @@ try {
     if ($nameRequested) { Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $body.deviceName }
 }
 catch {
-    Write-ReconcileError -StatusCode 400 -Error 'InvalidRequest' -Message $_.Exception.Message -RequestId $requestId
+    Write-ReconcileError -StatusCode 400 -Error 'InvalidRequest' -Message 'The reconcile request is invalid. Supply schema v1, a matching request ID, a target tenant, device identity and a supported literal name when requested.' -RequestId $requestId
     return
 }
 
@@ -184,6 +184,11 @@ elseif ($current.TenantId -eq $targetTenantId) {
         return
     }
     $decision = if ($repairExistingAssociation) { 'Repair' } else { 'Update' }
+    if ($decision -eq 'Repair') {
+        # A same-tenant Repair can omit the advisory source tenant. Use only the
+        # freshly detected target record; Move still requires an explicit source.
+        $sourceTenantId = $current.TenantId
+    }
 }
 else {
     if ([string]::IsNullOrWhiteSpace($sourceTenantId)) {
@@ -218,16 +223,28 @@ if ($decision -eq 'Update') {
 
 if ($decision -eq 'New') {
     $targetLookup = Get-WindowsDeviceLinkTenantAssociation -TenantId $targetTenantId -SerialNumber $serialNumber
+    if (@($targetLookup.Matches).Count -gt 0) {
+        Write-ReconcileError -StatusCode 409 -Error 'TargetStateChanged' -Message 'The target tenant now contains an association. No registration or name update was performed; read the current state before another operation.' -RequestId $requestId -TargetTenantId $targetTenantId -Decision 'New'
+        return
+    }
     $targetToken = [string]$targetLookup.AccessToken
     $createError = $null
+    $createResult = $null
     try {
-        $null = New-WindowsDeviceLinkBackendAssociation -DeviceLink $deviceLink -AccessToken $targetToken
+        $createResult = New-WindowsDeviceLinkBackendAssociation -DeviceLink $deviceLink -AccessToken $targetToken
     }
     catch {
         $createError = $_
     }
     finally {
         $targetToken = $null
+    }
+
+    # A conflict is a rejected import, not an ambiguous transport commit. A later
+    # serial match can belong to a concurrent request and must not be renamed.
+    if ($createError -and (Get-WindowsDeviceLinkUpstreamFailure -ErrorRecord $createError).statusCode -eq 409) {
+        Write-ReconcileError -StatusCode 409 -Error 'TargetCreateConflict' -Message 'The target import was rejected because of a conflict. No name update was performed; read the current association before another operation.' -RequestId $requestId -TargetTenantId $targetTenantId -Decision 'New' -Stage 'GraphImportTarget' -UpstreamError $createError
+        return
     }
 
     try {
@@ -244,6 +261,11 @@ if ($decision -eq 'New') {
     $matches = @($verify.Matches)
     if ($matches.Count -ne 1) {
         Write-ReconcileError -StatusCode 502 -Error 'TargetVerificationFailed' -Message 'The target association could not be verified after creation.' -RequestId $requestId -TargetTenantId $targetTenantId -Decision 'New'
+        return
+    }
+    $createdAssociationId = [string]$createResult.id
+    if (-not [string]::IsNullOrWhiteSpace($createdAssociationId) -and $createdAssociationId -ine [string]$matches[0].id) {
+        Write-ReconcileError -StatusCode 502 -Error 'TargetVerificationFailed' -Message 'The target read-back does not match the association returned by the import. No name update was performed; verify the cloud state before another mutation.' -RequestId $requestId -TargetTenantId $targetTenantId -Decision 'New' -Stage 'GraphVerifyTarget'
         return
     }
 
@@ -323,14 +345,20 @@ if (@($targetLookup.Matches).Count -gt 0) {
 
 $targetToken = [string]$targetLookup.AccessToken
 $targetCreateError = $null
+$targetCreateResult = $null
 try {
-    $null = New-WindowsDeviceLinkBackendAssociation -DeviceLink $deviceLink -AccessToken $targetToken
+    $targetCreateResult = New-WindowsDeviceLinkBackendAssociation -DeviceLink $deviceLink -AccessToken $targetToken
 }
 catch {
     $targetCreateError = $_
 }
 finally {
     $targetToken = $null
+}
+
+if ($targetCreateError -and (Get-WindowsDeviceLinkUpstreamFailure -ErrorRecord $targetCreateError).statusCode -eq 409) {
+    Write-ReconcileError -StatusCode 502 -Error $incompleteError -Message 'The source association was removed, but the target import was rejected because of a conflict. No name update was performed; read the final cloud state before another operation.' -RequestId $requestId -SourceTenantId $sourceTenantId -TargetTenantId $targetTenantId -Decision $decision -Stage 'GraphImportTarget' -UpstreamError $targetCreateError
+    return
 }
 
 try {
@@ -347,6 +375,11 @@ if ($targetCreateError -and @($verifyTarget.Matches).Count -eq 0) {
 $targetMatches = @($verifyTarget.Matches)
 if ($targetMatches.Count -ne 1) {
     Write-ReconcileError -StatusCode 502 -Error $incompleteError -Message 'The source association was removed, but the target association could not be verified. Re-run lookup before retrying.' -RequestId $requestId -SourceTenantId $sourceTenantId -TargetTenantId $targetTenantId -Decision $decision
+    return
+}
+$createdAssociationId = [string]$targetCreateResult.id
+if (-not [string]::IsNullOrWhiteSpace($createdAssociationId) -and $createdAssociationId -ine [string]$targetMatches[0].id) {
+    Write-ReconcileError -StatusCode 502 -Error $incompleteError -Message 'The source association was removed, but the target read-back does not match the association returned by the import. No name update was performed; verify the final cloud state before another mutation.' -RequestId $requestId -SourceTenantId $sourceTenantId -TargetTenantId $targetTenantId -Decision $decision -Stage 'GraphVerifyTarget'
     return
 }
 

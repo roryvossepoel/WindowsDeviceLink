@@ -1552,11 +1552,43 @@ function Show-WindowsDeviceLink {
         }
     }
 
+    function Assert-GuiCloudStatus {
+        param(
+            [AllowNull()][object]$CloudStatus,
+            [ValidateSet('Known','Associated','NotAssociated')][string]$ExpectedState = 'Known',
+            [AllowNull()][string]$ExpectedTenantId
+        )
+
+        $state = if ($CloudStatus) { ([string]$CloudStatus.AssociationState).Trim().ToLowerInvariant() } else { '' }
+        $detail = if ($CloudStatus) { [string]$CloudStatus.AssociationError } else { '' }
+        $knownState = $CloudStatus -and $CloudStatus.CloudChecked -eq $true -and
+            $CloudStatus.AssociationPresent -is [bool] -and (
+                ($CloudStatus.AssociationPresent -eq $true -and $state -in @('preassociated','associated')) -or
+                ($CloudStatus.AssociationPresent -eq $false -and $state -eq 'notassociated')
+            )
+        if (-not [string]::IsNullOrWhiteSpace($detail) -or -not $knownState) {
+            if ([string]::IsNullOrWhiteSpace($detail)) { $detail = 'No verified cloud association state was returned.' }
+            throw "Cloud association lookup failed. $detail"
+        }
+        if ($ExpectedState -eq 'Associated' -and ($CloudStatus.AssociationPresent -ne $true -or $state -ne 'associated')) {
+            throw "Association completion requires cloud state Associated. The latest lookup returned '$($CloudStatus.AssociationState)'. No automatic retry was performed."
+        }
+        if ($ExpectedState -eq 'NotAssociated' -and ($CloudStatus.AssociationPresent -ne $false -or $state -ne 'notassociated')) {
+            throw 'Cloud removal could not be verified because the latest lookup still found an association. No automatic retry was performed.'
+        }
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedTenantId) -and
+            ($CloudStatus.AssociationPresent -ne $true -or [string]$CloudStatus.TenantId -ine $ExpectedTenantId)) {
+            throw 'The verified cloud association does not belong to the intended target tenant.'
+        }
+    }
+
     function Refresh-CloudView {
         param(
             [switch]$WriteCommand
         )
 
+        # A failed new lookup must not leave an older result authorizing actions.
+        $script:WdlGuiCloudStatus = $null
         $cloudPendingText = if ($usesInteractiveUserAuthentication -and -not $script:WdlGuiSessionAuthenticated) {
             'Waiting for sign-in...'
         }
@@ -1672,10 +1704,17 @@ function Show-WindowsDeviceLink {
         try {
             $cloud = Refresh-CloudView -WriteCommand
             Write-GuiObject $cloud
+            Assert-GuiCloudStatus -CloudStatus $cloud
 
             Set-GuiStatus 'Cloud lookup completed'
         }
         catch {
+            if (-not $script:WdlGuiCloudStatus) {
+                $ui.CloudState.Text = 'Check failed'
+                $ui.CloudTenant.Text = 'Unavailable'
+                $ui.CloudId.Text = 'Unavailable'
+                $ui.CloudChecked.Text = (Get-Date).ToString('HH:mm:ss')
+            }
             Set-GuiStatus 'Cloud lookup failed'
             Show-GuiError $_.Exception.Message
         }
@@ -2029,7 +2068,7 @@ function Show-WindowsDeviceLink {
 
                 Write-GuiConsole -Message 'Complete-WindowsDeviceLinkAssociation' -Command
                 $completionResults = @(Invoke-GuiInformationCommand -ScriptBlock {
-                    Complete-WindowsDeviceLinkAssociation -Confirm:$false
+                    Complete-WindowsDeviceLinkAssociation -TimeoutSeconds $TimeoutSeconds -Confirm:$false
                 })
                 $result = $completionResults | Select-Object -Last 1
                 if ($requestedName) { $result | Add-Member -NotePropertyName NameUpdateResult -NotePropertyValue $assignment.NameUpdateResult -Force }
@@ -2055,14 +2094,25 @@ function Show-WindowsDeviceLink {
                     [System.Windows.Forms.Application]::DoEvents()
                 }
                 $result = @($resultObjects.ToArray()) | Select-Object -Last 1
+                if (-not $result -or [string]$result.Action -eq 'Blocked' -or [string]$result.AfterState -ne 'Associated') {
+                    throw ("Device association was not verified. " + [string]$result.Message)
+                }
             }
 
             Write-GuiObject $result
 
+            $expectedTenant = if ($targetId) { $targetId } elseif ($script:WdlGuiSessionTenantId) { [string]$script:WdlGuiSessionTenantId } else { [string]$result.AfterStatus.TenantId }
+            if ([string]::IsNullOrWhiteSpace($expectedTenant)) {
+                throw 'The intended target tenant could not be established for association verification.'
+            }
             $script:WdlGuiCloudStatus = $null
             Refresh-LocalView
+            if (-not $script:WdlGuiLocalAssociation -or [string]$script:WdlGuiLocalAssociation.FirmwareState -ne '4/4') {
+                throw 'Device association completion could not be verified in the local firmware state.'
+            }
             $verifiedCloud = Refresh-CloudView -WriteCommand
             Write-GuiObject $verifiedCloud
+            Assert-GuiCloudStatus -CloudStatus $verifiedCloud -ExpectedState Associated -ExpectedTenantId $expectedTenant
             if ($requestedName) {
                 if ($result.NameUpdateResult.Success -ne $true) { throw ([string]$result.Message) }
                 $assignedNameInput.Clear()
@@ -2102,6 +2152,7 @@ function Show-WindowsDeviceLink {
                 Refresh-LocalView
                 $verifiedCloud = Refresh-CloudView -WriteCommand
                 Write-GuiObject $verifiedCloud
+                Assert-GuiCloudStatus -CloudStatus $verifiedCloud -ExpectedState NotAssociated
                 Set-GuiStatus 'Cloud offboarding completed and verified'
                 return
             }
@@ -2150,7 +2201,7 @@ function Show-WindowsDeviceLink {
                 )
             }
             else {
-                Set-GuiStatus 'Cloud offboarding failed'
+                Set-GuiStatus 'Cloud offboarding failed or requires verification'
                 Show-GuiError $message
             }
         }
@@ -2241,6 +2292,7 @@ function Show-WindowsDeviceLink {
                 Refresh-LocalView
                 $verifiedCloud = Refresh-CloudView -WriteCommand
                 Write-GuiObject $verifiedCloud
+                Assert-GuiCloudStatus -CloudStatus $verifiedCloud -ExpectedState NotAssociated
                 Set-GuiStatus 'Full offboarding completed and verified'
                 return
             }
@@ -2332,7 +2384,7 @@ function Show-WindowsDeviceLink {
             Set-GuiStatus 'Full offboarding completed'
         }
         catch {
-            Set-GuiStatus 'Full offboarding failed'
+            Set-GuiStatus 'Full offboarding failed or requires verification'
             Show-GuiError $_.Exception.Message
         }
         finally {
@@ -2418,6 +2470,7 @@ function Show-WindowsDeviceLink {
                     Set-GuiStatus 'Checking cloud association...'
                     $cloud = Refresh-CloudView -WriteCommand
                     Write-GuiObject $cloud
+                    Assert-GuiCloudStatus -CloudStatus $cloud
                     Set-GuiStatus 'Device and cloud state loaded'
                 }
                 catch {

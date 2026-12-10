@@ -450,7 +450,7 @@ foreach ($case in $cases) {
 # target name for New/Move/Repair is separate from changing an existing record.
 $nameDefinitions = foreach ($name in @(
     'Get-GuiAssignedNameAvailability','Get-GuiRequestedDeviceName',
-    'Invoke-GuiUpdateAssignedName','Invoke-GuiTenantAssignment','Invoke-GuiAssociate'
+    'Invoke-GuiUpdateAssignedName','Invoke-GuiTenantAssignment','Invoke-GuiAssociate','Assert-GuiCloudStatus'
 )) {
     $definition = $command.ScriptBlock.Ast.Find({
         param($node)
@@ -628,7 +628,7 @@ foreach ($case in $nameHandlerCases) {
         $script:WdlGuiSupport=[pscustomobject]@{ Supported=$true; Environment=$(if ($isWinPE) {'WindowsPE'} else {'Windows'}) }
         $script:WdlGuiLocalAssociation=[pscustomobject]@{ FirmwareState='2/4' }
         $script:NameCloudFixture=[pscustomobject]@{
-            AssociationPresent=$true; AssociationState='preassociated'; AssociationId=$nameAssociationId
+            CloudChecked=$true; AssociationPresent=$true; AssociationState='preassociated'; AssociationId=$nameAssociationId
             TenantId=$(if ($case.OtherTenant) {$nameTenantB} else {$nameTenantA}); SerialNumber='SYNTHETIC-SERIAL'
             ManagedDeviceId=$null; AssignedDeviceName='DEVICE-OLD'; AssignedDeviceNameKnown=$true
             ManagedDeviceName=$null; AssociationError=$null
@@ -676,9 +676,12 @@ foreach ($case in $nameHandlerCases) {
             [pscustomobject]@{Success=(-not ($case.NameFailed -or $case.AssignmentFailed)); NameUpdateResult=$nameResult; Message='Assignment result'}
         }
         function Complete-WindowsDeviceLinkAssociation {
-            [CmdletBinding(SupportsShouldProcess)] param()
+            [CmdletBinding(SupportsShouldProcess)] param([int]$TimeoutSeconds)
             $script:NameTrace.Add('Completion')
-            [pscustomobject]@{Success=$true;Message='Completion result'}
+            if ($TimeoutSeconds -ne 23) { throw 'FAIL: Backend completion must receive the requested GUI timeout.' }
+            $script:WdlGuiLocalAssociation.FirmwareState='4/4'
+            $script:NameCloudFixture.AssociationState='associated'
+            [pscustomobject]@{Result='AssociatedLocally';FirmwareVariablesPresent='4/4';Message='Completion result'}
         }
         switch ($case.Action) {
             'Apply' { Invoke-GuiUpdateAssignedName }

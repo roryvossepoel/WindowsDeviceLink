@@ -91,7 +91,7 @@ catch {
         success = $false
         requestId = $requestId
         error = 'InvalidRequest'
-        message = $_.Exception.Message
+        message = 'The pre-association request is invalid. Supply schema v1, a matching request ID, device identity and a supported literal name when requested.'
     }
     return
 }
@@ -180,15 +180,35 @@ if ($beforeMatches.Count -gt 0) {
 }
 
 $createError = $null
+$createResult = $null
 $token = [string]$before.AccessToken
 try {
-    $null = New-WindowsDeviceLinkBackendAssociation -DeviceLink $deviceLink -AccessToken $token
+    $createResult = New-WindowsDeviceLinkBackendAssociation -DeviceLink $deviceLink -AccessToken $token
 }
 catch {
     $createError = $_
 }
 finally {
     $token = $null
+}
+
+if ($createError) {
+    $diagnostic = Get-WindowsDeviceLinkUpstreamFailure -ErrorRecord $createError
+    if ($diagnostic.statusCode -eq 409) {
+        Write-JsonResponse -StatusCode 409 -Body @{
+            success = $false
+            requestId = $requestId
+            tenantId = $tenantId
+            error = 'AssociationConflict'
+            stage = 'GraphImportTarget'
+            upstreamStatusCode = $diagnostic.statusCode
+            upstreamErrorCode = $diagnostic.upstreamErrorCode
+            aadstsCodes = $diagnostic.aadstsCodes
+            upstreamCorrelationId = $diagnostic.upstreamCorrelationId
+            message = 'The import was rejected because of an association conflict. No name update was performed; read the current association before another operation.'
+        }
+        return
+    }
 }
 
 try {
@@ -237,6 +257,18 @@ if ($matches.Count -ne 1) {
 }
 
 $association = $matches[0]
+$createdAssociationId = [string]$createResult.id
+if (-not [string]::IsNullOrWhiteSpace($createdAssociationId) -and $createdAssociationId -ine [string]$association.id) {
+    Write-JsonResponse -StatusCode 502 -Body @{
+        success = $false
+        requestId = $requestId
+        tenantId = $tenantId
+        error = 'VerificationFailed'
+        stage = 'GraphVerifyTarget'
+        message = 'The read-back does not match the association returned by the import. No name update was performed; verify the cloud state before another mutation.'
+    }
+    return
+}
 Write-Information "DeviceLink pre-association succeeded and was verified. RequestId=$requestId TenantId=$tenantId AssociationId=$($association.id) State=$($association.associationState)"
 
 $response = @{

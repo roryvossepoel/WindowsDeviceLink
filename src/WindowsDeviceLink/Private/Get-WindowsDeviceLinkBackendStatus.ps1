@@ -40,6 +40,7 @@ function Get-WindowsDeviceLinkBackendStatus {
     }
     else {
         try {
+            $catalog = Invoke-WindowsDeviceLinkBackendTenantCatalog -BackendUri $BackendUri -BackendApiKey $BackendApiKey -TimeoutSeconds $TimeoutSeconds
             $lookupParameters = @{
                 BackendUri = $BackendUri
                 BackendApiKey = $BackendApiKey
@@ -48,17 +49,10 @@ function Get-WindowsDeviceLinkBackendStatus {
             }
             if ($PSBoundParameters.ContainsKey('RequestScript')) { $lookupParameters.RequestScript = $RequestScript }
             $lookup = Invoke-WindowsDeviceLinkBackendLookup @lookupParameters
+            Assert-WindowsDeviceLinkBackendLookupResponse -Response $lookup -SerialNumber ([string]$local.SerialNumber) -Catalog $catalog
 
-            $failedTenantCount = if ($lookup.PSObject.Properties.Name -contains 'failedTenantCount') { [int]$lookup.failedTenantCount } else { 0 }
             $matches = @($lookup.matches)
-
-            if ($failedTenantCount -gt 0) {
-                $values.AssociationError = "Function lookup was incomplete because $failedTenantCount tenant lookup(s) failed."
-            }
-            elseif ($matches.Count -gt 1) {
-                $values.AssociationError = "Function lookup returned multiple Device Association records for serial number '$($local.SerialNumber)'."
-            }
-            elseif ($matches.Count -eq 1) {
+            if ($matches.Count -eq 1) {
                 $match = $matches[0]
                 $values.AssociationPresent = $true
                 $values.AssociationState = [string]$match.associationState

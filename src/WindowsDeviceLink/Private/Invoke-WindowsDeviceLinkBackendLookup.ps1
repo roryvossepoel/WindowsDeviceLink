@@ -31,6 +31,7 @@ function Invoke-WindowsDeviceLinkBackendLookup {
             throw ($errorName + ': ' + $message)
         }
 
+        Assert-WindowsDeviceLinkBackendLookupResponse -Response $response -SerialNumber $SerialNumber
         $response
     }
     catch {

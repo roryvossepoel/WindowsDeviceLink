@@ -78,7 +78,7 @@ try {
     if ([string]::IsNullOrWhiteSpace([string]$body.serialNumber)) { throw 'serialNumber is required.' }
 }
 catch {
-    Write-OffboardError -StatusCode 400 -Error 'InvalidRequest' -Message $_.Exception.Message -RequestId $requestId
+    Write-OffboardError -StatusCode 400 -Error 'InvalidRequest' -Message 'The offboarding request is invalid. Supply schema v1, a matching request ID and a serial number.' -RequestId $requestId
     return
 }
 

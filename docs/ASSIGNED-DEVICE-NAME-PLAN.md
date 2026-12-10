@@ -74,6 +74,34 @@ Set-WindowsDeviceLinkTenant -Method Interactive -DeviceName 'DEVICE-002'
 
 A separate `Set-WindowsDeviceLinkDeviceName` command is implemented for verified pre-associated records. Clear and Backend writes remain deferred. The Direct name workflow uses the existing import body unchanged, then GET/PATCH/GET. The API is beta and must still be validated from the actual module.
 
+## Try the Direct draft candidate
+
+Import from the feature branch checkout, or use the staged package produced by CI after it passes. The manifest still carries the stable version until a separate release decision; verify the imported source path or candidate commit rather than assuming a Gallery update.
+
+```powershell
+Import-Module .\src\WindowsDeviceLink\WindowsDeviceLink.psd1 -Force
+Get-Command Set-WindowsDeviceLinkDeviceName
+
+# Inspect an existing test record.
+Get-WindowsDeviceLinkAssociation -Method DeviceCode -TenantId $tenantId -AssociationId $associationId | Format-List
+
+# Preview or update an existing pre-associated record; serial is optional but recommended.
+Set-WindowsDeviceLinkDeviceName -Method DeviceCode -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'DEVICE-003' -WhatIf
+Set-WindowsDeviceLinkDeviceName -Method DeviceCode -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'DEVICE-003'
+
+# From a suitable physical Windows or AMD64 WinPE device, create or reuse the pre-association and verify the requested name.
+Set-WindowsDeviceLinkTenant -Method DeviceCode -TenantId $tenantId -DeviceName 'DEVICE-003'
+
+# Explicit registration uses the existing import body, then a verified name update.
+Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method DeviceCode -TenantId $tenantId -DeviceName 'DEVICE-003'
+```
+
+In the draft Direct GUI, the optional name field is enabled only with the selected authenticated tenant and eligible cloud state. Blank leaves the name unchanged. Use **Apply name** to update an existing pre-associated record without registration; for a missing registration, **Pre-associate** applies the supplied name after registration. The GUI separates assigned and enrolled names. The row is hidden in Backend mode until Backend support exists.
+
+The current Direct implementation intentionally accepts a conservative literal-name subset: 1–63 ASCII letters, digits and internal hyphens, not exclusively numeric. This is a client safety boundary, not a claim about all individual-name values the service supports. No truncation or policy-template substitution occurs. Clear, app-only writes, post-association rename and atomic import naming are not enabled. Missing or malformed read properties are reported as unknown rather than interpreted as a cleared name.
+
+Check `Success`, `Status`, `RetrySafe` and `AssignedDeviceName` on the standalone name result. For a combined registration or assignment, inspect `NameUpdateResult` separately: registration can be verified while naming is unverified. Do not retry an entire registration or move to recover a name-only failure. Read the association again first. If an explicitly requested name is not verified, the Direct initializer does not proceed to local association completion.
+
 ## Failure semantics and compatibility
 
 - Omitted name: existing behavior unchanged; never implicitly clear or rename.

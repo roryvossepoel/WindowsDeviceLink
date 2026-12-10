@@ -8,8 +8,11 @@ Direct, Backend and WindowsDeviceLink Webhook routes. Direct DeviceCode CLI and 
 workflows passed live tests on 2026-12-10. A focused Backend GUI name update through
 the deployed Function App also passed, with separate read-back and independent Intune
 portal confirmation on runtime candidate `76cb86e`. Version `1.1.0` includes this
-feature; version `1.0.0` does not. Import version `1.1.0` explicitly and deploy the
-matching Function App code for Backend naming.
+feature; version `1.0.0` does not. Current examples below use `1.1.1`; its
+[maintenance release notes](releases/1.1.1.md) cover stronger tenant and backend
+validation and verified lifecycle results. Backend naming requires Function App code
+with the naming capability. The recorded live tests above remain evidence for the
+`1.1.0` feature, not a new physical-device smoke test of `1.1.1`.
 
 Existing module operations remain available on compatible older API 1.0 backends;
 only naming requires the `AssignedDeviceName` capability. When updating the Function
@@ -52,13 +55,15 @@ for the selected tenant. The live evidence below covers DeviceCode and the Backe
 GUI name update using the deployment's configured application identity. Separate
 module Interactive naming has no live confirmation in this run.
 
-## Use version 1.1.0
+## Use version 1.1.1
 
-Install version `1.1.0` using the [installation guide](INSTALLATION.md). Verify the
-imported version, path and new command when an older installation is also available.
+Install version `1.1.1` using the [installation guide](INSTALLATION.md). Verify the
+imported version, path and assigned-name command when an older installation is also
+available. Use a canonical tenant GUID for an explicit `-TenantId`; registration
+verifies it against the authenticated tenant before writing.
 
 ```powershell
-Import-Module WindowsDeviceLink -RequiredVersion 1.1.0 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.1.1 -Force
 Get-Module WindowsDeviceLink | Select-Object Name,Version,Path
 Get-Command Set-WindowsDeviceLinkDeviceName
 
@@ -78,12 +83,13 @@ Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method DeviceCode -TenantId 
 
 ## Backend CLI and upgrade compatibility
 
-Deploy the matching Function App source before using names through Backend mode.
+Use Function App code with naming support before using names through Backend mode.
 Its authenticated `/tenants` response advertises the `AssignedDeviceName` capability.
 A named module operation checks that capability before registration, source removal
 or local identity renewal. An older Function App produces an upgrade-required error;
 it cannot silently ignore the requested name and be reported as a successful named
-operation. Existing calls without a name retain their previous behavior.
+operation. Calls without a name remain supported on compatible API 1.0 backends;
+incomplete or inconsistent lookup responses are rejected before registration.
 
 ```powershell
 $apiKey = Read-Host 'WindowsDeviceLink API key' -AsSecureString

@@ -1,6 +1,6 @@
 # Current validation and polish checklist
 
-Reviewed: 2026-12-10 after 1.1.0 publication; the earlier stable Gallery smoke evidence is retained.
+Reviewed: 2026-12-11 for 1.1.1 preparation; earlier stable Gallery smoke evidence is retained.
 Most recent recorded operator Gallery install/import/GUI smoke test: `1.0.0`.
 
 This checklist separates current passes, earlier evidence, remaining live checks and
@@ -14,6 +14,25 @@ Configuration checks and earlier authentication evidence, correct release-facing
 the final package. Do not repeat full Backend, ARM64 or WinPE lifecycles unless a
 relevant change or a concrete regression warrants it. Unknown or untested behavior is
 not marked Pass merely because the release scope has been narrowed.
+
+## 1.1.1 preparation and publication
+
+**Status: Maintenance release preparation; publication results are recorded after verification.**
+
+- [x] Merge the maintenance fixes from [PR #90](https://github.com/roryvossepoel/WindowsDeviceLink/pull/90); all three jobs passed in [Module CI #579](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48663203873) on `f76a52aff975fa466fd999a3a7a4058bb215a66d`.
+- [x] Prepare stable `1.1.1` metadata, English release notes and current installation examples.
+- [x] Preserve original Function settings and the established Backend API 1.0 contract for existing unnamed operations.
+- [x] Retain prior hardware evidence under its original version and route; do not claim new physical Windows, WinPE, firmware or OOBE tests.
+- [x] Review the final release changes and packages for operational identifiers, private payloads, credentials and excluded binaries.
+- [ ] Require successful Module CI on the exact release-preparation candidate and final merged publication source.
+- [ ] Create immutable stable GitHub release/tag `v1.1.1` with the matching Function ZIP and verified SHA-256 sidecar.
+- [ ] Publish the same immutable tag as PowerShell Gallery version `1.1.1`.
+- [ ] Independently verify the public Gallery feed, downloaded package and released Function assets against the candidate.
+- [ ] Record an operator Windows install/import/version and GUI-startup check of the actual Gallery `1.1.1` package.
+
+The Function ZIP and Gallery module are separate deliverables. Publishing them does
+not deploy code to an existing Azure Function App. See the [1.1.1 release notes](releases/1.1.1.md)
+and [validation evidence](../TESTING.md#111-release-preparation) for scope and limits.
 
 ## 1.1.0 preparation and publication
 

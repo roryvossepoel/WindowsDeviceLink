@@ -29,18 +29,20 @@ Windows PE with a compatible supplied runtime. ARM64 Windows PE remains unvalida
 ![WindowsDeviceLink complete onboarding, tenant move and offboarding lifecycle](docs/images/device-association-lifecycle.svg)
 
 > [!NOTE]
-> **New in 1.1.0:** assign an individual device name through the
-> Direct or Backend CLI/GUI and the Function API.
-> See [assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) and
-> [1.1.0 release notes](docs/releases/1.1.0.md).
+> **Version 1.1.1** is a maintenance release for tenant checks, backend response
+> validation, verified lifecycle results and safer packaging. See the
+> [1.1.1 release notes](docs/releases/1.1.1.md).
+> Individual [assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) across the
+> Direct and Backend CLI/GUI and Function API were introduced in
+> [1.1.0](docs/releases/1.1.0.md).
 
 ## Quick start
 
 On a supported **physical Windows 11 device**, open **native 64-bit Windows PowerShell 5.1 as administrator**. On ARM64, use native ARM64 PowerShell. See [requirements](#requirements) or the separate [WinPE setup](docs/WINPE-WORKFLOW.md).
 
 ```powershell
-Install-Module WindowsDeviceLink -Repository PSGallery -Force
-Import-Module WindowsDeviceLink
+Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.1.1 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.1.1 -Force
 Test-WindowsDeviceLinkSupport
 ```
 
@@ -57,7 +59,7 @@ Get-WindowsDeviceLinkStatus -Online -Method Interactive |
     Format-List
 ```
 
-A tenant ID is optional: the sign-in context selects the tenant. Direct mode also supports working with multiple tenants: supply `-TenantId '<tenant-id>'` to select the target for each CLI operation and authenticate with sufficient rights in that tenant. Each operation checks only its selected tenant. Pre-association creates the tenant-side record; it does not enroll Windows or install apps.
+A tenant ID is optional: the sign-in context selects the tenant. Direct mode also supports working with multiple tenants: supply `-TenantId '<tenant-guid>'` to select the target for each CLI operation and authenticate with sufficient rights in that tenant. Use the canonical tenant GUID when selecting a tenant explicitly; registration verifies it against the authenticated tenant before writing. Each operation checks only its selected tenant. Pre-association creates the tenant-side record; it does not enroll Windows or install apps.
 
 <details>
 <summary>View a PowerShell CLI status example</summary>
@@ -120,7 +122,7 @@ Existing Autopilot v1 registrations can remain during a transition to Device Pre
 > in this repository; see the [Azure Function backend](docs/AZURE-BACKEND.md).
 
 > [!IMPORTANT]
-> **WindowsDeviceLink `1.1.0`.** Releases are unsigned. Native DeviceLink operations use undocumented Windows Runtime interfaces and cloud operations use Microsoft Graph beta APIs. Validate your intended workflow before wider deployment. See [release and support status](#release-and-support-status) and [testing status](TESTING.md).
+> **WindowsDeviceLink `1.1.1`.** Releases are unsigned. Native DeviceLink operations use undocumented Windows Runtime interfaces and cloud operations use Microsoft Graph beta APIs. Validate your intended workflow before wider deployment. See [release and support status](#release-and-support-status) and [testing status](TESTING.md).
 
 ## Choose a mode
 
@@ -273,9 +275,13 @@ Start with [backend deployment](docs/AZURE-BACKEND.md),
 
 ## Release and support status
 
-Version `1.1.0` and its [release notes](docs/releases/1.1.0.md) cover assigned
-names across Direct and Backend routes, existing-backend/configuration compatibility
-and filtered association lookups. Published artifacts are available through
+Version `1.1.1` and its [release notes](docs/releases/1.1.1.md) cover maintenance
+fixes for tenant validation, complete backend lookups, verified GUI lifecycle results,
+registration conflict handling, local completion checks and package/request safety.
+Assigned names across Direct and Backend routes were introduced in
+[1.1.0](docs/releases/1.1.0.md). Existing Function application settings remain
+supported, and compatible API 1.0 backends continue to support unnamed operations;
+explicit naming requires the backend naming capability. Published artifacts are available through
 [GitHub Releases](https://github.com/roryvossepoel/WindowsDeviceLink/releases) and the
 [PowerShell Gallery](https://www.powershellgallery.com/packages/WindowsDeviceLink).
 Packages are currently unsigned, and

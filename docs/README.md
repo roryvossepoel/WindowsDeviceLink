@@ -36,8 +36,9 @@
 
 ## Release status
 
-- [Published 1.0.0](releases/1.0.0.md)
+- [1.1.1 maintenance release notes](releases/1.1.1.md)
 - [1.1.0 release notes](releases/1.1.0.md)
+- [Published 1.0.0](releases/1.0.0.md)
 - [Unreleased changes](releases/unreleased.md)
 - [Release procedure](RELEASING.md)
 

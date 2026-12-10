@@ -135,9 +135,9 @@ See the [hardening recommendations](AUTHENTICATION-SECURITY.md) for credential h
 
 ![WindowsDeviceLink operator GUI in Backend mode](images/gui-backend-overview.png)
 
-*Backend mode on Windows 11 ARM64. Identifying details have been replaced with example
-values. Direct mode uses the same dashboard with operator sign-in and an optional
-configured tenant selector.*
+*Illustrative Backend GUI showing **Assigned device name (optional)** and **Apply name**,
+with only synthetic values. Direct mode uses the same dashboard with operator sign-in
+and an optional configured tenant selector.*
 
 </details>
 
@@ -197,8 +197,8 @@ selection, not cross-tenant lookup or Move orchestration.
 
 ## Assign a device name
 
-This is an unreleased source-candidate feature in both Direct and Backend modes.
-Published Gallery `1.0.0` does not include it; see the
+Individual assigned device names are available from WindowsDeviceLink `1.1.0`
+in both Direct and Backend modes. See the
 [assigned-name guide](ASSIGNED-DEVICE-NAME-PLAN.md).
 
 1. In Direct mode, sign in to the intended tenant. In Backend mode, select the target
@@ -229,9 +229,12 @@ Read the cloud state before another attempt. **Associate** does not continue to 
 completion when an explicitly requested name is unverified, in either mode.
 
 The recorded live naming tests cover Windows 11 AMD64 with Direct DeviceCode.
-Backend behavior is tested automatically; acceptance under the actual deployed app
-identity still needs a focused live check. Separate module Interactive, ARM64 and
-WinPE live naming tests are not claimed.
+The focused Backend check on **2026-12-10** also verified a GUI name update through
+the deployed application identity, a separate status read-back and confirmation in
+the Intune portal. Other named Backend lifecycle and reference Webhook routes retain
+automated coverage. Separate module Interactive, ARM64 and WinPE live naming tests
+are not claimed. See the [validation record](../TESTING.md#live-backend-naming-validation)
+for the evidence and scope.
 
 ## Windows 11 and Windows PE
 
@@ -273,7 +276,7 @@ The DLL must come from an administrator-controlled compatible Windows source. Se
 
 - **Pre-associate** — ensure the device is pre-associated with the selected target. In Backend mode this can perform a verified New, no-op, Move, or same-tenant Repair as required.
 - **Associate** — first ensure the selected tenant assignment, then explicitly complete and verify the device-side association on supported full Windows. This action is disabled in WinPE.
-- **Apply name** — update and verify the requested name on an eligible Direct or Backend pre-association; see the source-candidate naming section above.
+- **Apply name** — update and verify the requested name on an eligible Direct or Backend pre-association; see [Assign a device name](#assign-a-device-name).
 - **Sign in** — establish the target tenant for the current Direct-mode UI session and immediately load the cloud association.
 - **Sign out** — clear the current Direct-mode authentication context; with a tenant catalog, this also unlocks target selection for the next sign-in.
 - **Refresh local** — refresh local DeviceLink identity and firmware information.

@@ -2,7 +2,7 @@ function Resolve-WindowsDeviceLinkBackendEndpoint {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][ValidateNotNull()][uri]$BackendUri,
-        [Parameter(Mandatory)][ValidateSet('tenants','lookup','preassociate','reconcile','offboard')][string]$Route
+        [Parameter(Mandatory)][ValidateSet('tenants','lookup','preassociate','reconcile','offboard','name')][string]$Route
     )
 
     if (-not $BackendUri.IsAbsoluteUri -or $BackendUri.Scheme -ne 'https') {
@@ -19,3 +19,4 @@ function Resolve-WindowsDeviceLinkBackendEndpoint {
 
     [uri]("$base/$Route")
 }
+

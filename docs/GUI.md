@@ -195,6 +195,44 @@ app registrations, validation and equivalent CLI usage. Configuration cannot be 
 with explicit TenantId or ClientId parameters or with Backend mode. This is tenant
 selection, not cross-tenant lookup or Move orchestration.
 
+## Assign a device name
+
+This is an unreleased source-candidate feature in both Direct and Backend modes.
+Published Gallery `1.0.0` does not include it; see the
+[assigned-name guide](ASSIGNED-DEVICE-NAME-PLAN.md).
+
+1. In Direct mode, sign in to the intended tenant. In Backend mode, select the target
+   from the authenticated Function catalog. Wait for the cloud lookup to finish.
+2. Enter the requested literal name under **Assigned device name (optional)**.
+3. For an eligible existing record in the selected tenant, choose **Apply name**.
+   For registration or a supported Backend Move/Repair, use **Pre-associate**; naming
+   follows verification of the target association.
+4. Confirm the displayed target and name, then wait for the operation and cloud refresh.
+   Check **Assigned** and the Activity result. Successful naming clears the input.
+
+**Assigned** is the requested name stored in Device Association. **Enrolled** is the
+separately reported managed-device name. **No name reported** does not establish that
+Windows has completed enrollment or that its current name matches the assignment.
+
+Blank input leaves an existing assignment unchanged. **Apply name** requires an
+eligible `preassociated` record without a managed-device link in the selected tenant.
+A matching existing name is a verified no-op. During a Backend Move, the input applies
+to the new target pre-association; **Apply name** cannot write to the source tenant.
+
+Backend naming requires the matching Function App with the `AssignedDeviceName`
+capability. An older backend shows an upgrade message and leaves naming disabled.
+Existing unnamed operations remain available.
+
+Registration and naming have separate outcomes. If registration or Move succeeds but
+the name cannot be verified, the association is retained and the failure is reported.
+Read the cloud state before another attempt. **Associate** does not continue to local
+completion when an explicitly requested name is unverified, in either mode.
+
+The recorded live naming tests cover Windows 11 AMD64 with Direct DeviceCode.
+Backend behavior is tested automatically; acceptance under the actual deployed app
+identity still needs a focused live check. Separate module Interactive, ARM64 and
+WinPE live naming tests are not claimed.
+
 ## Windows 11 and Windows PE
 
 | Capability | Windows 11 | Windows PE |
@@ -235,6 +273,7 @@ The DLL must come from an administrator-controlled compatible Windows source. Se
 
 - **Pre-associate** — ensure the device is pre-associated with the selected target. In Backend mode this can perform a verified New, no-op, Move, or same-tenant Repair as required.
 - **Associate** — first ensure the selected tenant assignment, then explicitly complete and verify the device-side association on supported full Windows. This action is disabled in WinPE.
+- **Apply name** — update and verify the requested name on an eligible Direct or Backend pre-association; see the source-candidate naming section above.
 - **Sign in** — establish the target tenant for the current Direct-mode UI session and immediately load the cloud association.
 - **Sign out** — clear the current Direct-mode authentication context; with a tenant catalog, this also unlocks target selection for the next sign-in.
 - **Refresh local** — refresh local DeviceLink identity and firmware information.
@@ -283,3 +322,4 @@ sign-in and onboarding actions are hidden while Backend mode is active.
 The Activity pane shows the delegated command, authentication progress, important lifecycle phases, compact result fields and final status.
 
 Large nested status objects are intentionally omitted from the normal GUI activity view. Use the CLI diagnostics when complete object output is required.
+

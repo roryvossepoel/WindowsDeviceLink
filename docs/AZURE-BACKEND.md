@@ -11,6 +11,7 @@ The Function keeps Microsoft Graph credentials off Windows/WinPE endpoints and p
 - authenticated tenant-catalog discovery;
 - multitenant lookup;
 - New / Update / Move reconciliation;
+- individual assigned device names through the same application identity;
 - cloud offboarding;
 - authoritative pre/post-state verification.
 
@@ -55,6 +56,7 @@ GET  /api/devicelink/tenants
 GET  /api/devicelink/lookup?serialNumber=<serial>
 POST /api/devicelink/reconcile
 POST /api/devicelink/offboard
+POST /api/devicelink/name
 ```
 
 No standalone unauthenticated DELETE endpoint is exposed. Deletion is performed through the authenticated, schema-validated offboarding route or as an internal guarded step of a validated Move.
@@ -90,10 +92,12 @@ See [APP-REGISTRATION.md](APP-REGISTRATION.md) and [MULTITENANT-CONSENT.md](MULT
 
 ## Backend settings
 
-The Function uses `WINDOWSDEVICELINK_API_KEY` for client-to-backend authentication and
-`WINDOWSDEVICELINK_CONFIGURATION_JSON` for the tenant and authentication-profile map.
-Each profile references a Key Vault-backed application setting containing its PFX or
-client secret. See [BACKEND-CONFIGURATION.md](BACKEND-CONFIGURATION.md).
+The Function uses `WINDOWSDEVICELINK_API_KEY` for client-to-backend authentication.
+It accepts the existing fixed tenant/client/certificate settings or an explicit
+`WINDOWSDEVICELINK_CONFIGURATION_JSON` tenant/profile map. A code update does not
+require a migration of existing settings. When structured JSON is present it is
+authoritative and must be valid; credential values are referenced by app-setting
+name. See [BACKEND-CONFIGURATION.md](BACKEND-CONFIGURATION.md).
 
 ## Function-backed initialization
 
@@ -174,8 +178,8 @@ With `-Associate`, once the requested target tenant is verified as pre-associate
 /api/devicelink
 ```
 
-WindowsDeviceLink derives the `tenants`, `lookup`, `preassociate`, `reconcile`, and `offboard`
-routes from that base URI.
+WindowsDeviceLink derives the `tenants`, `lookup`, `preassociate`, `reconcile`, `name`,
+and `offboard` routes from that base URI.
 
 ## Client pre-association
 
@@ -189,6 +193,46 @@ Get-WindowsDeviceLink |
 ```
 
 The API key authenticates the caller to the Function. The tenant ID is routing context; neither replaces Microsoft Graph authentication performed by the backend.
+
+## Individual assigned names
+
+The unreleased naming extension supports optional `-DeviceName` in Backend tenant
+assignment, initialization and the reference Webhook registration route. The GUI
+provides the same name field and **Apply name** action in Backend mode. Standalone
+updates use `Set-WindowsDeviceLinkDeviceName` with backend URI/key, target tenant,
+association ID and serial number.
+
+Deploy the matching Function App source before using these inputs. The tenant catalog
+must advertise `AssignedDeviceName`; named module operations reject an older backend
+before mutation. `defaultTenantId` in the authenticated catalog preserves named Webhook
+registration that uses a configured default tenant. Existing unnamed requests remain
+compatible with the previous contract.
+
+The Function verifies the requested name separately after registration or Move.
+An unverified name does not delete the created association or repeat the lifecycle.
+Clients inspect the structured success/name result before local completion. See the
+[assigned-name guide](ASSIGNED-DEVICE-NAME-PLAN.md) for all routes and examples.
+
+CI produces a separate `WindowsDeviceLink-FunctionApp-candidate-...` artifact from the
+validated `function-app` directory. Its root contains `host.json`; preserve the function
+folders and `shared` helpers when deploying. Updating the Gallery module alone does
+not update an already deployed Function App. Keep the existing app settings and
+credential references when deploying the matching code package.
+
+The current module retains existing operations on compatible older API 1.0 backends.
+Only naming requires the new capability. The updated Function accepts the original
+settings without `WINDOWSDEVICELINK_CONFIGURATION_JSON`; see
+[existing-deployment compatibility](BACKEND-CONFIGURATION.md#existing-deployments).
+
+The source extension is covered by automated Function runtime and module tests.
+On 2026-12-10, runtime candidate `76cb86e` also passed a focused live check using the
+deployed app identity: redeployment and Backend GUI startup loaded the three-tenant
+catalog, **Apply name** returned a verified replacement name, and a separate status
+read and independent Intune device-details check confirmed it. The pre-association
+and local state were preserved; the device remained not enrolled. This completes the
+focused deployment/configuration and Graph name-write/read-back check. Other named
+lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE, Move or
+Repair run is claimed. See [the live validation record](../TESTING.md#live-backend-naming-validation).
 
 ## Multitenant lookup
 
@@ -219,7 +263,7 @@ The Function backend:
 - rejects ambiguous duplicate state;
 - verifies an expected source tenant before Move;
 - re-reads source state immediately before deletion;
-- does not blindly retry POST/DELETE after an ambiguous transport failure;
+- does not blindly retry POST/DELETE/PATCH after an ambiguous transport failure;
 - verifies source removal before target creation;
 - verifies target creation afterwards;
 - never resets local DeviceLink firmware;
@@ -240,3 +284,4 @@ Restrict API access to trusted provisioning-network egress IP addresses and deny
 sources. Supply API keys at runtime, never in WinPE images. Protect any credential
 distribution endpoint too. Key rotation and bootstrap infrastructure remain the
 organization's responsibility. See [security recommendations](AUTHENTICATION-SECURITY.md).
+

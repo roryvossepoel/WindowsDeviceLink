@@ -42,8 +42,10 @@ using the same application/client ID and backend certificate (or client secret).
 Consent alone is intentionally not enough.
 
 Add the target tenant to `WINDOWSDEVICELINK_CONFIGURATION_JSON` and reference the
-authentication profile that has consent in that tenant. See
-[BACKEND-CONFIGURATION.md](BACKEND-CONFIGURATION.md).
+authentication profile that has consent in that tenant. Existing deployments using
+the original settings instead add it to `WINDOWSDEVICELINK_ALLOWED_TENANTS` and use
+their existing shared application. See
+[BACKEND-CONFIGURATION.md](BACKEND-CONFIGURATION.md#existing-deployments).
 
 Requests for tenants not in this list return HTTP 403.
 
@@ -93,3 +95,4 @@ To offboard a tenant:
 2. remove/revoke the Enterprise Application or its granted permissions in the target tenant as required by your governance process.
 
 Removing the tenant from the Function allow list immediately prevents new routed requests even before consent is revoked.
+

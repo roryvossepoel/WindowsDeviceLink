@@ -11,6 +11,7 @@ function Register-WindowsDeviceLinkCore {
             'Webhook'
         )]
         [string]$Method,
+        [ValidateNotNullOrEmpty()][string]$DeviceName,
         [ValidateNotNullOrEmpty()]
         [string]$TenantId,
         [ValidateNotNullOrEmpty()]
@@ -26,6 +27,12 @@ function Register-WindowsDeviceLinkCore {
     )
 
     process {
+        $nameRequested = $PSBoundParameters.ContainsKey('DeviceName')
+        $requestedNameTenant = $TenantId
+        if ($nameRequested) {
+            Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
+            if ($Environment -ne 'Global') { throw 'Assigned naming currently supports the Global Microsoft cloud only.' }
+        }
         if ($Method) {
             $allowedByMethod = @{
                 DeviceCode = @('TenantId','ClientId')
@@ -64,7 +71,14 @@ function Register-WindowsDeviceLinkCore {
             $webhookParameters = @{ InputObject = $InputObject; WebhookUri = $WebhookUri }
             if ($PSBoundParameters.ContainsKey('WebhookApiKey')) { $webhookParameters.WebhookApiKey = $WebhookApiKey }
             if ($TenantId) { $webhookParameters.TenantId = $TenantId }
-            if ($PSCmdlet.ShouldProcess($InputObject.SerialNumber, 'Create the tenant-side preassociation through the API')) {
+            $webhookAction = 'Create the tenant-side preassociation through the API'
+            if ($nameRequested) {
+                $nameContext = Resolve-WindowsDeviceLinkWebhookNameContext -WebhookUri $WebhookUri -WebhookApiKey $WebhookApiKey -TenantId $TenantId
+                $webhookParameters.TenantId = $nameContext.TenantId
+                $webhookParameters.DeviceName = $DeviceName
+                $webhookAction += " in tenant $($nameContext.TenantId) and assign device name '$DeviceName'"
+            }
+            if ($PSCmdlet.ShouldProcess($InputObject.SerialNumber, $webhookAction)) {
                 return Invoke-WindowsDeviceLinkWebhook @webhookParameters
             }
             return
@@ -96,8 +110,16 @@ function Register-WindowsDeviceLinkCore {
                     }
                 }
 
-                if ($PSCmdlet.ShouldProcess($InputObject.SerialNumber, "Create the Intune DeviceLink pre-association in tenant $TenantId")) {
-                    return Invoke-WindowsDeviceLinkGraphRegistration -InputObject $InputObject -AccessToken $plainToken -TenantId $TenantId
+                $action = "Create the Intune DeviceLink pre-association in tenant $TenantId"
+                if ($nameRequested) {
+                    if ($requestedNameTenant -and $requestedNameTenant -ine $TenantId) { throw 'Authenticated tenant differs from the requested tenant.' }
+                    Assert-WindowsDeviceLinkNameContext -TenantId ([guid]$TenantId) -AccessToken $plainToken
+                    $action += " and assign device name '$DeviceName'"
+                }
+                if ($PSCmdlet.ShouldProcess($InputObject.SerialNumber, $action)) {
+                    $registration = Invoke-WindowsDeviceLinkGraphRegistration -InputObject $InputObject -AccessToken $plainToken -TenantId $TenantId
+                    if ($nameRequested) { return Invoke-WindowsDeviceLinkNameAfterRegistration -Registration $registration -DeviceName $DeviceName -AccessToken $plainToken }
+                    return $registration
                 }
                 return
             }
@@ -132,7 +154,13 @@ function Register-WindowsDeviceLinkCore {
         $uri = 'https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/importTenantAssociatedDevice'
         $body = @{ deviceLink = $InputObject.DeviceLink } | ConvertTo-Json -Compress
 
-        if ($PSCmdlet.ShouldProcess($InputObject.SerialNumber, "Create the Intune DeviceLink pre-association in tenant $($context.TenantId)")) {
+        $action = "Create the Intune DeviceLink pre-association in tenant $($context.TenantId)"
+        if ($nameRequested) {
+            if ($requestedNameTenant -and $requestedNameTenant -ine [string]$context.TenantId) { throw 'Authenticated tenant differs from the requested tenant.' }
+            Assert-WindowsDeviceLinkNameContext -TenantId ([guid]$context.TenantId) -SdkMode
+            $action += " and assign device name '$DeviceName'"
+        }
+        if ($PSCmdlet.ShouldProcess($InputObject.SerialNumber, $action)) {
             try {
                 $response = Invoke-MgGraphRequest -Method POST -Uri $uri -Body $body -ContentType 'application/json' -OutputType PSObject -ErrorAction Stop
             }
@@ -156,7 +184,9 @@ function Register-WindowsDeviceLinkCore {
                 -ExpectedSerialNumber ([string]$InputObject.SerialNumber)
 
             Write-Information -InformationAction Continue -MessageData ("DeviceLink registration succeeded. Serial number: {0}; Association state: {1}; Association ID: {2}" -f $result.SerialNumber, $result.AssociationState, $result.Id)
+            if ($nameRequested) { return Invoke-WindowsDeviceLinkNameAfterRegistration -Registration $result -DeviceName $DeviceName -SdkMode }
             $result
         }
     }
 }
+

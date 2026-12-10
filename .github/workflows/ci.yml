@@ -38,6 +38,16 @@ jobs:
       - name: Validate backend tenant and authentication-profile configuration
         shell: pwsh
         run: ./tests/Backend-Configuration-Validation.ps1
+      - name: Validate existing backend settings without migration
+        shell: pwsh
+        run: ./tests/Backend-Legacy-Configuration-Runtime-Validation.ps1
+      - name: Upload validated Function App candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: WindowsDeviceLink-FunctionApp-candidate-${{ github.sha }}
+          path: function-app/
+          if-no-files-found: error
+          retention-days: 14
 
   regression:
     name: Windows PowerShell 5.1 regression
@@ -142,6 +152,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           .\tests\Tenant-Catalog-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
 
+      - name: Validate current module against the older backend contract
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\tests\Backend-Legacy-Compatibility-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+
       - name: Validate lifecycle repair planning safety
         shell: powershell
         run: |
@@ -177,6 +193,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           .\tests\Graph-Association-Contract-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+
+      - name: Validate assigned device name contract
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\tests\Assigned-Device-Name-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+          .\tests\Backend-Assigned-Name-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+          .\tests\manual\Test-AssignedDeviceNameContract.Mock.Tests.ps1
 
       - name: Validate cloud-operation parameter boundaries
         shell: powershell
@@ -257,3 +281,4 @@ jobs:
           path: ${{ env.WDL_PACKAGE_ROOT }}
           if-no-files-found: error
           retention-days: 14
+

@@ -2,11 +2,13 @@
 
 This folder contains the WindowsDeviceLink PowerShell Azure Function backend. It is the project's only server-side backend.
 
-The Function provides pre-association, fast multitenant lookup, safe New / Update / Move / Repair reconciliation, and verified cloud offboarding. Windows/WinPE clients do not need Microsoft Graph credentials.
+The Function provides pre-association, fast multitenant lookup, safe New / Update / Move / Repair reconciliation, verified assigned device names, and cloud offboarding. Windows/WinPE clients do not need Microsoft Graph credentials.
 
 The authenticated tenant-catalog response is also the compatibility handshake. Backend
 API version `1.0` requires WindowsDeviceLink `0.10.0` or newer and advertises
-`TenantCatalog`, `MultitenantLookup`, `Reconcile`, and `Offboarding` capabilities. Clients fail closed
+`TenantCatalog`, `MultitenantLookup`, `Reconcile`, and `Offboarding` capabilities. The
+source candidate additionally advertises optional `AssignedDeviceName` support. A client
+requesting a name must verify that capability before a lifecycle mutation. Clients fail closed
 when the version or required capabilities do not match.
 
 ## Endpoint
@@ -19,6 +21,7 @@ GET  /api/devicelink/lookup?serialNumber=<serial>
 GET  /api/devicelink/tenants
 POST /api/devicelink/reconcile
 POST /api/devicelink/offboard
+POST /api/devicelink/name
 ```
 
 The module sends:
@@ -35,8 +38,15 @@ The Function reads these application settings:
 | Setting | Purpose |
 |---|---|
 | `WINDOWSDEVICELINK_API_KEY` | Shared API key expected in `X-WindowsDeviceLink-Key`. |
-| `WINDOWSDEVICELINK_CONFIGURATION_JSON` | Non-secret backend JSON containing tenants and authentication profiles. Required; backend fails closed when invalid. |
+| `WINDOWSDEVICELINK_CONFIGURATION_JSON` | Optional structured tenant/authentication configuration. When present it is authoritative and must be valid; when absent the existing fixed settings are supported. |
 | Profile-defined credential settings | Key Vault-backed settings containing a base64 PFX or client secret. Setting names are referenced from the backend JSON. |
+
+Existing deployments can keep `WINDOWSDEVICELINK_ALLOWED_TENANTS`,
+`WINDOWSDEVICELINK_TENANT_NAMES_JSON`, `WINDOWSDEVICELINK_CLIENT_ID`,
+`WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64` and their existing API key. The Function
+normalizes these settings in memory; no settings migration is required. Existing
+optional certificate-password, client-secret and default-tenant settings are also
+supported. See [configuration compatibility](../docs/BACKEND-CONFIGURATION.md#existing-deployments).
 
 For Microsoft Graph authentication, each tenant references exactly one authentication
 profile. A profile explicitly selects certificate or client-secret authentication;
@@ -103,7 +113,9 @@ See [../docs/MULTITENANT-LOOKUP.md](../docs/MULTITENANT-LOOKUP.md).
 `GET /api/devicelink/tenants` returns the allowed tenant IDs and their configured
 friendly display names. It requires the same API key as the other endpoints. The
 catalog never chooses a target tenant: UI and command-line callers must submit one
-explicit target tenant ID to the mutation workflow.
+explicit target tenant ID to the mutation workflow. When a default tenant is configured,
+the authenticated catalog also returns `defaultTenantId`. This allows named Webhook
+registration to resolve its effective target before any mutation.
 
 
 ## Reconcile: New / Move / Update
@@ -133,3 +145,57 @@ requires an unambiguous association, optionally verifies the caller's expected s
 tenant, deletes exactly one proven association, and verifies that it is absent. A
 transport-ambiguous DELETE is never retried blindly. Repeating the workflow after the
 association is absent returns a successful no-change result.
+
+
+## Assigned device names
+
+This source-candidate capability is not included in the published 1.0.0 package.
+`POST /api/devicelink/name` updates an eligible existing pre-association. It requires
+schema v1 headers, the API key, and this body shape:
+
+```json
+{
+  "schemaVersion": 1,
+  "requestType": "DeviceLinkAssignedName",
+  "requestId": "<request-id>",
+  "targetTenantId": "<tenant-id>",
+  "associationId": "<association-id>",
+  "serialNumber": "<serial-number>",
+  "deviceName": "EXAMPLE-PC-003"
+}
+```
+
+The receiver validates the allowed tenant, exact association and serial, pre-associated
+state and absence of a linked managed device. A fresh read immediately before the
+single `displayName` PATCH rechecks eligibility. An exact read-back is required before
+success is returned. A matching existing name is a verified no-op. Transport or
+read-back failures produce an unverified outcome without a repeated PATCH.
+
+Preassociate and reconcile requests accept the same optional **top-level** `deviceName`.
+The name is validated before any lifecycle mutation and applied after the target
+association is verified. This includes New, same-tenant Update, Move and Repair.
+The Graph import body remains unchanged. Requests without `deviceName` retain their
+existing behavior; an omitted name never clears an existing assignment.
+
+A successful lifecycle operation followed by a failed name update returns HTTP 200
+with `success=false`, `associationSucceeded=true`, `nameUpdateSucceeded=false`,
+`nameUpdateResult` and `retrySafe=false`. The association/Move remains intact. Inspect
+and reconcile the name outcome rather than replaying registration or Move. Successful
+combined operations report both `associationSucceeded` and `nameUpdateSucceeded`.
+
+Lookup results expose `assignedDeviceName` and `assignedDeviceNameKnown` separately
+from `managedDeviceName`. Missing or malformed assigned-name data remains unknown.
+The literal-name input follows the module's conservative validation; clearing,
+policy-template substitution and post-association rename are not supported.
+
+The automated runtime suite executes these Function routes with simulated HTTP,
+including the certificate and client-secret profiles. On 2026-12-10, runtime candidate
+`76cb86e` passed a focused live app-authenticated check after redeployment: the Backend
+GUI loaded the three-tenant catalog, **Apply name** returned a verified replacement
+name, and a separate status read plus independent Intune device-details check
+confirmed it. The existing pre-association and local state were preserved; the device
+remained not enrolled. This completes the focused deployment/configuration and actual
+app-identity name-write/read-back check for one selected tenant. Other named lifecycle
+and Webhook routes retain automated coverage; no fresh OOBE, Move or Repair live pass
+or live validation of both credential profile types is claimed. See
+[the validation record](../TESTING.md#live-backend-naming-validation).

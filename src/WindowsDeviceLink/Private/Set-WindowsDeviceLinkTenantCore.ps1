@@ -26,6 +26,7 @@ function Set-WindowsDeviceLinkTenantCore {
         [ValidateSet('DeviceCode','Interactive','AccessToken')]
         [string]$Method,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$TenantId,
+        [ValidateNotNullOrEmpty()][string]$DeviceName,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$ClientId,
         [Parameter(ParameterSetName='Direct')][securestring]$AccessToken,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$Environment = 'Global',
@@ -45,6 +46,9 @@ function Set-WindowsDeviceLinkTenantCore {
         [ValidateRange(5,600)][int]$TimeoutSeconds = 120
     )
 
+    $nameRequested=$PSBoundParameters.ContainsKey('DeviceName')
+    if ($nameRequested) { Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName }
+
     if ($PSCmdlet.ParameterSetName -eq 'Direct') {
         $parameters = @{
             Method=$Method
@@ -52,7 +56,7 @@ function Set-WindowsDeviceLinkTenantCore {
             Environment=$Environment
             ClientTimeout=$ClientTimeout
         }
-        foreach ($name in @('TenantId','ClientId','AccessToken','WindowsManagementServicePath')) {
+        foreach ($name in @('TenantId','ClientId','AccessToken','WindowsManagementServicePath','DeviceName')) {
             if ($PSBoundParameters.ContainsKey($name)) { $parameters[$name]=$PSBoundParameters[$name] }
         }
 
@@ -63,14 +67,15 @@ function Set-WindowsDeviceLinkTenantCore {
             default { 'Blocked' }
         }
         $effectiveTenant = if ($initialization.AfterStatus.TenantId) { [string]$initialization.AfterStatus.TenantId } elseif ($TenantId) { [string]$TenantId } else { $null }
-        $success = $decision -ne 'Blocked'
-        return [pscustomobject]@{
+        $nameRequested = $PSBoundParameters.ContainsKey('DeviceName')
+        $success = $decision -ne 'Blocked' -and (-not $nameRequested -or $initialization.NameUpdateResult.Success -eq $true)
+        $assignment = [pscustomobject]@{
             PSTypeName='Windows.DeviceLink.TenantAssignmentResult'
             Success=$success
             Changed=[bool]$initialization.Changed
             OperationMode='Direct'
             Decision=$decision
-            ReasonCode=if ($decision -eq 'New') { 'WDL-DIRECT-NEW' } elseif ($decision -eq 'None') { 'WDL-DIRECT-NO-CHANGE' } else { 'WDL-DIRECT-BLOCKED' }
+            ReasonCode=if ($nameRequested -and -not $success) { 'WDL-DIRECT-NAMING-NOT-VERIFIED' } elseif ($decision -eq 'New') { 'WDL-DIRECT-NEW' } elseif ($decision -eq 'None') { 'WDL-DIRECT-NO-CHANGE' } else { 'WDL-DIRECT-BLOCKED' }
             RetrySafe=if ($success) { $true } else { $false }
             RecommendedAction=if ($success) { 'None' } else { [string]$initialization.Message }
             SerialNumber=[string]$initialization.SerialNumber
@@ -85,6 +90,8 @@ function Set-WindowsDeviceLinkTenantCore {
             Message=[string]$initialization.Message
             Details=$initialization
         }
+        if ($nameRequested) { $assignment | Add-Member -NotePropertyName NameUpdateResult -NotePropertyValue $initialization.NameUpdateResult }
+        return $assignment
     }
 
     $credential = New-Object System.Management.Automation.PSCredential('api-key',$BackendApiKey)
@@ -107,6 +114,10 @@ function Set-WindowsDeviceLinkTenantCore {
             $targetMatches = @($catalogTenants | Where-Object { [string]$_.tenantId -ieq $targetId })
             if ($targetMatches.Count -ne 1) { throw "Target tenant '$targetId' is not uniquely present in the Function backend catalog." }
             $targetName = [string]$targetMatches[0].name
+        }
+
+        if ($nameRequested) {
+            $null=Assert-WindowsDeviceLinkBackendNameCapability -BackendUri $BackendUri -BackendApiKey $plainKey -TargetTenantId ([guid]$targetId) -TimeoutSeconds $TimeoutSeconds -Catalog $catalog
         }
 
         $runtime = @{ TimeoutSeconds=$TimeoutSeconds }
@@ -160,7 +171,7 @@ function Set-WindowsDeviceLinkTenantCore {
         }
 
         if ($decision -eq 'None') {
-            return [pscustomobject]@{
+            $assignment = [pscustomobject]@{
                 PSTypeName='Windows.DeviceLink.TenantAssignmentResult'; Success=$true; Decision='None'; Changed=$false; OperationMode='Backend'
                 ReasonCode='WDL-BACKEND-NO-CHANGE'; RetrySafe=$true; RecommendedAction='None'
                 SerialNumber=[string]$currentDeviceLink.SerialNumber; SourceTenantId=$sourceId; TargetTenantId=$targetId
@@ -168,6 +179,22 @@ function Set-WindowsDeviceLinkTenantCore {
                 AssociationId=[string]$source.associationId; AssociationState=[string]$source.associationState
                 Message="The device is already present in target tenant '$targetName'. No change was made."
             }
+            if ($nameRequested) {
+                $nameParameters=@{ BackendUri=$BackendUri; BackendApiKey=$BackendApiKey; TargetTenantId=[guid]$targetId; AssociationId=[guid]$source.associationId; SerialNumber=[string]$currentDeviceLink.SerialNumber; DeviceName=$DeviceName; TimeoutSeconds=$TimeoutSeconds }
+                foreach ($common in @('Confirm','WhatIf')) { if ($PSBoundParameters.ContainsKey($common)) { $nameParameters[$common]=$PSBoundParameters[$common] } }
+                $nameResult=Set-WindowsDeviceLinkDeviceNameCore @nameParameters
+                $assignment.Success=[bool]$nameResult.Success
+                $assignment.Changed=[bool]$nameResult.Changed
+                $assignment.RetrySafe=[bool]$nameResult.RetrySafe
+                $assignment.ReasonCode=if($nameResult.Success){'WDL-BACKEND-NAME-VERIFIED'}else{'WDL-BACKEND-NAMING-NOT-VERIFIED'}
+                $assignment.RecommendedAction=if($nameResult.Success){'None'}else{'Read the association before another mutation.'}
+                $assignment.Message=[string]$nameResult.Message
+                $assignment | Add-Member -NotePropertyName AssociationSucceeded -NotePropertyValue $true
+                $assignment | Add-Member -NotePropertyName NameUpdateResult -NotePropertyValue $nameResult
+                $assignment | Add-Member -NotePropertyName AssignedDeviceName -NotePropertyValue $nameResult.AssignedDeviceName
+                $assignment | Add-Member -NotePropertyName AssignedDeviceNameKnown -NotePropertyValue ([bool]$nameResult.AssignedDeviceNameKnown)
+            }
+            return $assignment
         }
 
         $renewIdentity = [bool]$assignmentDecision.IdentityRenewalRequired
@@ -180,6 +207,7 @@ function Set-WindowsDeviceLinkTenantCore {
         } else {
             "Pre-associate the current DeviceLink identity with $targetName ($targetId)"
         }
+        if ($nameRequested) { $action += " and assign device name '$DeviceName'" }
         if (-not $PSCmdlet.ShouldProcess([string]$currentDeviceLink.SerialNumber,$action)) {
             return [pscustomobject]@{
                 PSTypeName='Windows.DeviceLink.TenantAssignmentResult'; Success=$true; Decision=$decision; Changed=$false; OperationMode='Backend'
@@ -214,6 +242,7 @@ function Set-WindowsDeviceLinkTenantCore {
             if ($decision -eq 'Repair') {
                 $reconcileParameters.RepairExistingAssociation = $true
             }
+            if ($nameRequested) { $reconcileParameters.DeviceName=$DeviceName }
             $reconcile = Invoke-WindowsDeviceLinkBackendReconcile @reconcileParameters
         }
         catch {
@@ -239,8 +268,24 @@ function Set-WindowsDeviceLinkTenantCore {
             throw '[WDL-BACKEND-VERIFY-UNCERTAIN] Reconcile returned, but the final multitenant lookup did not prove exactly one target association. Perform a fresh lookup before another mutation.'
         }
 
-        [pscustomobject]@{
-            PSTypeName='Windows.DeviceLink.TenantAssignmentResult'; Success=$true; Decision=$decision; Changed=$true; OperationMode='Backend'
+        $nameResult=$null
+        if ($nameRequested) {
+            $nameResult=$reconcile.nameUpdateResult
+            if (-not $nameResult) {
+                $nameResult=ConvertTo-WindowsDeviceLinkBackendNameResult -Response $null -TargetTenantId ([guid]$targetId) -AssociationId ([guid]$verifiedMatches[0].associationId) -SerialNumber ([string]$deviceLinkForTarget.SerialNumber) -DeviceName $DeviceName
+            }
+            $finalMatch=$verifiedMatches[0]
+            if ($nameResult.Success -eq $true -and
+                ([string]$nameResult.AssociationId -ine [string]$finalMatch.associationId -or
+                 $finalMatch.assignedDeviceNameKnown -isnot [bool] -or $finalMatch.assignedDeviceNameKnown -ne $true -or
+                 -not [string]::Equals([string]$finalMatch.assignedDeviceName,$DeviceName,[StringComparison]::Ordinal))) {
+                $nameResult.Success=$false; $nameResult.Status='Unverified'; $nameResult.RetrySafe=$false
+                $nameResult.AssignedDeviceName=$null; $nameResult.AssignedDeviceNameKnown=$false
+                $nameResult.Message='Association was verified, but the final lookup did not confirm the requested name on the same record. Do not repeat the lifecycle operation.'
+            }
+        }
+        $assignment = [pscustomobject]@{
+            PSTypeName='Windows.DeviceLink.TenantAssignmentResult'; Success=(-not $nameRequested -or $nameResult.Success -eq $true); Decision=$decision; Changed=$true; OperationMode='Backend'
             ReasonCode=if($decision -eq 'Move'){'WDL-BACKEND-MOVE'}elseif($decision -eq 'Repair'){'WDL-BACKEND-REPAIR'}else{'WDL-BACKEND-NEW'}; RetrySafe=$true; RecommendedAction='None'
             SerialNumber=[string]$deviceLinkForTarget.SerialNumber; SourceTenantId=$sourceId; TargetTenantId=$targetId
             TargetTenantName=$targetName; PreviousLinkId=$previousLinkId; NewLinkId=[string]$deviceLinkForTarget.LinkId
@@ -248,6 +293,20 @@ function Set-WindowsDeviceLinkTenantCore {
             RequestId=[string]$reconcile.requestId
             Message=if($decision -eq 'Repair'){"DeviceLink association repair completed and was verified in '$targetName'."}else{"DeviceLink tenant assignment completed and was verified in '$targetName'."}
         }
+        if ($nameRequested) {
+            $assignment.RetrySafe=$false
+            $assignment.Message += ' ' + [string]$nameResult.Message
+            if (-not $nameResult.Success) {
+                $assignment.ReasonCode='WDL-BACKEND-NAMING-NOT-VERIFIED'
+                $assignment.RecommendedAction='The association was retained. Read cloud state before another mutation; do not repeat registration, Move or Repair for a name-only failure.'
+            }
+            $assignment | Add-Member -NotePropertyName AssociationSucceeded -NotePropertyValue $true
+            $assignment | Add-Member -NotePropertyName NameUpdateResult -NotePropertyValue $nameResult
+            $assignment | Add-Member -NotePropertyName AssignedDeviceName -NotePropertyValue $nameResult.AssignedDeviceName
+            $assignment | Add-Member -NotePropertyName AssignedDeviceNameKnown -NotePropertyValue ([bool]$nameResult.AssignedDeviceNameKnown)
+        }
+        $assignment
     }
     finally { $plainKey=$null; $credential=$null }
 }
+

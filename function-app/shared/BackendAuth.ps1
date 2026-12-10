@@ -6,7 +6,7 @@ function Get-WindowsDeviceLinkBackendMetadata {
     [ordered]@{
         apiVersion = '1.0'
         minimumModuleVersion = '0.10.0'
-        capabilities = @('TenantCatalog','MultitenantLookup','Reconcile','Offboarding')
+        capabilities = @('TenantCatalog','MultitenantLookup','Reconcile','Offboarding','AssignedDeviceName')
     }
 }
 
@@ -98,8 +98,101 @@ function New-ClientAssertion {
     '{0}.{1}' -f $unsigned,(ConvertTo-Base64Url -Bytes $signature)
 }
 
+function Get-WindowsDeviceLinkLegacyBackendConfiguration {
+    # The pre-JSON backend used these fixed setting names. Keep this adapter
+    # separate from the JSON profile parser: JSON may not name arbitrary settings
+    # or bypass its WINDOWSDEVICELINK_GRAPH_ credential boundary.
+    $allowedRaw = [Environment]::GetEnvironmentVariable('WINDOWSDEVICELINK_ALLOWED_TENANTS')
+    if ([string]::IsNullOrWhiteSpace($allowedRaw)) {
+        throw 'Configure WINDOWSDEVICELINK_CONFIGURATION_JSON or the existing WINDOWSDEVICELINK_ALLOWED_TENANTS settings.'
+    }
+    if ([Text.Encoding]::UTF8.GetByteCount($allowedRaw) -gt 1MB) {
+        throw 'The legacy tenant allow list exceeds 1 MiB.'
+    }
+    $allowed = @{}
+    foreach ($value in @($allowedRaw -split '[,;\s]+')) {
+        if ([string]::IsNullOrWhiteSpace($value)) { continue }
+        $tenantGuid = [guid]::Empty
+        if (-not [guid]::TryParse($value.Trim(),[ref]$tenantGuid) -or $tenantGuid -eq [guid]::Empty) {
+            throw 'WINDOWSDEVICELINK_ALLOWED_TENANTS contains an invalid tenant ID.'
+        }
+        # The previous reader treated this list as a case-insensitive set.
+        $allowed[$tenantGuid.ToString()] = $true
+    }
+    if ($allowed.Count -eq 0) { throw 'No allowed tenants are configured.' }
+
+    $clientId = [guid]::Empty
+    if (-not [guid]::TryParse([Environment]::GetEnvironmentVariable('WINDOWSDEVICELINK_CLIENT_ID'),[ref]$clientId) -or $clientId -eq [guid]::Empty) {
+        throw 'WINDOWSDEVICELINK_CLIENT_ID must contain a nonempty application ID.'
+    }
+
+    $friendlyNames = @{}
+    $namesRaw = [Environment]::GetEnvironmentVariable('WINDOWSDEVICELINK_TENANT_NAMES_JSON')
+    if (-not [string]::IsNullOrWhiteSpace($namesRaw)) {
+        if ([Text.Encoding]::UTF8.GetByteCount($namesRaw) -gt 1MB) { throw 'The legacy tenant-name map exceeds 1 MiB.' }
+        # ConvertFrom-Json handles root arrays differently across PS versions and
+        # -is [pscustomobject] can also match wrapped pipeline arrays. Require the
+        # JSON object root before conversion so arrays cannot become name maps.
+        if (-not $namesRaw.TrimStart().StartsWith('{')) { throw 'WINDOWSDEVICELINK_TENANT_NAMES_JSON must be a tenant-ID to name JSON object.' }
+        try { $nameMap = $namesRaw | ConvertFrom-Json -ErrorAction Stop }
+        catch { throw 'WINDOWSDEVICELINK_TENANT_NAMES_JSON is not valid JSON.' }
+        if ($nameMap -isnot [pscustomobject]) { throw 'WINDOWSDEVICELINK_TENANT_NAMES_JSON must be a tenant-ID to name JSON object.' }
+        foreach ($property in $nameMap.PSObject.Properties) {
+            $namedTenant = [guid]::Empty
+            # Names decorate the explicit allow list and never grant tenant access.
+            if (-not [guid]::TryParse($property.Name,[ref]$namedTenant) -or -not $allowed.ContainsKey($namedTenant.ToString())) { continue }
+            $tenantId = $namedTenant.ToString()
+            if ($friendlyNames.ContainsKey($tenantId)) { throw 'The legacy tenant-name map contains a duplicate tenant ID.' }
+            if ($property.Value -isnot [string]) { throw 'Legacy tenant names must be strings.' }
+            $name = $property.Value.Trim()
+            if ([string]::IsNullOrWhiteSpace($name) -or $name.Length -gt 128 -or $name -match '[\x00-\x1f\x7f]') {
+                throw 'Every legacy tenant name must contain 1 to 128 characters without control characters.'
+            }
+            $friendlyNames[$tenantId] = $name
+        }
+    }
+
+    # Preserve certificate-first authentication and the previous secret fallback
+    # only when no certificate is configured. A malformed certificate is still an
+    # error and must not silently downgrade to a configured client secret.
+    $certificateConfigured = -not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64'))
+    $secretConfigured = -not [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('WINDOWSDEVICELINK_CLIENT_SECRET'))
+    $useSecret = -not $certificateConfigured -and $secretConfigured
+    $profile = [pscustomobject]@{
+        Name = 'legacy-shared-app'
+        Method = if ($useSecret) { 'ClientSecret' } else { 'Certificate' }
+        ClientId = $clientId.ToString()
+        CredentialSetting = if ($useSecret) { 'WINDOWSDEVICELINK_CLIENT_SECRET' } else { 'WINDOWSDEVICELINK_CERTIFICATE_PFX_BASE64' }
+        CertificatePasswordSetting = if ($useSecret) { '' } else { 'WINDOWSDEVICELINK_CERTIFICATE_PASSWORD' }
+    }
+    $tenants = @{}
+    $names = @{}
+    foreach ($tenantId in @($allowed.Keys | Sort-Object)) {
+        $name = if ($friendlyNames.ContainsKey($tenantId)) { $friendlyNames[$tenantId] } else { $tenantId }
+        if ($names.ContainsKey($name.ToLowerInvariant())) { throw 'The legacy tenant-name map contains duplicate friendly names.' }
+        $names[$name.ToLowerInvariant()] = $true
+        $tenants[$tenantId] = [pscustomobject]@{ Name=$name; TenantId=$tenantId; AuthenticationProfile=$profile }
+    }
+
+    $defaultTenantId = ([string][Environment]::GetEnvironmentVariable('WINDOWSDEVICELINK_DEFAULT_TENANT_ID')).Trim()
+    if ($defaultTenantId) {
+        $defaultGuid = [guid]::Empty
+        if (-not [guid]::TryParse($defaultTenantId,[ref]$defaultGuid) -or -not $tenants.ContainsKey($defaultGuid.ToString())) {
+            throw 'WINDOWSDEVICELINK_DEFAULT_TENANT_ID must reference an allowed tenant.'
+        }
+        $defaultTenantId = $defaultGuid.ToString()
+    }
+    [pscustomobject]@{ Tenants=$tenants; AuthenticationProfiles=@{ 'legacy-shared-app'=$profile }; DefaultTenantId=$defaultTenantId }
+}
+
 function Get-WindowsDeviceLinkBackendConfiguration {
-    $raw = [Environment]::GetEnvironmentVariable('WINDOWSDEVICELINK_CONFIGURATION_JSON')
+    # Presence matters: an explicitly configured but empty/invalid JSON value is
+    # an error, never a request to fall back to a potentially different allow list.
+    $settings = [Environment]::GetEnvironmentVariables()
+    if (-not $settings.Contains('WINDOWSDEVICELINK_CONFIGURATION_JSON')) {
+        return Get-WindowsDeviceLinkLegacyBackendConfiguration
+    }
+    $raw = [string]$settings['WINDOWSDEVICELINK_CONFIGURATION_JSON']
     if ([string]::IsNullOrWhiteSpace($raw)) {
         throw 'WINDOWSDEVICELINK_CONFIGURATION_JSON is not configured.'
     }
@@ -362,3 +455,4 @@ function Invoke-WindowsDeviceLinkGraphCollection {
         $next = [string]$response.'@odata.nextLink'
     }
 }
+

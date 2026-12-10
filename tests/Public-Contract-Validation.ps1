@@ -63,6 +63,7 @@ $expectedFunctions = @(
     'Register-WindowsDeviceLink'
     'Remove-WindowsDeviceLinkAssociation'
     'Reset-WindowsDeviceLinkFirmwareState'
+    'Set-WindowsDeviceLinkDeviceName'
     'Set-WindowsDeviceLinkTenant'
     'Show-WindowsDeviceLink'
     'Test-WindowsDeviceLinkAssociationJwt'
@@ -118,6 +119,7 @@ $writeCommands = @(
     'Register-WindowsDeviceLink'
     'Remove-WindowsDeviceLinkAssociation'
     'Reset-WindowsDeviceLinkFirmwareState'
+    'Set-WindowsDeviceLinkDeviceName'
     'Set-WindowsDeviceLinkTenant'
 )
 foreach ($name in $writeCommands) {

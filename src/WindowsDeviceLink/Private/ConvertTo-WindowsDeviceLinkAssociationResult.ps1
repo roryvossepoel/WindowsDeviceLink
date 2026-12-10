@@ -70,6 +70,8 @@ function ConvertTo-WindowsDeviceLinkAssociationResult {
     $lastContactedDateTime = & $normalizeDateTime $Record.lastContactedDateTime
     $devicePreparationPolicyAssignedDateTime = & $normalizeDateTime $Record.devicePreparationPolicyAssignedDateTime
 
+    $assignedName = Get-WindowsDeviceLinkAssignedNameState -Record $Record
+
     $typeName = if ($ResultType -eq 'Registration') { 'Windows.DeviceLink.Registration' } else { 'Windows.DeviceLink.Association' }
 
     [pscustomobject]@{
@@ -78,6 +80,8 @@ function ConvertTo-WindowsDeviceLinkAssociationResult {
         TenantId = $TenantId
         ManagedDeviceId = $managedDeviceId
         ManagedDeviceName = $Record.managedDeviceName
+        AssignedDeviceName = $assignedName.Name
+        AssignedDeviceNameKnown = $assignedName.Known
         SerialNumber = $serialNumber
         SmbiosUuid = $Record.smbiosUuid
         Manufacturer = $Record.manufacturerName

@@ -102,6 +102,8 @@ try {
     if (-not $body.device) { throw 'device is required.' }
     if ([string]::IsNullOrWhiteSpace([string]$body.device.serialNumber)) { throw 'device.serialNumber is required.' }
     if ([string]::IsNullOrWhiteSpace([string]$body.device.deviceLink)) { throw 'device.deviceLink is required.' }
+    $nameRequested = Test-WindowsDeviceLinkBackendRecordProperty -Record $body -Name 'deviceName'
+    if ($nameRequested) { Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $body.deviceName }
 }
 catch {
     Write-ReconcileError -StatusCode 400 -Error 'InvalidRequest' -Message $_.Exception.Message -RequestId $requestId
@@ -196,7 +198,7 @@ else {
 }
 
 if ($decision -eq 'Update') {
-    Write-JsonResponse -StatusCode 200 -Body @{
+    $response = @{
         success = $true
         requestId = $requestId
         decision = 'Update'
@@ -207,6 +209,10 @@ if ($decision -eq 'Update') {
         associationState = $current.AssociationState
         serialNumber = $serialNumber
     }
+    if ($nameRequested) {
+        $response = Add-WindowsDeviceLinkBackendNameOutcome -Response $response -TenantId $targetTenantId -AssociationId $current.AssociationId -SerialNumber $serialNumber -DeviceName ([string]$body.deviceName)
+    }
+    Write-JsonResponse -StatusCode 200 -Body $response
     return
 }
 
@@ -241,7 +247,7 @@ if ($decision -eq 'New') {
         return
     }
 
-    Write-JsonResponse -StatusCode 200 -Body @{
+    $response = @{
         success = $true
         requestId = $requestId
         decision = 'New'
@@ -251,6 +257,10 @@ if ($decision -eq 'New') {
         associationState = [string]$matches[0].associationState
         serialNumber = $serialNumber
     }
+    if ($nameRequested) {
+        $response = Add-WindowsDeviceLinkBackendNameOutcome -Response $response -TenantId $targetTenantId -AssociationId ([string]$matches[0].id) -SerialNumber $serialNumber -DeviceName ([string]$body.deviceName)
+    }
+    Write-JsonResponse -StatusCode 200 -Body $response
     return
 }
 
@@ -340,7 +350,7 @@ if ($targetMatches.Count -ne 1) {
     return
 }
 
-Write-JsonResponse -StatusCode 200 -Body @{
+$response = @{
     success = $true
     requestId = $requestId
     decision = $decision
@@ -352,3 +362,7 @@ Write-JsonResponse -StatusCode 200 -Body @{
     associationState = [string]$targetMatches[0].associationState
     serialNumber = $serialNumber
 }
+if ($nameRequested) {
+    $response = Add-WindowsDeviceLinkBackendNameOutcome -Response $response -TenantId $targetTenantId -AssociationId ([string]$targetMatches[0].id) -SerialNumber $serialNumber -DeviceName ([string]$body.deviceName)
+}
+Write-JsonResponse -StatusCode 200 -Body $response

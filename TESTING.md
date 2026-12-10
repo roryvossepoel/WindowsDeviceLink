@@ -1,6 +1,6 @@
 # WindowsDeviceLink validation matrix
 
-Last updated: 2026-10-02
+Last updated: 2026-12-10
 
 This file preserves recorded validation evidence, including results from earlier previews.
 An earlier Pass does not certify every later package, authentication route or hardware build.
@@ -11,11 +11,138 @@ for follow-up polish and deferred coverage. A documentation review does not coun
 
 | Area | Recorded evidence | Remaining current-run evidence |
 |---|---|---|
+| Direct assigned device names (unreleased source) | DeviceCode CLI update, GUI update and GUI registration with a name passed on 2026-12-10; OOBE success reported for the earlier tested route | Separate module Interactive, ARM64/WinPE naming and wider naming behavior remain outside the recorded live runs |
+| Backend assigned device names (unreleased source) | Runtime candidate `76cb86e` passed CI #566 and the focused 2026-12-10 deployment/catalog, GUI name update, separate read-back and Intune portal checks | Other named lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE pass is claimed |
 | Automated regression | Module CI and both release workflows passed for stable source `d9aa44fb3cb2418474832b355df8c95720c80e6e` | Retest affected paths after relevant changes |
 | Backend on Windows 11 AMD64 / ARM64 and AMD64 WinPE | Physical-device lifecycle tests recorded below; ARM64 completion uses full Windows | Retest affected paths only after relevant changes; no blanket lifecycle rerun for stable |
 | Direct CLI / GUI | Preview lifecycle checks and subsequent source-build tenant switching/sign-out checks passed on 2026-10-02; see the run record below | Earlier app-authentication evidence retained; wider failure/UI coverage remains separately identified |
 | Direct JSON configuration | Inline, local file and HTTPS loading passed live; fixed-name, tenant switching and final sign-out behavior validated on source builds | Shared/overridden client routing covered offline; no blanket live authentication rerun |
 | Published Gallery installation | Actual stable 1.0.0 Gallery install/import and GUI startup passed on Windows 11 AMD64 | Broader stable lifecycle repetition is not required |
+
+## Assigned device name source-candidate validation
+
+Execution date: **2026-12-10**. These results cover source candidates from
+[PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85), not the published
+Gallery `1.0.0` package. The manifest still uses `1.0.0` pending release preparation.
+Evidence consists of operator-provided output, private screenshots and explicit
+operator confirmation. The documentation editor did not execute the hardware tests.
+
+| Field | Recorded evidence |
+| --- | --- |
+| Environment | Physical Microsoft Surface Laptop 3, Windows 11 AMD64 |
+| New naming route | Direct delegated DeviceCode, CLI and GUI |
+| Automated implementation candidate | Head `141fed22fcad759954257b305919f05fbb147d03`; all jobs passed in [Module CI #561](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48597709379) |
+| Artifact | [Staged source candidate](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48597709379/artifacts/16429554633), subject to CI retention |
+| Public evidence | Sanitized descriptions only; actual device/tenant identifiers, authentication codes and screenshots remain private |
+
+| Live scenario | Result |
+| --- | --- |
+| Existing-record Graph PATCH/GET | Delegated update persisted and the portal showed the assigned name |
+| Module lookup and standalone name update | `Success=True`, `Status=Verified`, `Changed=True`, exact requested name and `AssignedDeviceNameKnown=True`; portal agreed |
+| GUI **Apply name** | Existing pre-association updated; final idle GUI showed the requested name and cleared input |
+| Cloud removal and fresh lookup before the registration test | Removal reported success; separate refresh showed `AssociationPresent=False` and no association ID |
+| GUI **Pre-associate** with a supplied name | Registration verified as pre-associated, name verified in Graph, input cleared and final portal/GUI agreed |
+| Windows name after OOBE | Operator explicitly reported success for the earlier tested route; no independent hostname capture and no repeat after the final re-registration |
+
+The last re-registration returned the same association ID as before removal.
+The confirmed absence, refreshed pre-association timestamp and verified assigned
+name establish the observed result; a newly generated ID is not an acceptance criterion.
+The final portal screenshot still showed pre-associated and not enrolled. It is not
+evidence of an additional completed OOBE run.
+
+Two HTTP 504 responses during the earlier standalone test recovered through the
+existing GET retry behavior. The final result was verified; no repeated name PATCH
+is inferred from those read-retry messages.
+
+A GUI confirmation-string fix at `141fed22` restores the displayed tenant ID by
+bracing a PowerShell variable before an adjacent question mark. The target checks
+and actual write parameters already used the tenant value. Existing DeviceCode GUI
+responsiveness/log-copy behavior while waiting for authentication was left unchanged
+at the operator's request.
+
+Automated naming, public-contract, GUI, authentication, documentation and backend
+regressions passed on the implementation head above. Documentation-only follow-up
+commits run the normal CI gates again; they do not require repeating these live
+scenarios. This Direct run does not claim separate live module Interactive, Backend/
+application naming, ARM64 or WinPE naming, clearing, post-association rename, atomic
+import naming, or policy-template precedence. The
+[assigned-name guide](docs/ASSIGNED-DEVICE-NAME-PLAN.md) describes the implemented scope.
+
+## Assigned names across all supported routes
+
+The current source candidate extends the same naming contract to Backend CLI/GUI and
+the Function/Webhook API. The earlier Direct live evidence above remains tied to
+its recorded test route. The focused live Backend test below additionally verifies
+name writing and read-back through the deployed Function App's application identity.
+
+| Route / boundary | Automated coverage |
+| --- | --- |
+| Direct Interactive and DeviceCode | Existing assigned-name, authentication and GUI suites remain enabled |
+| Backend standalone name command | Target/serial/name proof, capability guard, WhatIf, verified/no-op/unverified result |
+| Backend tenant assignment | New, same-tenant reuse, Move and Repair with optional names; preserve verified lifecycle on name failure |
+| Backend initialization | Requested name must verify before local completion |
+| Reference Webhook registration | Capability check before registration, explicit/default target and exact name result verification |
+| Function API | Real handler code with mocked HTTP; name-only, registration and reconcile naming, authorization, identity/state guards and read-back |
+| Backend authentication | Certificate and client-secret profiles exercised by the Function runtime harness; no real Graph tokens requested |
+| GUI | Capability/tenant/state enablement, mode-specific routing, stale-input handling and completion gating |
+| Compatibility | Old backend rejected before a named mutation; callers omitting names keep their previous behavior |
+
+The tests are `Assigned-Device-Name-Validation.ps1`,
+`Backend-Assigned-Name-Validation.ps1`, `Azure-Backend-Runtime-Validation.ps1`,
+`Azure-Backend-Contract-Validation.ps1` and `Gui-Contract-Validation.ps1`, plus the
+existing module/authentication/regression gates in CI. The candidate must pass the
+complete workflow before release. A separate Function App artifact preserves the
+`host.json`, function directories and `shared` helpers for deployment.
+
+### Existing backend and configuration compatibility
+
+The initial 2026-12-10 operator deployment succeeded and exposed the new name Function, but
+the first backend catalog request returned HTTP 500. The deployment retained the
+original `WINDOWSDEVICELINK_ALLOWED_TENANTS`, `WINDOWSDEVICELINK_TENANT_NAMES_JSON`,
+`WINDOWSDEVICELINK_CLIENT_ID`, certificate and API-key settings. Structured JSON was
+absent. This was a configuration-compatibility failure. The corrected deployment's
+successful catalog load and naming test are recorded below.
+
+The corrected Function supports those original settings without mutation or migration.
+`Backend-Legacy-Configuration-Runtime-Validation.ps1` exercises actual handlers with
+synthetic original settings and mocked external HTTP. Configuration tests cover
+allowlist preservation, certificate precedence, optional default handling and explicit
+JSON precedence, including invalid-JSON failure without fallback.
+
+`Backend-Legacy-Compatibility-Validation.ps1` exercises the current module against
+the `v0.10.1-preview1` API 1.0 contract: the four original capabilities and no assigned
+name fields. Existing operations remain available; an explicit name request is
+rejected before mutation. GUI tests also keep unnamed actions available when the
+optional naming capability is absent.
+
+These automated checks establish compatibility with the original settings and older
+backend contract. The live results below establish that the deployed configuration
+works; the logs do not independently identify which setting format is active.
+
+### Live Backend naming validation
+
+Execution date: **2026-12-10**. The operator redeployed the corrected Function package
+from runtime candidate `76cb86e33c1c1add0afff351bb27d885181f68fd`, which passed
+[Module CI #566](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48621597282).
+The [Function App artifact](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48621597282/artifacts/16440263854)
+is subject to CI retention. Evidence consists of operator-provided output and private
+screenshots; no live identifiers or screenshots are retained here.
+
+| Live boundary | Recorded result |
+| --- | --- |
+| Deployment, configuration and catalog | Backend GUI startup succeeded and loaded the authenticated three-tenant catalog; the initial catalog HTTP 500 was resolved |
+| Initial lookup | Found the existing pre-associated record and its known assigned name |
+| Backend GUI **Apply name** | Invoked `Set-WindowsDeviceLinkDeviceName` through the Backend route; `Success=True`, `Changed=True`, `Status=Verified`, the previous name was reported, and the requested replacement exactly matched `AssignedDeviceName` with `AssignedDeviceNameKnown=True` |
+| Separate subsequent status read | Returned the new known assigned name, the same association ID and pre-association timestamp, and the unchanged pre-associated state; local firmware state remained `2/4` |
+| Independent Intune device-details check | Portal showed the requested replacement assigned name; the device remained **Not enrolled**, with enrolled-device name **Not yet named** |
+
+This completes the focused live deployment/configuration/catalog/name-write/read-back
+and portal check using the configured application identity and one selected tenant.
+No additional repetition of that check or the complete device lifecycle is required.
+Other named Backend lifecycle and Webhook routes retain automated coverage; this run
+does not add live Move, Repair, Webhook or fresh OOBE evidence. Separate live module
+Interactive, ARM64 and WinPE naming runs remain unclaimed. The automated credential
+profile coverage above is not relabeled as live validation of both profile types.
 
 ## Published 1.0.0 Windows 11 AMD64 smoke test
 
@@ -605,3 +732,4 @@ Loading, fixed-tenant naming, tenant switching and sign-out results are recorded
 Earlier app-authentication evidence is retained; exact custom-client JSON combinations
 are not relabeled as a new live pass. WinPE-specific Direct Configuration coverage is deferred as described in the
 current checklist, not marked as passed. Backend catalog behavior must remain unchanged.
+

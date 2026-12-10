@@ -55,8 +55,9 @@ Optional query parameter:
 tenantId=<tenant-id>
 ```
 
-When `tenantId` is omitted, the Function searches every tenant in
-`WINDOWSDEVICELINK_CONFIGURATION_JSON`.
+When `tenantId` is omitted, the Function searches every tenant in the active
+configuration: `WINDOWSDEVICELINK_CONFIGURATION_JSON` when present, or the original
+`WINDOWSDEVICELINK_ALLOWED_TENANTS` list otherwise.
 
 When `tenantId` is supplied, only that tenant is searched and it must still be present in the allow list.
 
@@ -159,8 +160,9 @@ These fields identify whether a failure occurred while obtaining a token or quer
 
 ## Friendly tenant names
 
-Tenant names are declared directly on tenant entries in
-`WINDOWSDEVICELINK_CONFIGURATION_JSON`.
+Tenant names are declared on tenant entries in `WINDOWSDEVICELINK_CONFIGURATION_JSON`.
+Existing deployments without that JSON retain the original tenant-ID to name map in
+`WINDOWSDEVICELINK_TENANT_NAMES_JSON`. This map never adds tenants to the allowlist.
 
 Tenant names are display metadata only. Tenant IDs remain the routing and security boundary.
 
@@ -199,3 +201,4 @@ A UI or provisioning workflow can use this endpoint to pre-populate the current/
 That earlier lookup is advisory only. `POST /api/devicelink/reconcile` performs its own fresh lookup before any state-changing operation so stale form data cannot directly trigger deletion from the wrong tenant.
 
 See [RECONCILE-SCHEMA-v1.md](RECONCILE-SCHEMA-v1.md).
+

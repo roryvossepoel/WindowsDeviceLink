@@ -46,7 +46,8 @@ try {
         }
     )
     $metadata = Get-WindowsDeviceLinkBackendMetadata
-    Write-JsonResponse -StatusCode 200 -Body @{
+    $defaultTenantId = [string](Get-WindowsDeviceLinkBackendConfiguration).DefaultTenantId
+    $response = @{
         success=$true
         requestId=$requestId
         apiVersion=$metadata.apiVersion
@@ -55,7 +56,10 @@ try {
         tenantCount=$tenants.Count
         tenants=$tenants
     }
+    if ($defaultTenantId) { $response.defaultTenantId=$defaultTenantId }
+    Write-JsonResponse -StatusCode 200 -Body $response
 }
 catch {
     Write-JsonResponse -StatusCode 500 -Body @{ success=$false; requestId=$requestId; error='BackendConfigurationError'; message='The tenant catalog could not be loaded.' }
 }
+

@@ -313,10 +313,12 @@ function Show-WindowsDeviceLink {
     $effectiveTenants = @{}
     $tenantClientIds = @{}
     $fixedConfigurationTenantId = $null
+    $backendCapabilities = @()
 
     if ($backendMode) {
         $backendTenants = @(Get-WindowsDeviceLinkBackendTenant -BackendUri $BackendUri -BackendApiKey $BackendApiKey)
         if ($backendTenants.Count -eq 0) { throw 'The Function backend returned no allowed tenants.' }
+        $backendCapabilities = @($backendTenants[0].Capabilities)
         foreach ($tenant in $backendTenants) {
             $effectiveTenants[[string]$tenant.Name] = [string]$tenant.TenantId
         }
@@ -665,6 +667,50 @@ function Show-WindowsDeviceLink {
     $btnSignIn.Visible = $usesInteractiveUserAuthentication
     $targetTenantRow.Controls.Add($btnSignIn)
 
+    # Name assignment is separate from tenant selection in both operation modes.
+    $assignedNameRow = New-Object System.Windows.Forms.Panel
+    $assignedNameRow.Location = [System.Drawing.Point]::new(0,46)
+    $assignedNameRow.Size = [System.Drawing.Size]::new(1030,46)
+    $assignedNameRow.BackColor = [System.Drawing.Color]::White
+    $assignedNameRow.Visible = $true
+    $assignmentPanel.Controls.Add($assignedNameRow)
+    $assignmentPanel.Height = 92
+
+    $assignedNameTitle = New-Object System.Windows.Forms.Label
+    $assignedNameTitle.Text = 'Assigned device name (optional)'
+    $assignedNameTitle.Font = New-GuiFont -Size 8.5 -Style Bold
+    $assignedNameTitle.Location = [System.Drawing.Point]::new(14,5)
+    $assignedNameTitle.AutoSize = $true
+    $assignedNameRow.Controls.Add($assignedNameTitle)
+
+    $assignedNameDescription = New-Object System.Windows.Forms.Label
+    $assignedNameDescription.Text = if ($backendMode) { 'Select a tenant and check the cloud association.' } else { 'Sign in and check the cloud association.' }
+    $assignedNameDescription.Font = New-GuiFont -Size 8.2 -Style Regular
+    $assignedNameDescription.ForeColor = [System.Drawing.Color]::FromArgb(108,108,108)
+    $assignedNameDescription.Location = [System.Drawing.Point]::new(14,23)
+    $assignedNameDescription.Size = [System.Drawing.Size]::new(620,20)
+    $assignedNameDescription.AutoEllipsis = $true
+    $assignedNameRow.Controls.Add($assignedNameDescription)
+
+    $assignedNameInput = New-Object System.Windows.Forms.TextBox
+    $assignedNameInput.Font = New-GuiFont -Size 8.5 -Style Regular
+    $assignedNameInput.Location = [System.Drawing.Point]::new(660,12)
+    $assignedNameInput.Size = [System.Drawing.Size]::new(220,28)
+    $assignedNameInput.Enabled = $false
+    $assignedNameRow.Controls.Add($assignedNameInput)
+    $toolTip.SetToolTip($assignedNameInput,'Optional literal computer name. Leave blank for no name change; blank never clears a name.')
+
+    $btnUpdateName = New-Object System.Windows.Forms.Button
+    $btnUpdateName.Text = 'Apply name'
+    $btnUpdateName.Font = New-GuiFont -Size 8.6 -Style Regular
+    $btnUpdateName.Size = [System.Drawing.Size]::new(118,28)
+    $btnUpdateName.Location = [System.Drawing.Point]::new(888,9)
+    $btnUpdateName.FlatStyle = [System.Windows.Forms.FlatStyle]::Standard
+    $btnUpdateName.UseVisualStyleBackColor = $true
+    $btnUpdateName.Enabled = $false
+    $assignedNameRow.Controls.Add($btnUpdateName)
+    $toolTip.SetToolTip($btnUpdateName,'Update and verify the assigned name on the existing pre-associated device only.')
+
     function Update-GuiTargetTenantDisplay {
         if (-not $targetTenantValue) { return }
 
@@ -835,6 +881,7 @@ function Show-WindowsDeviceLink {
 
     $allActionButtons = @(
         $btnAssign,
+        $btnUpdateName,
         $btnSignIn,
         $btnRefresh,
         $btnOnline,
@@ -1084,6 +1131,70 @@ function Show-WindowsDeviceLink {
         ))
     }
 
+    function Get-GuiAssignedNameAvailability {
+        $support = $script:WdlGuiSupport
+        $local = $script:WdlGuiLocalAssociation
+        $cloud = $script:WdlGuiCloudStatus
+        $selectedTenantId = Get-SelectedTenantId
+        $effectiveTenantId = if ($selectedTenantId) { $selectedTenantId } elseif (-not $backendMode) { [string]$script:WdlGuiSessionTenantId } else { $null }
+        $runtimeReady = $support -and [bool]$support.Supported
+        $backendNamesSupported = -not $backendMode -or 'AssignedDeviceName' -in @($backendCapabilities)
+        $tenantReady = -not [string]::IsNullOrWhiteSpace($effectiveTenantId) -and
+            (-not $hasDirectTenantCatalog -or -not [string]::IsNullOrWhiteSpace($selectedTenantId)) -and (
+                $backendMode -or (-not $usesInteractiveUserAuthentication -or $script:WdlGuiSessionAuthenticated)
+            )
+        $cloudState = if ($cloud) { ([string]$cloud.AssociationState).Trim().ToLowerInvariant() } else { '' }
+        $cloudReadable = $cloud -and [string]::IsNullOrWhiteSpace([string]$cloud.AssociationError)
+        $cloudKnownAbsent = $cloudReadable -and $cloud.AssociationPresent -eq $false -and $cloudState -eq 'notassociated'
+        $recordIdentified = $cloudReadable -and $cloud.AssociationPresent -eq $true -and
+            -not [string]::IsNullOrWhiteSpace([string]$cloud.AssociationId) -and
+            -not [string]::IsNullOrWhiteSpace([string]$cloud.SerialNumber) -and
+            -not [string]::IsNullOrWhiteSpace([string]$cloud.TenantId)
+        $sameTenant = $recordIdentified -and [string]$cloud.TenantId -ieq $effectiveTenantId
+        $eligibleExisting = $sameTenant -and $cloudState -eq 'preassociated' -and
+            $cloud.PSObject.Properties.Name -contains 'ManagedDeviceId' -and
+            [string]::IsNullOrWhiteSpace([string]$cloud.ManagedDeviceId)
+        # Move and Repair create a target pre-association. They may accept a name,
+        # but Apply name must never mutate the source or an already associated record.
+        $nameAfterMove = $backendMode -and $recordIdentified -and -not $sameTenant -and
+            $cloudState -in @('preassociated','associated')
+        $nameAfterRepair = $backendMode -and $sameTenant -and $cloudState -eq 'associated' -and
+            $local -and [string]$local.FirmwareState -eq '2/4' -and
+            [string]$support.Environment -ne 'WindowsPE'
+        $canEnter = $runtimeReady -and $backendNamesSupported -and $tenantReady -and
+            ($cloudKnownAbsent -or $eligibleExisting -or $nameAfterMove -or $nameAfterRepair)
+        $canApply = $runtimeReady -and $backendNamesSupported -and $tenantReady -and $eligibleExisting
+        $description = if (-not $backendNamesSupported) {
+            'Update the Function App to enable assigned device names.'
+        } elseif (-not $runtimeReady) {
+            'The local DeviceLink runtime must be available before assigning a name.'
+        } elseif (-not $tenantReady) {
+            if ($backendMode) { 'Select a target tenant before assigning a name.' } else { 'Sign in and check the cloud association.' }
+        } elseif (-not $cloudReadable) {
+            'Refresh cloud state before assigning a name.'
+        } elseif ($cloudKnownAbsent) {
+            'No association yet. Optional name will be applied after registration.'
+        } elseif ($nameAfterMove) {
+            'Optional name will be applied in the selected target tenant after the move.'
+        } elseif ($nameAfterRepair) {
+            'Optional name will be applied after the stale association is repaired.'
+        } elseif ($sameTenant) {
+            $assigned = if (-not $cloud.AssignedDeviceNameKnown) { 'Unknown' } elseif ([string]::IsNullOrEmpty([string]$cloud.AssignedDeviceName)) { 'Not assigned' } else { [string]$cloud.AssignedDeviceName }
+            $enrolled = if ([string]::IsNullOrEmpty([string]$cloud.ManagedDeviceName)) { 'No name reported' } else { [string]$cloud.ManagedDeviceName }
+            "Assigned: $assigned | Enrolled: $enrolled"
+        } else { 'Cloud name is not verified for the selected tenant.' }
+        [pscustomobject]@{ CanEnter=[bool]$canEnter; CanApply=[bool]$canApply; Description=$description }
+    }
+
+    function Get-GuiRequestedDeviceName {
+        $requestedName = [string]$assignedNameInput.Text
+        if ($requestedName.Length -eq 0) { return '' }
+        $availability = Get-GuiAssignedNameAvailability
+        if (-not $availability.CanEnter) { throw ("The requested name cannot be applied in the current state. " + $availability.Description) }
+        Assert-WindowsDeviceLinkDeviceName -DeviceName $requestedName
+        $requestedName
+    }
+
     function Set-GuiCapabilities {
         $support = $script:WdlGuiSupport
         $local = $script:WdlGuiLocalAssociation
@@ -1146,6 +1257,12 @@ function Show-WindowsDeviceLink {
         $btnCloudOffboard.Enabled = $runtimeReady -and $cloudPresent -and ($backendMode -or $directTenantReady)
         $btnLocalOffboard.Enabled = Test-GuiLocalResetAvailable
         $btnFullOffboard.Enabled = $runtimeReady -and $offboardingStatePresent -and ($backendMode -or $directTenantReady)
+
+        $nameAvailability = Get-GuiAssignedNameAvailability
+        $assignedNameInput.Enabled = $nameAvailability.CanEnter
+        $btnUpdateName.Enabled = $nameAvailability.CanApply -and -not [string]::IsNullOrWhiteSpace($assignedNameInput.Text)
+        $assignedNameDescription.Text = $nameAvailability.Description
+        $toolTip.SetToolTip($assignedNameDescription,$assignedNameDescription.Text)
 
         $toolTip.SetToolTip($btnCloudOffboard, 'Remove only the tenant-side Device Association record.')
         $localResetToolTip = if (-not $backendMode -and $Method -in @('Interactive','DeviceCode')) {
@@ -1237,6 +1354,7 @@ function Show-WindowsDeviceLink {
                 $button.Enabled = $false
             }
             $actionsPanel.Enabled = $false
+            $assignedNameInput.Enabled = $false
             $tenantSelector.Enabled = $false
         }
         else {
@@ -1570,6 +1688,7 @@ function Show-WindowsDeviceLink {
         if ($script:WdlGuiSessionAuthenticated) {
             Clear-GuiSessionAuthentication
             $script:WdlGuiCloudStatus = $null
+            $assignedNameInput.Clear()
             foreach ($control in @($ui.CloudState,$ui.CloudTenant,$ui.CloudId,$ui.CloudChecked)) {
                 $control.Text = 'Not checked'
                 $toolTip.SetToolTip($control,'Not checked')
@@ -1633,17 +1752,22 @@ function Show-WindowsDeviceLink {
         } else {
             'Direct mode checks only the chosen sign-in tenant and can perform New or no-op; it cannot prove absence from other tenants.'
         }
-        $message = @("Current cloud tenant: $sourceText","Target tenant: $targetLabel",'',$modeText,'','Continue?') -join [Environment]::NewLine
-        if (-not $backendMode -and -not (Confirm-GuiAction -Title 'Pre-associate device' -Message $message)) { return }
+        try { $requestedName = Get-GuiRequestedDeviceName }
+        catch { Show-GuiError $_.Exception.Message; return }
+        $nameText = if ($requestedName) { "Assigned device name: $requestedName" } else { 'Assigned device name: unchanged' }
+        $message = @("Current cloud tenant: $sourceText","Target tenant: $targetLabel",$nameText,'',$modeText,'','Continue?') -join [Environment]::NewLine
+        if ((-not $backendMode -or $requestedName) -and -not (Confirm-GuiAction -Title 'Pre-associate device' -Message $message)) { return }
 
         Set-GuiBusy -Busy $true -StatusText $(if ($backendMode) { 'Checking cloud state and pre-associating device...' } else { 'Applying device association...' })
         try {
             $parameters = if ($backendMode) { Get-GuiBackendParameters } else { Get-GuiAuthParameters }
             if ($backendMode) { $parameters.TargetTenantId = [guid]$targetId }
+            if ($requestedName) { $parameters.DeviceName = $requestedName }
             $parameters.Confirm = $false
             $runtimeParameters = Get-GuiOperationParameters
             foreach ($key in $runtimeParameters.Keys) { $parameters[$key]=$runtimeParameters[$key] }
             $commandText = if ($backendMode) { "Set-WindowsDeviceLinkTenant -BackendUri <configured> -TargetTenantId $targetId" } elseif ($targetId) { "Set-WindowsDeviceLinkTenant -Method $Method -TenantId $targetId" } else { "Set-WindowsDeviceLinkTenant -Method $Method" }
+            if ($requestedName) { $commandText += " -DeviceName '$requestedName'" }
             Write-GuiConsole -Message $commandText -Command
             $results = @(Invoke-GuiInformationCommand -ScriptBlock { Set-WindowsDeviceLinkTenantCore @parameters })
             $result = $results | Select-Object -Last 1
@@ -1664,10 +1788,56 @@ function Show-WindowsDeviceLink {
             }
             Write-GuiObject $cloud
             Set-GuiStatus ([string]$result.Message)
+            if ($requestedName) {
+                if ($result.NameUpdateResult.Success -eq $true) { $assignedNameInput.Clear() }
+                else { Show-GuiError ([string]$result.Message) }
+            }
         }
         catch {
             Set-GuiStatus 'Tenant assignment failed or requires verification'
             if ($backendMode) { try { $cloud = Refresh-CloudView; Write-GuiObject $cloud } catch {} }
+            Show-GuiError $_.Exception.Message
+        }
+        finally { Set-GuiBusy -Busy $false }
+    }
+
+    function Invoke-GuiUpdateAssignedName {
+        if ($script:WdlGuiBusy -or -not $btnUpdateName.Enabled) { return }
+        $cloud = $script:WdlGuiCloudStatus
+        try { $requestedName = Get-GuiRequestedDeviceName }
+        catch { Show-GuiError $_.Exception.Message; return }
+        $effectiveTenant = if (Get-SelectedTenantId) { Get-SelectedTenantId } else { [string]$script:WdlGuiSessionTenantId }
+        if (-not (Get-GuiAssignedNameAvailability).CanApply -or -not $cloud -or $cloud.AssociationPresent -ne $true -or $cloud.AssociationState -ine 'preassociated' -or
+            -not $effectiveTenant -or [string]$cloud.TenantId -ine $effectiveTenant -or
+            -not $cloud.AssociationId -or [string]::IsNullOrWhiteSpace([string]$cloud.SerialNumber)) {
+            Show-GuiError 'Refresh cloud state for the selected tenant before updating the assigned name.'
+            return
+        }
+        if (-not (Confirm-GuiAction -Title 'Update assigned device name' -Message "Assign '$requestedName' to the current pre-associated device in tenant ${effectiveTenant}? The existing association will be retained." -DefaultNo)) { return }
+        Set-GuiBusy -Busy $true -StatusText 'Updating assigned device name...'
+        try {
+            $parameters = if ($backendMode) { Get-GuiBackendParameters } else { Get-GuiAuthParameters }
+            if ($backendMode) { $parameters.TargetTenantId = [guid]$effectiveTenant }
+            else { $parameters.TenantId = $effectiveTenant }
+            $parameters.AssociationId = [guid]$cloud.AssociationId
+            $parameters.SerialNumber = [string]$cloud.SerialNumber
+            $parameters.DeviceName = $requestedName
+            $parameters.Confirm = $false
+            $commandText = if ($backendMode) { "Set-WindowsDeviceLinkDeviceName -BackendUri <configured> -TargetTenantId $effectiveTenant" } else { "Set-WindowsDeviceLinkDeviceName -Method $Method" }
+            $commandText += " -AssociationId $($cloud.AssociationId) -DeviceName '$requestedName'"
+            Write-GuiConsole -Message $commandText -Command
+            $results = @(Invoke-GuiInformationCommand -ScriptBlock { Set-WindowsDeviceLinkDeviceNameCore @parameters })
+            $result = $results | Select-Object -Last 1
+            Write-GuiObject $result
+            $script:WdlGuiCloudStatus = $null
+            $verifiedCloud = Refresh-CloudView -WriteCommand
+            Write-GuiObject $verifiedCloud
+            if ($result.Success -ne $true) { throw ([string]$result.Message) }
+            $assignedNameInput.Clear()
+            Set-GuiStatus ([string]$result.Message)
+        }
+        catch {
+            Set-GuiStatus 'Assigned name update failed or requires verification'
             Show-GuiError $_.Exception.Message
         }
         finally { Set-GuiBusy -Busy $false }
@@ -1821,11 +1991,18 @@ function Show-WindowsDeviceLink {
             return
         }
 
+        try { $requestedName = Get-GuiRequestedDeviceName }
+        catch { Show-GuiError $_.Exception.Message; return }
+        if ($requestedName.Length -gt 0) {
+            $nameTargetId = if ($targetId) { $targetId } else { [string]$script:WdlGuiSessionTenantId }
+            if (-not (Confirm-GuiAction -Title 'Assign name and associate' -Message "Assign '$requestedName' in tenant '$nameTargetId' before completing Device Association? Completion will be blocked if the name cannot be verified." -DefaultNo)) { return }
+        }
         Set-GuiBusy -Busy $true -StatusText 'Associating device...'
         try {
             if ($backendMode) {
                 $assignmentParameters = Get-GuiBackendParameters
                 $assignmentParameters.TargetTenantId = [guid]$targetId
+                if ($requestedName) { $assignmentParameters.DeviceName = $requestedName }
                 $assignmentParameters.Confirm = $false
                 $runtimeParameters = Get-GuiOperationParameters
                 foreach ($key in $runtimeParameters.Keys) { $assignmentParameters[$key] = $runtimeParameters[$key] }
@@ -1838,24 +2015,31 @@ function Show-WindowsDeviceLink {
                     Write-GuiConsole -Message 'Same-tenant repair required: replacing the stale cloud association with the current local identity.'
                 }
 
-                Write-GuiConsole -Message "Set-WindowsDeviceLinkTenant -BackendUri <configured> -TargetTenantId $targetId" -Command
+                $assignmentCommand = "Set-WindowsDeviceLinkTenant -BackendUri <configured> -TargetTenantId $targetId"
+                if ($requestedName) { $assignmentCommand += " -DeviceName '$requestedName'" }
+                Write-GuiConsole -Message $assignmentCommand -Command
                 $assignmentResults = @(Invoke-GuiInformationCommand -ScriptBlock {
                     Set-WindowsDeviceLinkTenantCore @assignmentParameters
                 })
                 $assignment = $assignmentResults | Select-Object -Last 1
                 Write-GuiObject $assignment
+                if ($assignment.Success -ne $true -or ($requestedName -and $assignment.NameUpdateResult.Success -ne $true)) {
+                    throw ("Local association was not started because tenant assignment or the requested name was not verified. " + [string]$assignment.Message)
+                }
 
                 Write-GuiConsole -Message 'Complete-WindowsDeviceLinkAssociation' -Command
                 $completionResults = @(Invoke-GuiInformationCommand -ScriptBlock {
                     Complete-WindowsDeviceLinkAssociation -Confirm:$false
                 })
                 $result = $completionResults | Select-Object -Last 1
+                if ($requestedName) { $result | Add-Member -NotePropertyName NameUpdateResult -NotePropertyValue $assignment.NameUpdateResult -Force }
             }
             else {
                 $parameters = Get-GuiAuthParameters
                 $runtimeParameters = Get-GuiOperationParameters
                 foreach ($key in $runtimeParameters.Keys) { $parameters[$key] = $runtimeParameters[$key] }
                 $parameters.Associate = $true
+                if ($requestedName) { $parameters.DeviceName = $requestedName }
                 $parameters.Confirm = $false
 
                 Write-GuiConsole -Message "Initialize-WindowsDeviceLink -Method $Method -Associate" -Command
@@ -1879,10 +2063,15 @@ function Show-WindowsDeviceLink {
             Refresh-LocalView
             $verifiedCloud = Refresh-CloudView -WriteCommand
             Write-GuiObject $verifiedCloud
+            if ($requestedName) {
+                if ($result.NameUpdateResult.Success -ne $true) { throw ([string]$result.Message) }
+                $assignedNameInput.Clear()
+            }
             Set-GuiStatus 'Association completed and verified'
         }
         catch {
             Set-GuiStatus 'Association failed or requires verification'
+            if ($backendMode) { try { $cloud = Refresh-CloudView; Write-GuiObject $cloud } catch {} }
             Show-GuiError $_.Exception.Message
         }
         finally { Set-GuiBusy -Busy $false }
@@ -2155,6 +2344,8 @@ function Show-WindowsDeviceLink {
     $btnSignIn.Add_Click({ Invoke-GuiSignIn })
     $btnRefresh.Add_Click({ Invoke-GuiRefresh })
     $btnAssign.Add_Click({ Invoke-GuiTenantAssignment })
+    $btnUpdateName.Add_Click({ Invoke-GuiUpdateAssignedName })
+    $assignedNameInput.Add_TextChanged({ if (-not $script:WdlGuiBusy) { Set-GuiCapabilities } })
     $btnOnline.Add_Click({ Invoke-GuiOnline })
     $btnExport.Add_Click({ Invoke-GuiExport })
     $btnAssociate.Add_Click({ Invoke-GuiAssociate })
@@ -2165,6 +2356,7 @@ function Show-WindowsDeviceLink {
     $tenantSelector.Add_SelectedIndexChanged({
         if (-not $script:WdlGuiBusy) {
             $selectedTenant = Get-SelectedTenantId
+            $assignedNameInput.Clear()
             if (-not $backendMode) {
                 if ($script:WdlGuiSessionAuthenticated) {
                     Clear-GuiSessionAuthentication
@@ -2277,6 +2469,10 @@ function Show-WindowsDeviceLink {
         $assignmentPanel.Width = $fullWidth
 
         $targetTenantRow.Width = $fullWidth
+        $assignedNameRow.Width = $fullWidth
+        $btnUpdateName.Left = $fullWidth - 16 - $btnUpdateName.Width
+        $assignedNameInput.Left = $btnUpdateName.Left - 8 - $assignedNameInput.Width
+        $assignedNameDescription.Width = [Math]::Max(100,$assignedNameInput.Left - 28)
         $btnSignIn.Left = $fullWidth - 16 - $btnSignIn.Width
         if ($showTenantSelector) {
             $tenantSelector.Left = if ($usesInteractiveUserAuthentication) {
@@ -2373,3 +2569,4 @@ function Show-WindowsDeviceLink {
         Remove-Variable WdlGuiSupport -Scope Script -ErrorAction SilentlyContinue
     }
 }
+

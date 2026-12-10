@@ -26,6 +26,8 @@ function Get-WindowsDeviceLinkBackendStatus {
     $values.TenantId = $null
     $values.ManagedDeviceId = $null
     $values.ManagedDeviceName = $null
+    $values.AssignedDeviceName = $null
+    $values.AssignedDeviceNameKnown = $false
     $values.PreassociationDateTime = $null
     $values.AssociationDateTime = $null
     $values.EnrolledDateTime = $null
@@ -63,6 +65,10 @@ function Get-WindowsDeviceLinkBackendStatus {
                 $values.AssociationId = [string]$match.associationId
                 $values.TenantId = [string]$match.tenantId
                 $values.ManagedDeviceId = [string]$match.managedDeviceId
+                if ($values.ManagedDeviceId -eq [guid]::Empty.ToString()) { $values.ManagedDeviceId=$null }
+                $values.ManagedDeviceName = [string]$match.managedDeviceName
+                $values.AssignedDeviceNameKnown = $match.assignedDeviceNameKnown -is [bool] -and $match.assignedDeviceNameKnown -eq $true -and ($null -eq $match.assignedDeviceName -or $match.assignedDeviceName -is [string])
+                if ($values.AssignedDeviceNameKnown) { $values.AssignedDeviceName = $match.assignedDeviceName }
                 $values.PreassociationDateTime = $match.preassociationDateTime
             }
             else {
@@ -79,3 +85,4 @@ function Get-WindowsDeviceLinkBackendStatus {
     $status.PSObject.TypeNames.Insert(0,'Windows.DeviceLink.Status')
     $status
 }
+

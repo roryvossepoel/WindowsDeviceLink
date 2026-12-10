@@ -55,7 +55,7 @@ function Invoke-RestMethod {
         if ($tenant -eq $global:wdlBackendTest_tenantB) {
             Assert-True ($Body.client_secret -eq 'synthetic-client-secret') 'Tenant B did not use its configured client secret.'
         }
-        if ($global:wdlBackendTest_scenario -eq 'token401' -or ($global:wdlBackendTest_scenario -eq 'partial' -and $tenant -eq $global:wdlBackendTest_tenantB)) {
+        if ($global:wdlBackendTest_scenario -in @('token401','naming-token401') -or ($global:wdlBackendTest_scenario -eq 'partial' -and $tenant -eq $global:wdlBackendTest_tenantB)) {
             Throw-UpstreamTestError 401 (@{
                 error = 'invalid_client'
                 error_codes = @(700027)
@@ -67,6 +67,9 @@ function Invoke-RestMethod {
     }
 
     Assert-True ($Uri -like 'https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices*') 'Unexpected outbound endpoint.'
+    if ($global:wdlBackendTest_scenario.StartsWith('naming-')) {
+        return Invoke-NamingGraphMock -Method $Method -Uri $Uri -Headers $Headers -Body $Body
+    }
     if ($Method -eq 'GET') {
         Assert-True ($Uri.Contains('?')) 'Serial lookup must not enumerate the unfiltered collection.'
         if ($Uri -notmatch 'skiptoken=') {
@@ -220,6 +223,154 @@ function Invoke-WorkflowTest {
     }
 }
 
+
+function New-NamingTestRecord {
+    param([string]$TenantId, [string]$Name='OLD-NAME')
+    [pscustomobject]@{
+        id=$global:wdlBackendTest_namingIds[$TenantId]
+        serialNumber=$global:wdlBackendTest_serial
+        associationState='preassociated'
+        managedDeviceId=$null
+        displayName=$Name
+        managedDeviceName='ENROLLED-NAME'
+        tenantId=$TenantId
+    }
+}
+
+function Invoke-NamingGraphMock {
+    param([string]$Method,[string]$Uri,[object]$Headers,[object]$Body)
+    $tenant=([string]$Headers.Authorization).Replace('Bearer mock-token-', '')
+    Assert-True ($tenant -in @($global:wdlBackendTest_tenantA,$global:wdlBackendTest_tenantB)) 'Naming used an unexpected tenant token.'
+    $scenario=$global:wdlBackendTest_scenario
+    if ($Method -eq 'GET' -and $Uri.Contains('?')) {
+        $expectedFilter="serialNumber eq '$($global:wdlBackendTest_serial.Replace("'", "''"))'"
+        Assert-True ([uri]::UnescapeDataString($Uri).Contains('$filter=' + $expectedFilter)) 'Named lifecycle lookup must remain serial-filtered.'
+        $records=if ($global:wdlBackendTest_namingState[$tenant]) { @($global:wdlBackendTest_namingState[$tenant]) } else { @() }
+        return @{ value=@($records) }
+    }
+    if ($Method -eq 'POST') {
+        Assert-True ($Uri.EndsWith('/importTenantAssociatedDevice')) 'Naming must not change the registration endpoint.'
+        $payload=$Body | ConvertFrom-Json
+        Assert-True (@($payload.PSObject.Properties).Count -eq 1 -and $payload.deviceLink -eq 'synthetic-device-link') 'Named registration must preserve the original import payload.'
+        $global:wdlBackendTest_namingState[$tenant]=New-NamingTestRecord -TenantId $tenant
+        return @{ id=$global:wdlBackendTest_namingIds[$tenant]; associationState='preassociated' }
+    }
+    Assert-True ($Uri.EndsWith('/' + $global:wdlBackendTest_namingIds[$tenant])) 'Naming must address the exact association in the authenticated tenant.'
+    if ($Method -eq 'DELETE') {
+        $global:wdlBackendTest_namingState[$tenant]=$null
+        return
+    }
+    if ($Method -eq 'PATCH') {
+        $payload=$Body | ConvertFrom-Json
+        Assert-True (@($payload.PSObject.Properties).Count -eq 1 -and [string]$payload.displayName -ceq $global:wdlBackendTest_requestedName) 'Name PATCH must contain only the exact displayName.'
+        $global:wdlBackendTest_namingPatchCount++
+        if ($scenario -match '^naming-patch(400|403|404|429|500|504)$') {
+            Throw-UpstreamTestError ([int]$Matches[1]) '{"error":{"code":"UnknownError","message":"DO-NOT-EXPOSE-UPSTREAM-BODY"}}'
+        }
+        $global:wdlBackendTest_namingState[$tenant].displayName=[string]$payload.displayName
+        if ($scenario -eq 'naming-committed500') {
+            Throw-UpstreamTestError 500 '{"error":{"code":"UnknownError","message":"DO-NOT-EXPOSE-UPSTREAM-BODY"}}'
+        }
+        return
+    }
+    Assert-True ($Method -eq 'GET') 'Unexpected name operation method.'
+    $global:wdlBackendTest_namingReadCount++
+    if (-not $global:wdlBackendTest_namingState[$tenant]) {
+        Throw-UpstreamTestError 404 '{"error":{"code":"ResourceNotFound","message":"DO-NOT-EXPOSE-UPSTREAM-BODY"}}'
+    }
+    if ($scenario -eq 'naming-postread503' -and $global:wdlBackendTest_namingPatchCount -gt 0) {
+        Throw-UpstreamTestError 503 '{"error":{"code":"ServiceNotAvailable","message":"DO-NOT-EXPOSE-UPSTREAM-BODY"}}'
+    }
+    # Return independent records so a later mutation cannot change an earlier read.
+    $copy=$global:wdlBackendTest_namingState[$tenant] | ConvertTo-Json -Compress | ConvertFrom-Json
+    $race=$scenario.StartsWith('naming-race-') -and $global:wdlBackendTest_namingReadCount -gt 1
+    switch ($scenario) {
+        'naming-wrong-id' { $copy.id='99999999-9999-9999-9999-999999999999' }
+        'naming-wrong-serial' { $copy.serialNumber='ANOTHER-DEVICE' }
+        'naming-wrong-tenant' { $copy.tenantId='99999999-9999-9999-9999-999999999999' }
+        'naming-associated' { $copy.associationState='associated' }
+        'naming-managed' { $copy.managedDeviceId='99999999-9999-9999-9999-999999999999' }
+        'naming-missing-managed' { $copy.PSObject.Properties.Remove('managedDeviceId') }
+        'naming-race-id' { if ($race) { $copy.id='99999999-9999-9999-9999-999999999999' } }
+        'naming-race-serial' { if ($race) { $copy.serialNumber='ANOTHER-DEVICE' } }
+        'naming-race-state' { if ($race) { $copy.associationState='associated' } }
+        'naming-race-managed' { if ($race) { $copy.managedDeviceId='99999999-9999-9999-9999-999999999999' } }
+        'naming-initial-missing' { if ($global:wdlBackendTest_namingPatchCount -eq 0) { $copy.PSObject.Properties.Remove('displayName') } }
+        'naming-postread-mismatch' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.displayName='UNEXPECTED-NAME' } }
+        'naming-postread-missing' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.PSObject.Properties.Remove('displayName') } }
+        'naming-postread-malformed' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.displayName=12345 } }
+    }
+    $copy
+}
+
+function Invoke-NamingTest {
+    param(
+        [ValidateSet('Name','Register','Reconcile','Lookup')][string]$FunctionName='Name',
+        [string]$Scenario='naming-success',
+        [ValidateSet('Absent','Same','Other')][string]$Existing='Same',
+        [string]$TargetTenantId=$global:wdlBackendTest_tenantB,
+        [AllowNull()]$DeviceName='NAMED-123',
+        [switch]$OmitName,
+        [switch]$RepairExistingAssociation,
+        [string]$ApiKey='synthetic-api-key',
+        [hashtable]$BodyOverrides=@{},
+        [hashtable]$HeaderOverrides=@{}
+    )
+    $global:wdlBackendTest_scenario=$Scenario
+    $global:wdlBackendTest_httpCalls.Clear()
+    $global:wdlBackendTest_tokenClients=@{}
+    $global:wdlBackendTest_response=$null
+    $global:wdlBackendTest_requestedName=[string]$DeviceName
+    $global:wdlBackendTest_namingPatchCount=0
+    $global:wdlBackendTest_namingReadCount=0
+    $global:wdlBackendTest_namingIds=@{}
+    $global:wdlBackendTest_namingIds[$global:wdlBackendTest_tenantA]='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+    $global:wdlBackendTest_namingIds[$global:wdlBackendTest_tenantB]='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+    $global:wdlBackendTest_namingState=@{}
+    $global:wdlBackendTest_namingState[$global:wdlBackendTest_tenantA]=$null
+    $global:wdlBackendTest_namingState[$global:wdlBackendTest_tenantB]=$null
+    $sourceTenant=$null
+    if ($Existing -eq 'Same') { $sourceTenant=$TargetTenantId }
+    elseif ($Existing -eq 'Other') {
+        $sourceTenant=if ($TargetTenantId -eq $global:wdlBackendTest_tenantA) { $global:wdlBackendTest_tenantB } else { $global:wdlBackendTest_tenantA }
+    }
+    if ($sourceTenant) {
+        $initialName=if ($Scenario -eq 'naming-noop') { [string]$DeviceName } else { 'OLD-NAME' }
+        $global:wdlBackendTest_namingState[$sourceTenant]=New-NamingTestRecord -TenantId $sourceTenant -Name $initialName
+    }
+    $requestId=[guid]::NewGuid().ToString()
+    $requestType=switch ($FunctionName) { 'Name' { 'DeviceLinkAssignedName' } 'Register' { 'DeviceLinkPreassociation' } 'Reconcile' { 'DeviceLinkReconcile' } }
+    $body=@{
+        schemaVersion=1; requestType=$requestType; requestId=$requestId
+        tenantId=$TargetTenantId; targetTenantId=$TargetTenantId
+        associationId=$global:wdlBackendTest_namingIds[$TargetTenantId]
+        serialNumber=$global:wdlBackendTest_serial
+        device=@{ serialNumber=$global:wdlBackendTest_serial; deviceLink='synthetic-device-link' }
+    }
+    if (-not $OmitName) { $body.deviceName=$DeviceName }
+    if ($Existing -eq 'Other' -or $RepairExistingAssociation) { $body.sourceTenantId=$sourceTenant }
+    if ($RepairExistingAssociation) { $body.repairExistingAssociation=$true }
+    foreach ($key in $BodyOverrides.Keys) { $body[$key]=$BodyOverrides[$key] }
+    $headers=@{ 'X-WindowsDeviceLink-Key'=$ApiKey; 'X-WindowsDeviceLink-Schema'='1'; 'X-WindowsDeviceLink-RequestId'=$requestId }
+    foreach ($key in $HeaderOverrides.Keys) { $headers[$key]=$HeaderOverrides[$key] }
+    $request=[pscustomobject]@{ Headers=$headers; Body=$body; Query=@{ serialNumber=$global:wdlBackendTest_serial } }
+    $relative=if ($FunctionName -eq 'Name') { 'Set-WindowsDeviceLinkDeviceName/run.ps1' } else { "$FunctionName-WindowsDeviceLink/run.ps1" }
+    $logs=& (Join-Path $global:wdlBackendTest_stageRoot $relative) -Request $request -TriggerMetadata @{} *>&1
+    Assert-True ($null -ne $global:wdlBackendTest_response) "$FunctionName / $Scenario produced no response."
+    $captured=($logs | Out-String) + [string]$global:wdlBackendTest_response.Body
+    foreach ($sensitive in @($global:wdlBackendTest_secretMarker,'synthetic-api-key','mock-token-','synthetic-device-link')) {
+        Assert-True (-not $captured.Contains($sensitive)) "$FunctionName / $Scenario leaked sensitive material."
+    }
+    [pscustomobject]@{
+        StatusCode=$global:wdlBackendTest_response.StatusCode
+        Body=($global:wdlBackendTest_response.Body | ConvertFrom-Json)
+        PatchCount=$global:wdlBackendTest_namingPatchCount
+        NameReadCount=$global:wdlBackendTest_namingReadCount
+        DeleteCount=@($global:wdlBackendTest_httpCalls.ToArray() | Where-Object Method -eq DELETE).Count
+        ImportCount=@($global:wdlBackendTest_httpCalls.ToArray() | Where-Object { $_.Method -eq 'POST' -and $_.Uri.EndsWith('/importTenantAssociatedDevice') }).Count
+    }
+}
+
 $stageRoot = Join-Path ([IO.Path]::GetTempPath()) ('wdl-backend-test-' + [guid]::NewGuid().ToString('N'))
 $savedEnvironment = @{}
 $environmentNames = @(
@@ -278,7 +429,7 @@ try {
     $tenantBody = $global:wdlBackendTest_response.Body | ConvertFrom-Json
     Assert-True ($global:wdlBackendTest_response.StatusCode -eq 200 -and $tenantBody.success -eq $true -and $tenantBody.tenantCount -eq 2) 'Tenant catalog did not return both allowed tenants.'
     Assert-True ($tenantBody.apiVersion -eq '1.0' -and $tenantBody.minimumModuleVersion -eq '0.10.0') 'Tenant catalog did not return the expected compatibility contract.'
-    Assert-True (@($tenantBody.capabilities).Count -ge 4 -and 'Reconcile' -in @($tenantBody.capabilities) -and 'Offboarding' -in @($tenantBody.capabilities)) 'Tenant catalog did not advertise required capabilities.'
+    Assert-True (@($tenantBody.capabilities).Count -ge 5 -and 'Reconcile' -in @($tenantBody.capabilities) -and 'Offboarding' -in @($tenantBody.capabilities) -and 'AssignedDeviceName' -in @($tenantBody.capabilities)) 'Tenant catalog did not advertise required capabilities.'
     Assert-True (@($tenantBody.tenants | Where-Object name -eq 'Tenant A').Count -eq 1) 'Tenant catalog lost its friendly-name mapping.'
     Assert-True (-not $tenantBody.tenants[0].PSObject.Properties['authenticationProfile']) 'Tenant catalog exposed an internal authentication profile.'
     Assert-True (-not (($tenantLogs | Out-String) + $global:wdlBackendTest_response.Body).Contains('synthetic-api-key')) 'Tenant catalog leaked the API key.'
@@ -410,6 +561,91 @@ try {
     $result = Invoke-WorkflowTest Reconcile 'operation-success' -SourcePresent $true -SourceTenantId $global:wdlBackendTest_tenantA -TargetTenantId $global:wdlBackendTest_tenantA
     Assert-True ($result.Body.decision -eq 'Update' -and -not $result.Body.changed -and $result.DeleteCount -eq 0 -and $result.ImportCount -eq 0) 'Same-tenant Update must not mutate state.'
     Write-Host 'PASS: incomplete lookup, stale source and same-tenant Update guards'
+
+    foreach ($tenant in @($global:wdlBackendTest_tenantA,$global:wdlBackendTest_tenantB)) {
+        $result=Invoke-NamingTest -TargetTenantId $tenant
+        Assert-True ($result.StatusCode -eq 200 -and $result.Body.success -eq $true -and $result.Body.nameUpdateResult.status -eq 'Verified') 'Application naming did not return a verified result.'
+        Assert-True ($result.Body.assignedDeviceName -ceq 'NAMED-123' -and $result.Body.assignedDeviceNameKnown -eq $true -and $result.Body.changed -eq $true) 'Application naming lost exact assigned-name evidence.'
+        Assert-True ($result.PatchCount -eq 1 -and $result.NameReadCount -eq 3 -and $result.DeleteCount -eq 0 -and $result.ImportCount -eq 0) 'Name-only update must revalidate, PATCH once and read back without registration/deletion.'
+        $expectedClient=if ($tenant -eq $global:wdlBackendTest_tenantA) { '44444444-4444-4444-4444-444444444444' } else { '55555555-5555-5555-5555-555555555555' }
+        Assert-True ($global:wdlBackendTest_tokenClients[$tenant] -eq $expectedClient) 'Naming did not use the target tenant application profile.'
+    }
+    $result=Invoke-NamingTest -Scenario naming-noop
+    Assert-True ($result.Body.success -and -not $result.Body.changed -and $result.PatchCount -eq 0 -and $result.NameReadCount -eq 1) 'An exact existing name must be a verified no-op.'
+    $result=Invoke-NamingTest -Scenario naming-initial-missing
+    Assert-True ($result.Body.success -and $result.PatchCount -eq 1 -and $result.Body.assignedDeviceNameKnown) 'An initially omitted displayName must not prevent a verified later assignment.'
+    Write-Host 'PASS: app certificate/secret name-only update, revalidation, read-back and no-op'
+
+    foreach ($scenario in @('naming-wrong-id','naming-wrong-serial','naming-wrong-tenant','naming-associated','naming-managed','naming-missing-managed','naming-race-id','naming-race-serial','naming-race-state','naming-race-managed','naming-token401')) {
+        $result=Invoke-NamingTest -Scenario $scenario
+        Assert-True (-not $result.Body.success -and $result.PatchCount -eq 0 -and $result.DeleteCount -eq 0 -and $result.ImportCount -eq 0) "$scenario did not stop the name write."
+    }
+    foreach ($scenario in @('naming-patch400','naming-patch403','naming-patch404','naming-patch429','naming-patch500','naming-patch504','naming-committed500','naming-postread503','naming-postread-mismatch','naming-postread-missing','naming-postread-malformed')) {
+        $result=Invoke-NamingTest -Scenario $scenario
+        Assert-True (-not $result.Body.success -and $result.Body.nameUpdateResult.status -eq 'Unverified' -and -not $result.Body.retrySafe) "$scenario falsely reported a verified name."
+        Assert-True ($result.PatchCount -eq 1 -and $result.DeleteCount -eq 0 -and $result.ImportCount -eq 0) "$scenario retried or replaced the association."
+    }
+    Write-Host 'PASS: assigned-name identity/state races, write failures and read-back uncertainty'
+
+    foreach ($functionName in @('Register','Reconcile')) {
+        $result=Invoke-NamingTest -FunctionName $functionName -Existing Absent
+        Assert-True ($result.Body.success -and $result.Body.associationSucceeded -and $result.Body.nameUpdateSucceeded -and $result.Body.assignedDeviceName -ceq 'NAMED-123') "$functionName did not verify registration and naming separately."
+        Assert-True ($result.ImportCount -eq 1 -and $result.DeleteCount -eq 0 -and $result.PatchCount -eq 1) "$functionName repeated or combined the import/name mutations."
+        $result=Invoke-NamingTest -FunctionName $functionName -Existing Absent -Scenario naming-patch403
+        Assert-True ($result.StatusCode -eq 200 -and -not $result.Body.success -and $result.Body.associationSucceeded -and -not $result.Body.nameUpdateSucceeded -and -not $result.Body.retrySafe) "$functionName lost its partial success result."
+        Assert-True ($result.ImportCount -eq 1 -and $result.DeleteCount -eq 0 -and $result.PatchCount -eq 1 -and $null -ne $global:wdlBackendTest_namingState[$global:wdlBackendTest_tenantB]) "$functionName removed or repeated a successful registration after naming failed."
+        $result=Invoke-NamingTest -FunctionName $functionName -Existing Absent -OmitName
+        Assert-True ($result.Body.success -and $result.PatchCount -eq 0 -and $null -eq $result.Body.PSObject.Properties['nameUpdateResult']) "$functionName changed behavior when no name was supplied."
+    }
+    foreach ($repair in @($false,$true)) {
+        $existing=if ($repair) { 'Same' } else { 'Other' }
+        $decision=if ($repair) { 'Repair' } else { 'Move' }
+        $result=Invoke-NamingTest -FunctionName Reconcile -Existing $existing -RepairExistingAssociation:$repair
+        Assert-True ($result.Body.success -and $result.Body.decision -eq $decision -and $result.Body.nameUpdateSucceeded -and $result.DeleteCount -eq 1 -and $result.ImportCount -eq 1 -and $result.PatchCount -eq 1) "$decision did not apply the name to the verified target."
+        $result=Invoke-NamingTest -FunctionName Reconcile -Existing $existing -RepairExistingAssociation:$repair -Scenario naming-patch403
+        Assert-True (-not $result.Body.success -and $result.Body.associationSucceeded -and $result.Body.decision -eq $decision -and $result.DeleteCount -eq 1 -and $result.ImportCount -eq 1 -and $result.PatchCount -eq 1) "$decision naming failure lost or repeated the successful lifecycle outcome."
+        Assert-True ($null -ne $global:wdlBackendTest_namingState[$global:wdlBackendTest_tenantB]) "$decision naming failure deleted the target association."
+    }
+    $result=Invoke-NamingTest -FunctionName Reconcile
+    Assert-True ($result.Body.success -and $result.Body.decision -eq 'Update' -and $result.Body.changed -and $result.PatchCount -eq 1 -and $result.DeleteCount -eq 0 -and $result.ImportCount -eq 0) 'Same-tenant naming must update only the name.'
+    $result=Invoke-NamingTest -FunctionName Reconcile -Scenario naming-noop
+    Assert-True ($result.Body.success -and -not $result.Body.changed -and $result.PatchCount -eq 0 -and $result.DeleteCount -eq 0 -and $result.ImportCount -eq 0) 'Same-tenant same-name assignment must remain a verified no-op.'
+    $result=Invoke-NamingTest -FunctionName Reconcile -OmitName
+    Assert-True ($result.Body.success -and -not $result.Body.changed -and $result.PatchCount -eq 0) 'Omitted name changed the existing Update behavior.'
+    Write-Host 'PASS: named registration, New, Update, Move and Repair with preserved partial outcomes'
+
+    foreach ($functionName in @('Name','Register','Reconcile')) {
+        foreach ($invalid in @('', $null, 123, '12345', 'bad name', '-NAME', 'NAME-', 'NAME_', '{serial}', ('A' * 64))) {
+            $result=Invoke-NamingTest -FunctionName $functionName -DeviceName $invalid -Existing Other
+            Assert-True ($result.StatusCode -eq 400 -and $global:wdlBackendTest_httpCalls.Count -eq 0) "$functionName must reject an invalid name before every outbound request or lifecycle mutation."
+        }
+        $result=Invoke-NamingTest -FunctionName $functionName -ApiKey 'invalid-key'
+        Assert-True ($result.StatusCode -eq 401 -and $global:wdlBackendTest_httpCalls.Count -eq 0) "$functionName did not enforce its API key."
+    }
+    $result=Invoke-NamingTest -BodyOverrides @{ targetTenantId='99999999-9999-9999-9999-999999999999' }
+    Assert-True ($result.StatusCode -eq 403 -and $global:wdlBackendTest_httpCalls.Count -eq 0) 'Name-only requests must reject an unconfigured tenant before obtaining a token.'
+    foreach ($override in @(@{ associationId='invalid' },@{ serialNumber='' },@{ requestId='does-not-match' },@{ targetTenantId=[guid]::Empty.ToString() })) {
+        $result=Invoke-NamingTest -BodyOverrides $override
+        Assert-True ($result.StatusCode -eq 400 -and $global:wdlBackendTest_httpCalls.Count -eq 0) 'Invalid naming identity/correlation must be rejected before outbound HTTP.'
+    }
+    $result=Invoke-NamingTest -HeaderOverrides @{ 'X-WindowsDeviceLink-Schema'='2' }
+    Assert-True ($result.StatusCode -eq 400 -and $global:wdlBackendTest_httpCalls.Count -eq 0) 'Name-only requests must enforce schema v1.'
+    Write-Host 'PASS: name request validation before mutation, authentication, tenant and request-ID boundaries'
+
+    $result=Invoke-NamingTest -FunctionName Lookup
+    $match=@($result.Body.matches)[0]
+    Assert-True ($match.assignedDeviceName -ceq 'OLD-NAME' -and $match.assignedDeviceNameKnown -eq $true -and $match.managedDeviceName -ceq 'ENROLLED-NAME') 'Lookup conflated assigned and enrolled names.'
+    $result=Invoke-LookupTest one
+    Assert-True (@($result.Body.matches)[0].assignedDeviceNameKnown -eq $false) 'Missing displayName must be reported as unknown, not cleared.'
+    $backendConfiguration.defaultTenantId=$global:wdlBackendTest_tenantB
+    $env:WINDOWSDEVICELINK_CONFIGURATION_JSON=$backendConfiguration | ConvertTo-Json -Depth 8 -Compress
+    $global:wdlBackendTest_response=$null
+    $tenantRequest=[pscustomobject]@{ Headers=@{ 'X-WindowsDeviceLink-Key'='synthetic-api-key' } }
+    $null=& (Join-Path $stageRoot 'Get-WindowsDeviceLinkTenants/run.ps1') -Request $tenantRequest -TriggerMetadata @{} *>&1
+    $tenantBody=$global:wdlBackendTest_response.Body | ConvertFrom-Json
+    Assert-True ($tenantBody.defaultTenantId -eq $global:wdlBackendTest_tenantB) 'Authenticated catalog must expose the configured default for named Webhook preflight.'
+    Write-Host 'PASS: assigned/enrolled lookup fields and configured default tenant discovery'
+
     Write-Host "PASS: Azure backend runtime regressions on PowerShell $($PSVersionTable.PSVersion). No live cloud calls were made."
 }
 finally {
@@ -419,3 +655,4 @@ finally {
     Remove-Variable -Name wdlBackendTest_* -Scope Global -ErrorAction SilentlyContinue
     Remove-Item $stageRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
+

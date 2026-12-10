@@ -10,6 +10,7 @@ function Register-WindowsDeviceLink {
             'Webhook'
         )]
         [string]$Method,
+        [ValidateNotNullOrEmpty()][string]$DeviceName,
         [ValidateNotNullOrEmpty()]
         [string]$TenantId,
         [ValidateNotNullOrEmpty()]

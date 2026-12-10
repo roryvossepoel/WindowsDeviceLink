@@ -26,6 +26,7 @@ function Set-WindowsDeviceLinkTenantCore {
         [ValidateSet('DeviceCode','Interactive','AccessToken')]
         [string]$Method,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$TenantId,
+        [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$DeviceName,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$ClientId,
         [Parameter(ParameterSetName='Direct')][securestring]$AccessToken,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$Environment = 'Global',
@@ -52,7 +53,7 @@ function Set-WindowsDeviceLinkTenantCore {
             Environment=$Environment
             ClientTimeout=$ClientTimeout
         }
-        foreach ($name in @('TenantId','ClientId','AccessToken','WindowsManagementServicePath')) {
+        foreach ($name in @('TenantId','ClientId','AccessToken','WindowsManagementServicePath','DeviceName')) {
             if ($PSBoundParameters.ContainsKey($name)) { $parameters[$name]=$PSBoundParameters[$name] }
         }
 
@@ -63,14 +64,15 @@ function Set-WindowsDeviceLinkTenantCore {
             default { 'Blocked' }
         }
         $effectiveTenant = if ($initialization.AfterStatus.TenantId) { [string]$initialization.AfterStatus.TenantId } elseif ($TenantId) { [string]$TenantId } else { $null }
-        $success = $decision -ne 'Blocked'
-        return [pscustomobject]@{
+        $nameRequested = $PSBoundParameters.ContainsKey('DeviceName')
+        $success = $decision -ne 'Blocked' -and (-not $nameRequested -or $initialization.NameUpdateResult.Success -eq $true)
+        $assignment = [pscustomobject]@{
             PSTypeName='Windows.DeviceLink.TenantAssignmentResult'
             Success=$success
             Changed=[bool]$initialization.Changed
             OperationMode='Direct'
             Decision=$decision
-            ReasonCode=if ($decision -eq 'New') { 'WDL-DIRECT-NEW' } elseif ($decision -eq 'None') { 'WDL-DIRECT-NO-CHANGE' } else { 'WDL-DIRECT-BLOCKED' }
+            ReasonCode=if ($nameRequested -and -not $success) { 'WDL-DIRECT-NAMING-NOT-VERIFIED' } elseif ($decision -eq 'New') { 'WDL-DIRECT-NEW' } elseif ($decision -eq 'None') { 'WDL-DIRECT-NO-CHANGE' } else { 'WDL-DIRECT-BLOCKED' }
             RetrySafe=if ($success) { $true } else { $false }
             RecommendedAction=if ($success) { 'None' } else { [string]$initialization.Message }
             SerialNumber=[string]$initialization.SerialNumber
@@ -85,6 +87,8 @@ function Set-WindowsDeviceLinkTenantCore {
             Message=[string]$initialization.Message
             Details=$initialization
         }
+        if ($nameRequested) { $assignment | Add-Member -NotePropertyName NameUpdateResult -NotePropertyValue $initialization.NameUpdateResult }
+        return $assignment
     }
 
     $credential = New-Object System.Management.Automation.PSCredential('api-key',$BackendApiKey)

@@ -18,7 +18,8 @@ changes version metadata, documentation and distribution packaging; it does not 
 a new physical-device lifecycle or a published `1.1.0` smoke test. The release-preparation
 candidate passed [Module CI #570](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48629370840),
 and merged main `743ad14` passed [Module CI #571](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48630201030).
-The final publication source must also pass Module CI.
+The final publication source `b23a9653f554461bb226c87436df4d7c51f9bb59` passed
+[Module CI #573](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48633284805).
 
 Public examples and test fixtures use explicitly synthetic names. The release review
 checks source, changes and public descriptions for operational tenant, organization,
@@ -26,17 +27,45 @@ municipality, account and device data. Private logs and screenshots are not incl
 The actual Gallery `1.1.0` install/import/version and GUI-startup check remains a
 post-publication task.
 
+### 1.1.0 publication
+
+Published on **2026-12-10**. The GitHub release and PowerShell Gallery publication
+workflows both succeeded for immutable tag `v1.1.0`, targeting source commit
+`b23a9653f554461bb226c87436df4d7c51f9bb59`.
+
+| Publication evidence | Recorded result |
+| --- | --- |
+| Final source CI | [Module CI #573](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48633284805) succeeded on the publication source |
+| GitHub release/tag | [Create GitHub Release #21](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48633799074) succeeded; [v1.1.0](https://github.com/roryvossepoel/WindowsDeviceLink/releases/tag/v1.1.0) is published as stable, neither draft nor prerelease |
+| PowerShell Gallery publication | [Publish PowerShell Gallery #16](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48634220385) succeeded for the same immutable tag |
+| Independent public Gallery metadata | Official feed returned HTTP 200 for [version 1.1.0](https://www.powershellgallery.com/packages/WindowsDeviceLink/1.1.0), with `IsPrerelease=False`, `IsLatestVersion=True` and publication time `2026-12-10T19:58:00Z`, as checked on 2026-12-10 |
+| Public Gallery package download | The [versioned package endpoint](https://www.powershellgallery.com/api/v2/package/WindowsDeviceLink/1.1.0) returned HTTP 200 and a 148,357-byte nupkg; its SHA-512 matched the official feed |
+| Downloaded module contents | Manifest reports version `1.1.0` and 23 exported commands, including `Set-WindowsDeviceLinkDeviceName`; no DLLs were present. All 76 candidate files were present and byte-identical, with none missing or different |
+| Function deployment assets | The downloaded `WindowsDeviceLink-FunctionApp-1.1.0.zip` and SHA-256 sidecar matched the exact build's assets and digest |
+| Actual Gallery package smoke test | Operator installation, import, version and GUI-startup verification remain pending |
+
+Verified Function ZIP SHA-256:
+`903df171eb89d09e5467a2fb76a56b4f6fe75bddbb3b1c2ca7f43b417b0c77fc`.
+
+Verified public Gallery nupkg SHA-256:
+`5640551d93afcf600388c4a55d47081f0cf8089da1d3f59c24a2cb67b3795a35`.
+The independent feed, download, hash and content checks establish public package
+availability and its agreement with the candidate. They do not replace the operator's
+Windows install/import/version and GUI-startup smoke test, which remains pending.
+Documentation links in the release description use absolute `v1.1.0` URLs; this
+text-only adjustment did not change the tag or release assets.
+
 ## Current evidence summary
 
 | Area | Recorded evidence | Remaining current-run evidence |
 |---|---|---|
 | Direct assigned device names (source candidates) | DeviceCode CLI update, GUI update and GUI registration with a name passed on 2026-12-10; OOBE success reported for the earlier tested route | Separate module Interactive, ARM64/WinPE naming and wider naming behavior remain outside the recorded live runs |
 | Backend assigned device names (source candidates) | Runtime candidate `76cb86e` passed CI #566 and the focused 2026-12-10 deployment/catalog, GUI name update, separate read-back and Intune portal checks | Other named lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE pass is claimed |
-| Automated regression | Module CI and both release workflows passed for stable source `d9aa44fb3cb2418474832b355df8c95720c80e6e` | Retest affected paths after relevant changes |
+| Automated regression and publication | Module CI #573 and both release workflows passed for stable `1.1.0` source `b23a9653f554461bb226c87436df4d7c51f9bb59`; Function release assets and the public Gallery package independently verified | Retest affected paths after relevant changes |
 | Backend on Windows 11 AMD64 / ARM64 and AMD64 WinPE | Physical-device lifecycle tests recorded below; ARM64 completion uses full Windows | Retest affected paths only after relevant changes; no blanket lifecycle rerun for stable |
 | Direct CLI / GUI | Preview lifecycle checks and subsequent source-build tenant switching/sign-out checks passed on 2026-10-02; see the run record below | Earlier app-authentication evidence retained; wider failure/UI coverage remains separately identified |
 | Direct JSON configuration | Inline, local file and HTTPS loading passed live; fixed-name, tenant switching and final sign-out behavior validated on source builds | Shared/overridden client routing covered offline; no blanket live authentication rerun |
-| Published Gallery installation | Actual stable 1.0.0 Gallery install/import and GUI startup passed on Windows 11 AMD64 | Broader stable lifecycle repetition is not required |
+| Published Gallery installation | Actual stable 1.0.0 Gallery install/import and GUI startup passed on Windows 11 AMD64 | Actual 1.1.0 Gallery install/import/version and GUI startup remain pending; broader lifecycle repetition is not required |
 
 ## Assigned device name source-candidate validation
 

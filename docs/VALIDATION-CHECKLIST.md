@@ -1,6 +1,6 @@
 # Current validation and polish checklist
 
-Reviewed: 2026-12-10 for 1.1.0 preparation; the earlier stable Gallery smoke evidence is retained.
+Reviewed: 2026-12-10 after 1.1.0 publication; the earlier stable Gallery smoke evidence is retained.
 Most recent recorded operator Gallery install/import/GUI smoke test: `1.0.0`.
 
 This checklist separates current passes, earlier evidence, remaining live checks and
@@ -17,22 +17,23 @@ not marked Pass merely because the release scope has been narrowed.
 
 ## 1.1.0 preparation and publication
 
-**Status: Source version and release notes prepared; publication is pending.**
+**Status: Stable 1.1.0 published on GitHub and the PowerShell Gallery; the operator's actual Gallery-package smoke test is pending.**
 
 - [x] Record Direct DeviceCode naming through CLI and GUI, including registration with a name.
 - [x] Record the focused Backend name update, separate status read-back and independent portal confirmation.
 - [x] Retain automated coverage for other named routes and compatibility in both directions.
 - [x] Prepare stable `1.1.0` manifest metadata and curated release notes for naming, compatibility and filtered lookups.
 - [x] Use synthetic public examples and review changes for operational organization, tenant, account and device information.
-- [x] Require successful Module CI for the exact release-preparation candidate and merged main commit (CI #570 and #571); the final publication source must also pass.
-- [ ] Create immutable GitHub release/tag `v1.1.0` and attach the matching deployable Function package.
-- [ ] Publish the same immutable tag to the PowerShell Gallery.
+- [x] Require successful Module CI for the release-preparation candidate and merged main commit (CI #570 and #571), and the exact final publication source `b23a9653f554461bb226c87436df4d7c51f9bb59` ([CI #573](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48633284805)).
+- [x] Create immutable stable GitHub release/tag [v1.1.0](https://github.com/roryvossepoel/WindowsDeviceLink/releases/tag/v1.1.0) and attach the matching deployable Function package; downloaded ZIP and SHA-256 sidecar verified after [release workflow #21](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48633799074) succeeded.
+- [x] Publish the same immutable tag to the PowerShell Gallery; [publication workflow #16](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48634220385) succeeded.
+- [x] Independently verify the public Gallery feed and downloaded `1.1.0` package: stable/latest metadata, matching SHA-512, correct manifest and 23 exports, no DLLs, and all 76 candidate files byte-identical; hashes and download details are recorded in [the publication evidence](../TESTING.md#110-publication).
 - [ ] Install the actual Gallery `1.1.0` package and record import, version and GUI startup.
 
 The focused live naming acceptance is complete. Packaging and version changes do not
 require another full device lifecycle or OOBE run. Other named lifecycle/Webhook routes
 remain covered by automated tests; unclaimed live combinations remain unclaimed.
-See [1.1.0 preparation](../TESTING.md#110-release-preparation) and
+See [1.1.0 publication evidence](../TESTING.md#110-publication) and
 [the release procedure](RELEASING.md).
 
 ## 1. Direct on Windows 11

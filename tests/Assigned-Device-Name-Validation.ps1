@@ -1,0 +1,166 @@
+<#
+Hardware- and tenant-independent regression tests for assigned device names.
+No real Graph requests, authentication, enrollment or firmware operations.
+#>
+[CmdletBinding()]
+param([string]$ModulePath)
+$ErrorActionPreference='Stop'
+function Assert-True { param([bool]$Condition,[string]$Message) if (-not $Condition) { throw "FAIL: $Message" } }
+if (-not $ModulePath) { $ModulePath=Join-Path $PSScriptRoot '..\src\WindowsDeviceLink\WindowsDeviceLink.psd1' }
+Remove-Module WindowsDeviceLink -Force -ErrorAction SilentlyContinue
+Import-Module (Resolve-Path -LiteralPath $ModulePath).Path -Force -ErrorAction Stop
+$module=Get-Module WindowsDeviceLink | Select-Object -First 1
+
+$readResults=& $module {
+    $base=@{id='11111111-1111-1111-1111-111111111111';serialNumber='TEST-SERIAL';associationState='preassociated';managedDeviceName='ENROLLED-01'}
+    foreach ($case in @('Absent','Null','Empty','Named')) {
+        $raw=$base.Clone()
+        if ($case -eq 'Null') { $raw.displayName=$null }
+        if ($case -eq 'Empty') { $raw.displayName='' }
+        if ($case -eq 'Named') { $raw.displayName='DEVICE-001' }
+        $normalized=ConvertTo-WindowsDeviceLinkAssociationResult -Record $raw
+        [pscustomobject]@{Case=$case; Known=$normalized.AssignedDeviceNameKnown; Name=$normalized.AssignedDeviceName; Managed=$normalized.ManagedDeviceName}
+    }
+}
+Assert-True ($readResults.Count -eq 4) 'read model returned incorrect number of records.'
+Assert-True (-not $readResults[0].Known -and $null -eq $readResults[0].Name) 'omitted name must be unknown.'
+Assert-True ($readResults[1].Known -and $null -eq $readResults[1].Name) 'explicit null must be distinguished from absence.'
+Assert-True ($readResults[2].Known -and $readResults[2].Name -ceq '') 'empty name must be preserved.'
+Assert-True ($readResults[3].Known -and $readResults[3].Name -ceq 'DEVICE-001' -and $readResults[3].Managed -ceq 'ENROLLED-01') 'assigned and enrolled names must remain distinct.'
+Write-Host 'PASS: assigned name read model'
+
+foreach ($case in @('A','DEVICE-002',('A'*63))) {
+    & $module { param($Name) Assert-WindowsDeviceLinkDeviceName -DeviceName $Name } $case
+}
+foreach ($case in @('123','-DEVICE','DEVICE-','DEVICE 01','%SERIAL%',('A'*64),"DEVICE"+[char]10)) {
+    $failed=$false
+    try { & $module { param($Name) Assert-WindowsDeviceLinkDeviceName -DeviceName $Name } $case }
+    catch { $failed=$true }
+    Assert-True $failed 'invalid or template name should be rejected.'
+}
+Write-Host 'PASS: conservative literal-name input checks'
+
+$transport=& $module {
+    $calls=New-Object 'System.Collections.Generic.List[object]'
+    $request={param($Uri,$Body,$Sdk,$AccessToken) $calls.Add([pscustomobject]@{Uri=$Uri;Body=$Body;Sdk=$Sdk;Token=$AccessToken})}
+    $uri='https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/11111111-1111-1111-1111-111111111111'
+    Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName 'DEVICE-002' -SdkMode -RequestScript $request
+    Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName 'DEVICE-002' -AccessToken 'synthetic-token' -RequestScript $request
+    $failure=$null
+    try {
+        Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName 'DEVICE-002' -AccessToken 'synthetic-token' -RequestScript { throw 'HTTP 400 Bearer synthetic-token' }
+    } catch { $failure=$_.Exception.Message }
+    [pscustomobject]@{Calls=@($calls.ToArray());Error=$failure}
+}
+Assert-True ($transport.Calls.Count -eq 2) 'transport must send one logical PATCH per call.'
+foreach ($call in $transport.Calls) {
+    $payload=$call.Body | ConvertFrom-Json
+    Assert-True (@($payload.PSObject.Properties).Count -eq 1 -and $payload.displayName -ceq 'DEVICE-002') 'PATCH must contain only displayName.'
+}
+Assert-True ($transport.Calls[0].Sdk -and -not $transport.Calls[1].Sdk) 'SDK/native dispatch was not preserved.'
+Assert-True ($transport.Error -like '*HTTP 400*' -and $transport.Error -notlike '*synthetic-token*') 'PATCH errors must be actionable and redacted.'
+Write-Host 'PASS: name PATCH transport'
+
+$cases=@(
+    @{Name='NewName';Reads=3;Patches=1;Success=$true;Changed=$true;Status='Verified'}
+    @{Name='Sdk';Reads=3;Patches=1;Success=$true;Changed=$true;Status='Verified'}
+    @{Name='UnknownBefore';Reads=3;Patches=1;Success=$true;Changed=$true;Status='Verified'}
+    @{Name='SameName';Reads=1;Patches=0;Success=$true;Changed=$false;Status='Verified'}
+    @{Name='WhatIf';Reads=1;Patches=0;Success=$false;Changed=$false;Status='Skipped'}
+    @{Name='WrongTenant';Reads=0;Patches=0;Error='expected tenant'}
+    @{Name='WrongSerial';Reads=1;Patches=0;Error='mismatched Device Association record'}
+    @{Name='WrongId';Reads=1;Patches=0;Error='mismatched Device Association record'}
+    @{Name='Associated';Reads=1;Patches=0;Error='requires a pre-associated record'}
+    @{Name='ManagedLink';Reads=1;Patches=0;Error='requires a pre-associated record'}
+    @{Name='MissingManagedLink';Reads=1;Patches=0;Error='requires a pre-associated record'}
+    @{Name='StateChanged';Reads=2;Patches=0;Error='requires a pre-associated record'}
+    @{Name='PatchError';Reads=2;Patches=1;Success=$false;Changed=$false;Status='Unverified'}
+    @{Name='MissingAfter';Reads=3;Patches=1;Success=$false;Changed=$false;Status='Unverified'}
+    @{Name='WrongAfter';Reads=3;Patches=1;Success=$false;Changed=$false;Status='Unverified'}
+    @{Name='ReadbackError';Reads=3;Patches=1;Success=$false;Changed=$false;Status='Unverified'}
+)
+foreach ($case in $cases) {
+    $outcome=& $module {
+        param($Scenario)
+        $tenant=[guid]'22222222-2222-2222-2222-222222222222'
+        $association=[guid]'11111111-1111-1111-1111-111111111111'
+        $state=@{Reads=0;Patches=0;Name='DEVICE-001'}
+        if ($Scenario -eq 'SameName') { $state.Name='DEVICE-002' }
+        function Get-MgContext {
+            [pscustomobject]@{TenantId=if($Scenario -eq 'WrongTenant'){'33333333-3333-3333-3333-333333333333'}else{$tenant.ToString()};AuthType='Delegated'}
+        }
+        function Invoke-WindowsDeviceLinkGraphGet {
+            param($Uri,[switch]$SdkMode,$AccessToken)
+            $state.Reads++
+            if ($Uri -ne "https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/$association") { throw 'Wrong URI.' }
+            if ($Scenario -eq 'ReadbackError' -and $state.Patches -gt 0) { throw 'Synthetic read-back error.' }
+            $raw=@{id=$association.ToString();serialNumber='TEST-SERIAL';associationState='preassociated';managedDeviceId=[guid]::Empty.ToString();managedDeviceName=$null;displayName=$state.Name}
+            if ($Scenario -eq 'WrongSerial') { $raw.serialNumber='OTHER-SERIAL' }
+            if ($Scenario -eq 'WrongId') { $raw.id='44444444-4444-4444-4444-444444444444' }
+            if ($Scenario -eq 'Associated' -or ($Scenario -eq 'StateChanged' -and $state.Reads -eq 2)) { $raw.associationState='associated' }
+            if ($Scenario -eq 'ManagedLink') { $raw.managedDeviceId='55555555-5555-5555-5555-555555555555' }
+            if ($Scenario -eq 'MissingManagedLink') { $raw.Remove('managedDeviceId') }
+            if (($Scenario -eq 'UnknownBefore' -and $state.Patches -eq 0) -or ($Scenario -eq 'MissingAfter' -and $state.Patches -gt 0)) { $raw.Remove('displayName') }
+            $raw
+        }
+        function Invoke-WindowsDeviceLinkGraphAssignedNamePatch {
+            param($Uri,$DeviceName,[switch]$SdkMode,$AccessToken)
+            $state.Patches++
+            if ($DeviceName -cne 'DEVICE-002') { throw 'Wrong requested name.' }
+            if ($Scenario -eq 'PatchError') { throw 'Synthetic HTTP 400.' }
+            if ($Scenario -ne 'WrongAfter') { $state.Name=$DeviceName }
+        }
+        $params=@{AssociationId=$association;TenantId=$tenant;ExpectedSerialNumber='TEST-SERIAL';DeviceName='DEVICE-002';Confirm=$false}
+        if ($Scenario -in @('Sdk','WrongTenant')) { $params.SdkMode=$true } else { $params.AccessToken='synthetic-token' }
+        if ($Scenario -eq 'WhatIf') { $params.WhatIf=$true }
+        $errorMessage=$null; $result=$null
+        try { $result=Set-WindowsDeviceLinkAssignedNameWithContext @params }
+        catch { $errorMessage=$_.Exception.Message }
+        [pscustomobject]@{Result=$result;Error=$errorMessage;Reads=$state.Reads;Patches=$state.Patches}
+    } $case.Name
+    Assert-True ($outcome.Reads -eq $case.Reads -and $outcome.Patches -eq $case.Patches) "$($case.Name): unexpected read/write count."
+    if ($case.Error) {
+        Assert-True ($outcome.Error -like "*$($case.Error)*") "$($case.Name): unexpected error '$($outcome.Error)'."
+    } else {
+        Assert-True (-not $outcome.Error -and $outcome.Result.Success -eq $case.Success -and $outcome.Result.Changed -eq $case.Changed -and $outcome.Result.Status -eq $case.Status) "$($case.Name): incorrect result."
+        if ($case.Success) { Assert-True ($outcome.Result.AssignedDeviceNameKnown -and $outcome.Result.AssignedDeviceName -ceq 'DEVICE-002') "$($case.Name): name not verified." }
+        if ($case.Status -eq 'Unverified') { Assert-True (-not $outcome.Result.RetrySafe) "$($case.Name): ambiguous write must not be blindly retryable." }
+    }
+    Write-Host "PASS: $($case.Name)"
+}
+
+foreach ($scenario in @('Omitted','Success','Failure')) {
+    $outcome=& $module {
+        param($Scenario)
+        $tenant='22222222-2222-2222-2222-222222222222'
+        $state=@{Imports=0;NameUpdates=0}
+        function Invoke-WindowsDeviceLinkGraphRegistration {
+            param($InputObject,$AccessToken,$TenantId)
+            $state.Imports++
+            ConvertTo-WindowsDeviceLinkAssociationResult -Record @{id='11111111-1111-1111-1111-111111111111';serialNumber='TEST-SERIAL';associationState='preassociated'} -TenantId $TenantId -ResultType Registration
+        }
+        function Set-WindowsDeviceLinkAssignedNameWithContext {
+            [CmdletBinding(SupportsShouldProcess)] param($AssociationId,$TenantId,$ExpectedSerialNumber,$DeviceName,[switch]$SdkMode,$AccessToken)
+            $state.NameUpdates++
+            if ($Scenario -eq 'Failure') { throw 'Synthetic verification failure.' }
+            [pscustomobject]@{Success=$true;Changed=$true;AssignedDeviceName=$DeviceName;AssignedDeviceNameKnown=$true;Status='Verified';RetrySafe=$true}
+        }
+        $input=[pscustomobject]@{SerialNumber='TEST-SERIAL';DeviceLink='synthetic-device-link'}
+        $input.PSObject.TypeNames.Insert(0,'Windows.DeviceLink.Information')
+        $parameters=@{InputObject=$input;Method='AccessToken';TenantId=$tenant;AccessToken=(ConvertTo-SecureString 'synthetic-token' -AsPlainText -Force);Confirm=$false}
+        if ($Scenario -ne 'Omitted') { $parameters.DeviceName='DEVICE-002' }
+        $result=Register-WindowsDeviceLinkCore @parameters
+        [pscustomobject]@{Result=$result;Imports=$state.Imports;NameUpdates=$state.NameUpdates}
+    } $scenario
+    Assert-True ($outcome.Imports -eq 1) "$scenario must perform only one registration."
+    if ($scenario -eq 'Omitted') {
+        Assert-True ($outcome.NameUpdates -eq 0 -and -not $outcome.Result.PSObject.Properties['NameUpdateResult']) 'omitted option must not mutate name or add a naming outcome.'
+    } else {
+        Assert-True ($outcome.NameUpdates -eq 1 -and $outcome.Result.RegistrationSucceeded -and $outcome.Result.Id -eq '11111111-1111-1111-1111-111111111111') "$scenario must retain the association identity."
+        Assert-True ($outcome.Result.NameUpdateSucceeded -eq ($scenario -eq 'Success')) "$scenario name outcome is incorrect."
+        if ($scenario -eq 'Failure') { Assert-True (-not $outcome.Result.Success -and -not $outcome.Result.RetrySafe) 'partial success must not be reported as a successful retryable registration.' }
+    }
+    Write-Host "PASS: registration / $scenario"
+}
+
+Write-Host 'Assigned device name regression set completed.'

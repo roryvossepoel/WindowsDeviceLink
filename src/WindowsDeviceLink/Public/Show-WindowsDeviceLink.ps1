@@ -1763,7 +1763,7 @@ function Show-WindowsDeviceLink {
             Show-GuiError 'Refresh cloud state for the selected tenant before updating the assigned name.'
             return
         }
-        if (-not (Confirm-GuiAction -Title 'Update assigned device name' -Message "Assign '$requestedName' to the current pre-associated device in tenant $effectiveTenant? The existing association will be retained." -DefaultNo)) { return }
+        if (-not (Confirm-GuiAction -Title 'Update assigned device name' -Message "Assign '$requestedName' to the current pre-associated device in tenant ${effectiveTenant}? The existing association will be retained." -DefaultNo)) { return }
         Set-GuiBusy -Busy $true -StatusText 'Updating assigned device name...'
         try {
             $parameters = Get-GuiAuthParameters

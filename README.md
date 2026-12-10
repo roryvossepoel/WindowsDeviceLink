@@ -30,7 +30,7 @@ Windows PE with a compatible supplied runtime. ARM64 Windows PE remains unvalida
 
 > [!NOTE]
 > **New in the source candidate:** assign an individual device name through the
-> Direct CLI or GUI. This is not included in the published Gallery `1.0.0` package.
+> Direct or Backend CLI/GUI and the Function API. This is not included in the published Gallery `1.0.0` package.
 > See [assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) and
 > [unreleased changes](docs/releases/unreleased.md).
 
@@ -260,7 +260,7 @@ Start with [backend deployment](docs/AZURE-BACKEND.md),
 | Install the module or troubleshoot runtime support | [Installation](docs/INSTALLATION.md) |
 | Find the right command for a task | [FAQ and common operations](docs/FAQ.md) |
 | Use the operator interface | [GUI guide](docs/GUI.md) |
-| Assign an individual name in the Direct source candidate | [Assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) |
+| Assign an individual name in the source candidate | [Assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) |
 | Prepare devices before Windows installation | [WinPE workflow](docs/WINPE-WORKFLOW.md) |
 | Choose tenant scope and authentication | [Direct and Backend modes](docs/TENANT-ASSIGNMENT-MODES.md) |
 | Configure a named tenant or tenant selector | [Configuration examples](docs/CONFIGURATION.md) |
@@ -276,7 +276,7 @@ Start with [backend deployment](docs/AZURE-BACKEND.md),
 The published stable release is `1.0.0`; see its
 [release notes](docs/releases/1.0.0.md). The source manifest retains that version until
 separate release preparation. [Unreleased changes](docs/releases/unreleased.md)
-include the Direct assigned-name workflow and filtered association lookups.
+include assigned names across Direct and Backend routes and filtered association lookups.
 Packages are currently unsigned, and
 WindowsDeviceLink does not redistribute or sign Microsoft's runtime DLL. See
 [code signing and provenance](docs/CODE-SIGNING.md).
@@ -291,3 +291,4 @@ and production support guarantees are also outside the current scope.
 ## License
 
 Project code is licensed under the MIT License. Microsoft binaries and services remain subject to Microsoft's terms.
+

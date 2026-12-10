@@ -6,6 +6,7 @@ param($Request, $TriggerMetadata)
 $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot '..\shared\BackendAuth.ps1')
+. (Join-Path $PSScriptRoot '..\shared\AssociationOperations.ps1')
 
 function Write-JsonResponse {
     param(
@@ -55,6 +56,7 @@ function ConvertTo-LookupMatch {
         [string]$TenantName
     )
 
+    $assignedName = Get-WindowsDeviceLinkBackendAssignedNameState -Record $Record
     [ordered]@{
         tenantId = $TenantId
         tenantName = $TenantName
@@ -64,6 +66,9 @@ function ConvertTo-LookupMatch {
         manufacturer = [string]$Record.manufacturerName
         model = [string]$Record.modelName
         managedDeviceId = [string]$Record.managedDeviceId
+        managedDeviceName = [string]$Record.managedDeviceName
+        assignedDeviceName = $assignedName.Name
+        assignedDeviceNameKnown = $assignedName.Known
         preassociationDateTime = $Record.preassociationDateTime
         deploymentProfileId = [string]$Record.deploymentProfileId
     }
@@ -228,3 +233,4 @@ Write-JsonResponse -StatusCode 200 -Body @{
     tenants = $searchedTenants.ToArray()
     tenantErrors = $tenantErrors.ToArray()
 }
+

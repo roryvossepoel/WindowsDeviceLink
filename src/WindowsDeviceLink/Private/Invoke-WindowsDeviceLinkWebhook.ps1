@@ -5,8 +5,17 @@ function Invoke-WindowsDeviceLinkWebhook {
         [Parameter(Mandatory)][ValidateNotNull()][uri]$WebhookUri,
         [ValidateNotNullOrEmpty()][string]$WebhookApiKey,
         [ValidateNotNullOrEmpty()][string]$TenantId,
+        [ValidateNotNullOrEmpty()][string]$DeviceName,
+        [ValidateRange(5,600)][int]$TimeoutSeconds = 120,
         [scriptblock]$RequestScript
     )
+
+    $nameRequested = $PSBoundParameters.ContainsKey('DeviceName')
+    if ($nameRequested) {
+        Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
+        $nameContext = Resolve-WindowsDeviceLinkWebhookNameContext -WebhookUri $WebhookUri -WebhookApiKey $WebhookApiKey -TenantId $TenantId -TimeoutSeconds $TimeoutSeconds
+        $TenantId = $nameContext.TenantId
+    }
 
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $module = Get-Module WindowsDeviceLink | Sort-Object Version -Descending | Select-Object -First 1
@@ -39,6 +48,8 @@ function Invoke-WindowsDeviceLinkWebhook {
         }
     }
 
+    if ($nameRequested) { $payload.deviceName = $DeviceName }
+
     $headers = @{'X-WindowsDeviceLink-Schema'='1';'X-WindowsDeviceLink-RequestId'=$requestId}
     if ($PSBoundParameters.ContainsKey('WebhookApiKey')) { $headers['X-WindowsDeviceLink-Key'] = $WebhookApiKey }
     $body = $payload | ConvertTo-Json -Depth 8 -Compress
@@ -49,7 +60,7 @@ function Invoke-WindowsDeviceLinkWebhook {
             $response = & $RequestScript $WebhookUri $headers $body
         }
         else {
-            $response = Invoke-RestMethod -Method POST -Uri $WebhookUri -Headers $headers -ContentType 'application/json' -Body $body -ErrorAction Stop
+            $response = Invoke-RestMethod -Method POST -Uri $WebhookUri -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec $TimeoutSeconds -ErrorAction Stop
         }
     }
     catch {
@@ -77,7 +88,7 @@ function Invoke-WindowsDeviceLinkWebhook {
 
     $safeResponse = Protect-WindowsDeviceLinkObject -InputObject $response -SensitiveValue @($WebhookApiKey,[string]$InputObject.DeviceLink)
 
-    [pscustomobject]@{
+    $webhookResult = [pscustomobject]@{
         PSTypeName='Windows.DeviceLink.WebhookResult'
         RequestId=$requestId
         TenantId=$TenantId
@@ -85,4 +96,21 @@ function Invoke-WindowsDeviceLinkWebhook {
         WebhookUri=[string]$WebhookUri
         Response=$safeResponse
     }
+    if ($nameRequested) {
+        $associationId=[guid]::Empty
+        $validAssociation=[guid]::TryParse([string]$safeResponse.associationId,[ref]$associationId) -and $associationId -ne [guid]::Empty
+        $associationVerified=$validAssociation -and $safeResponse.associationSucceeded -is [bool] -and $safeResponse.associationSucceeded -eq $true -and
+            [string]$safeResponse.tenantId -ieq $TenantId -and [string]$safeResponse.serialNumber -ieq [string]$InputObject.SerialNumber -and [string]$safeResponse.requestId -ieq $requestId
+        $nameResult=ConvertTo-WindowsDeviceLinkBackendNameResult -Response $safeResponse -TargetTenantId ([guid]$TenantId) -AssociationId $associationId -SerialNumber ([string]$InputObject.SerialNumber) -DeviceName $DeviceName -RequestId $requestId
+        $webhookResult | Add-Member -NotePropertyName Success -NotePropertyValue ([bool]($associationVerified -and $nameResult.Success))
+        $webhookResult | Add-Member -NotePropertyName RegistrationSucceeded -NotePropertyValue ([bool]$associationVerified)
+        $webhookResult | Add-Member -NotePropertyName NameUpdateSucceeded -NotePropertyValue ([bool]$nameResult.Success)
+        $webhookResult | Add-Member -NotePropertyName NameUpdateResult -NotePropertyValue $nameResult
+        $webhookResult | Add-Member -NotePropertyName AssignedDeviceName -NotePropertyValue $nameResult.AssignedDeviceName
+        $webhookResult | Add-Member -NotePropertyName AssignedDeviceNameKnown -NotePropertyValue ([bool]$nameResult.AssignedDeviceNameKnown)
+        $webhookResult | Add-Member -NotePropertyName RetrySafe -NotePropertyValue $false
+        if (-not $webhookResult.Success) { Write-Warning 'The requested webhook name was not fully verified. Existing registration state was retained; read cloud state before another mutation.' }
+    }
+    $webhookResult
 }
+

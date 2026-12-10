@@ -100,20 +100,42 @@ function Set-WindowsDeviceLinkAssignedNameWithContext {
 }
 
 function Set-WindowsDeviceLinkDeviceNameCore {
-    [CmdletBinding(SupportsShouldProcess,ConfirmImpact='Medium')]
+    [CmdletBinding(DefaultParameterSetName='Direct',SupportsShouldProcess,ConfirmImpact='Medium')]
     param(
         [Parameter(Mandatory)][guid]$AssociationId,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DeviceName,
-        [Parameter(Mandatory)][ValidateSet('Interactive','DeviceCode','AccessToken')][string]$Method,
-        [ValidateNotNullOrEmpty()][string]$TenantId,
-        [ValidateNotNullOrEmpty()][string]$ClientId,
-        [ValidateNotNullOrEmpty()][string]$SerialNumber,
-        [securestring]$AccessToken,
-        [ValidateNotNullOrEmpty()][string]$Environment='Global',
-        [ValidateRange(1,600)][double]$ClientTimeout=100
+        [Parameter(Mandatory,ParameterSetName='Direct')][ValidateSet('Interactive','DeviceCode','AccessToken')][string]$Method,
+        [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$TenantId,
+        [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$ClientId,
+        [Parameter(ParameterSetName='Direct')][Parameter(Mandatory,ParameterSetName='Backend')][ValidateNotNullOrEmpty()][string]$SerialNumber,
+        [Parameter(ParameterSetName='Direct')][securestring]$AccessToken,
+        [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$Environment='Global',
+        [Parameter(ParameterSetName='Direct')][ValidateRange(1,600)][double]$ClientTimeout=100,
+        [Parameter(Mandatory,ParameterSetName='Backend')][ValidateNotNull()][uri]$BackendUri,
+        [Parameter(Mandatory,ParameterSetName='Backend')][ValidateNotNull()][securestring]$BackendApiKey,
+        [Parameter(Mandatory,ParameterSetName='Backend')][guid]$TargetTenantId,
+        [Parameter(ParameterSetName='Backend')][ValidateRange(5,600)][int]$TimeoutSeconds=120
     )
     Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
     if ($AssociationId -eq [guid]::Empty) { throw 'AssociationId must not be empty.' }
+    if ($PSCmdlet.ParameterSetName -eq 'Backend') {
+        $plainKey=$null; $credential=$null
+        try {
+            $credential=New-Object System.Management.Automation.PSCredential('api-key',$BackendApiKey)
+            $plainKey=$credential.GetNetworkCredential().Password
+            $null=Assert-WindowsDeviceLinkBackendNameCapability -BackendUri $BackendUri -BackendApiKey $plainKey -TargetTenantId $TargetTenantId -TimeoutSeconds $TimeoutSeconds
+            if (-not $PSCmdlet.ShouldProcess("$SerialNumber in tenant $TargetTenantId", "Assign device name '$DeviceName' through the Function backend")) {
+                return [pscustomobject]@{
+                    PSTypeName='Windows.DeviceLink.AssignedNameResult'; Success=$false; Changed=$false; Status='Skipped'; RetrySafe=$true
+                    TenantId=$TargetTenantId.ToString(); AssociationId=$AssociationId.ToString(); SerialNumber=$SerialNumber
+                    RequestedDeviceName=$DeviceName; AssignedDeviceName=$null; AssignedDeviceNameKnown=$false
+                    Message='The assigned name was not changed.'
+                }
+            }
+            return Invoke-WindowsDeviceLinkBackendName -BackendUri $BackendUri -BackendApiKey $plainKey -TargetTenantId $TargetTenantId -AssociationId $AssociationId -SerialNumber $SerialNumber -DeviceName $DeviceName -TimeoutSeconds $TimeoutSeconds
+        }
+        finally { $plainKey=$null; $credential=$null }
+    }
     if ($Environment -ne 'Global') { throw 'Assigned device naming currently supports the Global Microsoft cloud only.' }
     $plainToken=$null
     try {
@@ -180,3 +202,4 @@ function Invoke-WindowsDeviceLinkNameAfterRegistration {
     if (-not $nameResult.Success) { Write-Warning 'Registration succeeded, but naming is not verified. The association was retained. Inspect it before another mutation.' }
     $Registration
 }
+

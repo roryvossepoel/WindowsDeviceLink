@@ -83,6 +83,8 @@ try {
     if (-not $body.device) { throw 'device is required.' }
     if ([string]::IsNullOrWhiteSpace([string]$body.device.serialNumber)) { throw 'device.serialNumber is required.' }
     if ([string]::IsNullOrWhiteSpace([string]$body.device.deviceLink)) { throw 'device.deviceLink is required.' }
+    $nameRequested = Test-WindowsDeviceLinkBackendRecordProperty -Record $body -Name 'deviceName'
+    if ($nameRequested) { Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $body.deviceName }
 }
 catch {
     Write-JsonResponse -StatusCode 400 -Body @{
@@ -237,7 +239,7 @@ if ($matches.Count -ne 1) {
 $association = $matches[0]
 Write-Information "DeviceLink pre-association succeeded and was verified. RequestId=$requestId TenantId=$tenantId AssociationId=$($association.id) State=$($association.associationState)"
 
-Write-JsonResponse -StatusCode 200 -Body @{
+$response = @{
     success = $true
     requestId = $requestId
     tenantId = $tenantId
@@ -248,3 +250,8 @@ Write-JsonResponse -StatusCode 200 -Body @{
     model = [string]$association.modelName
     preassociationDateTime = $association.preassociationDateTime
 }
+if ($nameRequested) {
+    $response.changed = $true
+    $response = Add-WindowsDeviceLinkBackendNameOutcome -Response $response -TenantId $tenantId -AssociationId ([string]$association.id) -SerialNumber $serialNumber -DeviceName ([string]$body.deviceName)
+}
+Write-JsonResponse -StatusCode 200 -Body $response

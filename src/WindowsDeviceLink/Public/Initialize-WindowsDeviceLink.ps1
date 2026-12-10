@@ -36,7 +36,7 @@ function Initialize-WindowsDeviceLink {
         [ValidateSet('DeviceCode','Interactive')]
         [string]$Method,
         [Parameter(ParameterSetName = 'Direct')][ValidateNotNullOrEmpty()][string]$TenantId,
-        [Parameter(ParameterSetName = 'Direct')][ValidateNotNullOrEmpty()][string]$DeviceName,
+        [ValidateNotNullOrEmpty()][string]$DeviceName,
         [Parameter(ParameterSetName = 'Direct')][ValidateNotNullOrEmpty()][string]$ClientId,
         [Parameter(Mandatory, ParameterSetName = 'Backend')]
         [ValidateNotNull()]
@@ -55,3 +55,4 @@ function Initialize-WindowsDeviceLink {
 
     Initialize-WindowsDeviceLinkCore @PSBoundParameters
 }
+

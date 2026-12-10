@@ -51,6 +51,7 @@ Body:
   "requestId": "00000000-0000-0000-0000-000000000000",
   "sourceTenantId": "11111111-1111-1111-1111-111111111111",
   "targetTenantId": "22222222-2222-2222-2222-222222222222",
+  "deviceName": "DEVICE-005",
   "device": {
     "serialNumber": "ABC123",
     "deviceLink": "BASE64-DEVICELINK"
@@ -71,6 +72,31 @@ The backend will not delete from a tenant merely because it discovers a device t
 `targetTenantId` is always required.
 
 The target must be configured/allowed by the backend.
+
+## Optional device name
+
+The unreleased naming extension adds optional top-level `deviceName` to reconcile
+and preassociate requests. Existing requests that omit it keep their previous behavior.
+Empty/null is rejected; omission never clears a name.
+
+The authenticated tenant catalog advertises capability `AssignedDeviceName`.
+Module clients check this before a named operation and before any local identity
+renewal. Deploy the matching Function App before enabling named Backend workflows.
+
+A supplied literal name is validated before any lifecycle mutation. After New,
+Update, Move or Repair has produced a verified eligible target pre-association, the
+backend performs a guarded name-only PATCH and exact read-back. The initial Graph
+import body is unchanged. For Move, naming targets the new association in the target
+tenant; the completed move is retained if naming fails.
+
+The combined response then includes `associationSucceeded`, `nameUpdateSucceeded`
+and `nameUpdateResult`. A verified association followed by a failed/unverified name
+returns HTTP 200 with `success=false`, `associationSucceeded=true` and
+`retrySafe=false`. Keep and inspect that association. An HTTP success code alone is
+not enough to proceed to local completion or repeat the lifecycle operation.
+
+The separate `POST /api/devicelink/name` endpoint updates only an eligible existing
+association. See [the complete assigned-name contract](ASSIGNED-DEVICE-NAME-PLAN.md#function-api).
 
 ## Decision model
 
@@ -99,17 +125,11 @@ No source deletion occurs.
 
 ## Update
 
-`Update` currently means:
-
-```text
-device is already in the requested target tenant
--> no tenant move required
--> changed = false
-```
-
-No speculative mutable properties are part of this contract yet.
-
-Potential future properties such as device name, assigned user or group tag are tracked as capability research and will only be added after a supported Device Association API has been validated.
+With no `deviceName`, `Update` keeps the existing association and returns
+`changed=false`. With a name, it verifies the eligible existing target and changes
+only `displayName` when necessary. An exact existing match is a verified no-op.
+Assigned users, group tags, clearing and post-association rename are not part of this
+contract.
 
 ## Move
 
@@ -202,3 +222,4 @@ For an associated device, local `4/4` firmware state may require a deliberate de
   "serialNumber": "ABC123"
 }
 ```
+

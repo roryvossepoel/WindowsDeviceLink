@@ -446,6 +446,229 @@ foreach ($case in $cases) {
     Write-Host "PASS: $($case.Name)"
 }
 
+# Run the production naming policy without WinForms. In Backend mode, entering a
+# target name for New/Move/Repair is separate from changing an existing record.
+$nameDefinitions = foreach ($name in @(
+    'Get-GuiAssignedNameAvailability','Get-GuiRequestedDeviceName',
+    'Invoke-GuiUpdateAssignedName','Invoke-GuiTenantAssignment','Invoke-GuiAssociate'
+)) {
+    $definition = $command.ScriptBlock.Ast.Find({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+    }, $true)
+    if (-not $definition) { throw "FAIL: GUI naming function '$name' was not found." }
+    $definition.Extent.Text
+}
+$nameScript = [scriptblock]::Create($nameDefinitions -join [Environment]::NewLine)
+$nameTenantA = '11111111-1111-1111-1111-111111111111'
+$nameTenantB = '22222222-2222-2222-2222-222222222222'
+$nameAssociationId = '33333333-3333-3333-3333-333333333333'
+$nameCases = @(
+    @{ Name='Backend existing pre-association'; Backend=$true; CanEnter=$true; CanApply=$true },
+    @{ Name='Backend confirmed absent'; Backend=$true; Absent=$true; CanEnter=$true; CanApply=$false },
+    @{ Name='Backend move to another tenant'; Backend=$true; OtherTenant=$true; CanEnter=$true; CanApply=$false },
+    @{ Name='Backend move from associated source'; Backend=$true; OtherTenant=$true; Associated=$true; CanEnter=$true; CanApply=$false },
+    @{ Name='Backend stale association repair'; Backend=$true; Associated=$true; BaseIdentity=$true; CanEnter=$true; CanApply=$false },
+    @{ Name='WinPE cannot complete stale association repair'; Backend=$true; Associated=$true; BaseIdentity=$true; WinPE=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Backend missing capability'; Backend=$true; Legacy=$true; CanEnter=$false; CanApply=$false; Description='Update the Function App' },
+    @{ Name='Backend no selected target'; Backend=$true; NoSelection=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Backend unchecked cloud'; Backend=$true; Unchecked=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Backend failed cloud lookup'; Backend=$true; LookupError=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Backend managed link'; Backend=$true; Managed=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Backend missing managed-link property'; Backend=$true; MissingManaged=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Backend associated in target'; Backend=$true; Associated=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Backend missing record identity'; Backend=$true; MissingId=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Unsupported runtime cannot name'; Backend=$true; Unsupported=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Interactive eligible assignment'; Method='Interactive'; CanEnter=$true; CanApply=$true },
+    @{ Name='DeviceCode eligible assignment'; Method='DeviceCode'; CanEnter=$true; CanApply=$true },
+    @{ Name='Direct confirmed absent'; Method='DeviceCode'; Absent=$true; CanEnter=$true; CanApply=$false },
+    @{ Name='Direct requires sign-in'; Method='DeviceCode'; SignedOut=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Direct catalog requires a selected tenant'; Method='DeviceCode'; Catalog=$true; NoSelection=$true; CanEnter=$false; CanApply=$false },
+    @{ Name='Direct cannot name another tenant'; Method='Interactive'; OtherTenant=$true; CanEnter=$false; CanApply=$false }
+)
+foreach ($case in $nameCases) {
+    & {
+        param($case, $nameScript, $nameTenantA, $nameTenantB, $nameAssociationId)
+        . $nameScript
+        $backendMode = [bool]$case.Backend
+        $backendCapabilities = if ($case.Legacy) { @('TenantCatalog') } else { @('TenantCatalog','AssignedDeviceName') }
+        $usesInteractiveUserAuthentication = -not $backendMode
+        $hasDirectTenantCatalog = [bool]$case.Catalog
+        $Method = [string]$case.Method
+        $script:SelectedNameTenant = if ($case.NoSelection) { $null } else { $nameTenantA }
+        function Get-SelectedTenantId { $script:SelectedNameTenant }
+        function Assert-WindowsDeviceLinkDeviceName { param($DeviceName) }
+        $script:WdlGuiSessionAuthenticated = -not $case.SignedOut
+        $script:WdlGuiSessionTenantId = if ($case.SignedOut) { $null } else { $nameTenantA }
+        $script:WdlGuiSupport = [pscustomobject]@{
+            Supported=(-not $case.Unsupported); Environment=$(if ($case.WinPE) { 'WindowsPE' } else { 'Windows' })
+        }
+        $script:WdlGuiLocalAssociation = [pscustomobject]@{ FirmwareState=$(if ($case.BaseIdentity) { '2/4' } else { '4/4' }) }
+        $record = [pscustomobject]@{
+            AssociationPresent=$true; AssociationState=$(if ($case.Associated) { 'associated' } else { 'preassociated' })
+            AssociationId=$(if ($case.MissingId) { $null } else { $nameAssociationId })
+            TenantId=$(if ($case.OtherTenant) { $nameTenantB } else { $nameTenantA })
+            SerialNumber='SYNTHETIC-SERIAL'; ManagedDeviceId=$(if ($case.Managed) { 'managed-device' } else { $null })
+            AssignedDeviceName='DEVICE-OLD'; AssignedDeviceNameKnown=$true; ManagedDeviceName='DEVICE-ENROLLED'
+            AssociationError=$(if ($case.LookupError) { 'Lookup failed' } else { $null })
+        }
+        if ($case.MissingManaged) { $record.PSObject.Properties.Remove('ManagedDeviceId') }
+        if ($case.Absent) { $record.AssociationPresent=$false; $record.AssociationState='NotAssociated'; $record.AssociationId=$null }
+        $script:WdlGuiCloudStatus = if ($case.Unchecked) { $null } else { $record }
+        $availability = Get-GuiAssignedNameAvailability
+        if ($availability.CanEnter -ne $case.CanEnter -or $availability.CanApply -ne $case.CanApply) {
+            throw "FAIL: $($case.Name) has incorrect name availability."
+        }
+        if ($case.Description -and $availability.Description -notlike "*$($case.Description)*") {
+            throw "FAIL: $($case.Name) must explain how to enable naming."
+        }
+        if ($case.CanApply -and ($availability.Description -notlike '*Assigned: DEVICE-OLD*' -or
+            $availability.Description -notlike '*Enrolled: DEVICE-ENROLLED*')) {
+            throw 'FAIL: Assigned and enrolled names must be shown separately in both modes.'
+        }
+        $assignedNameInput = [pscustomobject]@{Text='DEVICE-NEW'}
+        $rejected=$false
+        try { $requested=Get-GuiRequestedDeviceName } catch { $rejected=$true }
+        if ($case.CanEnter) {
+            if ($rejected -or $requested -ne 'DEVICE-NEW') { throw 'FAIL: Eligible pending name was not returned.' }
+        } elseif (-not $rejected) {
+            throw 'FAIL: A pending name in an ineligible state must be rejected, never silently dropped.'
+        }
+        $assignedNameInput.Text=''
+        if ((Get-GuiRequestedDeviceName) -ne '') { throw 'FAIL: Blank name must preserve unnamed operations.' }
+    } $case $nameScript $nameTenantA $nameTenantB $nameAssociationId
+    Write-Host "PASS: $($case.Name)"
+}
+
+# Exercise actual click handlers and intercept only their cmdlet/UI boundaries.
+$nameHandlerCases = @(
+    @{ Name='Backend Apply name routing'; Backend=$true; Action='Apply'; Core=1; Cleared=$true },
+    @{ Name='Direct Apply name routing'; Action='Apply'; Core=1; Cleared=$true },
+    @{ Name='Backend Apply cancelled'; Backend=$true; Action='Apply'; Cancel=$true; Core=0; Cleared=$false },
+    @{ Name='Backend Apply unverified'; Backend=$true; Action='Apply'; NameFailed=$true; Core=1; Cleared=$false; Error=$true },
+    @{ Name='Backend Apply wrong tenant'; Backend=$true; Action='Apply'; OtherTenant=$true; Core=0; Cleared=$false; Error=$true },
+    @{ Name='Backend Apply old server'; Backend=$true; Action='Apply'; Legacy=$true; Core=0; Cleared=$false; Error=$true },
+    @{ Name='Backend pre-associate with name'; Backend=$true; Action='Assign'; Assignment=1; Cleared=$true },
+    @{ Name='Backend pre-associate name failure'; Backend=$true; Action='Assign'; NameFailed=$true; Assignment=1; Cleared=$false; Error=$true },
+    @{ Name='Backend pre-associate old server'; Backend=$true; Action='Assign'; Legacy=$true; Assignment=0; Cleared=$false; Error=$true },
+    @{ Name='Backend pre-associate cancelled'; Backend=$true; Action='Assign'; Cancel=$true; Assignment=0; Cleared=$false },
+    @{ Name='Backend Associate verified name'; Backend=$true; Action='Associate'; Assignment=1; Completion=1; Cleared=$true },
+    @{ Name='Backend Associate name failure'; Backend=$true; Action='Associate'; NameFailed=$true; Assignment=1; Completion=0; Cleared=$false; Error=$true },
+    @{ Name='Backend Associate missing name result'; Backend=$true; Action='Associate'; MissingNameResult=$true; Assignment=1; Completion=0; Cleared=$false; Error=$true },
+    @{ Name='Backend Associate assignment failed'; Backend=$true; Action='Associate'; AssignmentFailed=$true; Assignment=1; Completion=0; Cleared=$false; Error=$true },
+    @{ Name='Backend Associate old server'; Backend=$true; Action='Associate'; Legacy=$true; Assignment=0; Completion=0; Cleared=$false; Error=$true },
+    @{ Name='Backend Associate in WinPE'; Backend=$true; Action='Associate'; WinPE=$true; Assignment=0; Completion=0; Cleared=$false; Error=$true },
+    @{ Name='Backend Associate cancelled'; Backend=$true; Action='Associate'; Cancel=$true; Assignment=0; Completion=0; Cleared=$false },
+    @{ Name='Backend busy action'; Backend=$true; Action='Apply'; Busy=$true; Core=0; Cleared=$false }
+)
+foreach ($case in $nameHandlerCases) {
+    & {
+        param($case, $nameScript, $nameTenantA, $nameTenantB, $nameAssociationId)
+        . $nameScript
+        $backendMode=[bool]$case.Backend; $backendCapabilities=if ($case.Legacy) { @() } else { @('AssignedDeviceName') }
+        $hasDirectTenantCatalog=$false; $usesInteractiveUserAuthentication=-not $backendMode
+        $Method='DeviceCode'; $isWinPE=[bool]$case.WinPE
+        $BackendUri=[uri]'https://backend.example.invalid/api/devicelink'
+        $BackendApiKey=ConvertTo-SecureString 'synthetic-key' -AsPlainText -Force
+        $TimeoutSeconds=23
+        $script:WdlGuiBusy=[bool]$case.Busy
+        $script:WdlGuiSessionAuthenticated=$true; $script:WdlGuiSessionTenantId=$nameTenantA
+        $script:WdlGuiSupport=[pscustomobject]@{ Supported=$true; Environment=$(if ($isWinPE) {'WindowsPE'} else {'Windows'}) }
+        $script:WdlGuiLocalAssociation=[pscustomobject]@{ FirmwareState='2/4' }
+        $script:NameCloudFixture=[pscustomobject]@{
+            AssociationPresent=$true; AssociationState='preassociated'; AssociationId=$nameAssociationId
+            TenantId=$(if ($case.OtherTenant) {$nameTenantB} else {$nameTenantA}); SerialNumber='SYNTHETIC-SERIAL'
+            ManagedDeviceId=$null; AssignedDeviceName='DEVICE-OLD'; AssignedDeviceNameKnown=$true
+            ManagedDeviceName=$null; AssociationError=$null
+        }
+        $script:WdlGuiCloudStatus=$script:NameCloudFixture
+        $tenantSelector=[pscustomobject]@{SelectedItem='Tenant Alpha'}
+        $assignedNameInput=[pscustomobject]@{Text='DEVICE-NEW'; Enabled=$true; ClearCount=0}
+        $assignedNameInput | Add-Member ScriptMethod Clear { $this.Text=''; $this.ClearCount++ }
+        $btnUpdateName=[pscustomobject]@{Enabled=$true}
+        $script:NameTrace=New-Object System.Collections.Generic.List[string]
+        $script:NameParameters=$null; $script:AssignmentNameParameters=$null
+        $script:NameError=$null; $script:NamePrompt=$null
+        function Get-SelectedTenantId { $nameTenantA }
+        function Get-GuiBackendParameters { @{BackendUri=$BackendUri;BackendApiKey=$BackendApiKey;TimeoutSeconds=$TimeoutSeconds} }
+        function Get-GuiAuthParameters { @{Method='AccessToken';AccessToken=$BackendApiKey;TenantId=$nameTenantA} }
+        function Get-GuiOperationParameters { @{TimeoutSeconds=$TimeoutSeconds} }
+        function Assert-WindowsDeviceLinkDeviceName { param($DeviceName) }
+        function Confirm-GuiAction {
+            param($Title,$Message,[switch]$DefaultNo)
+            $script:NamePrompt=$Message
+            if ($case.Action -ne 'Assign' -and -not $DefaultNo) { throw 'Name update/completion confirmation must default to No.' }
+            return (-not $case.Cancel)
+        }
+        function Set-GuiBusy { param([bool]$Busy,$StatusText) $script:WdlGuiBusy=$Busy }
+        function Set-GuiStatus { param($Message) }
+        function Show-GuiError { param($Message) $script:NameError=$Message }
+        function Write-GuiConsole { param($Message,[switch]$Command,[switch]$Warning) }
+        function Write-GuiObject { param($InputObject) }
+        function Invoke-GuiInformationCommand { param($ScriptBlock) & $ScriptBlock }
+        function Refresh-LocalView {}
+        function Refresh-CloudView { param([switch]$WriteCommand) $script:WdlGuiCloudStatus=$script:NameCloudFixture; $script:NameCloudFixture }
+        function Set-WindowsDeviceLinkDeviceNameCore {
+            [CmdletBinding(SupportsShouldProcess)]
+            param($BackendUri,$BackendApiKey,$TargetTenantId,$AssociationId,$SerialNumber,$DeviceName,$TimeoutSeconds,$Method,$AccessToken,$TenantId)
+            $script:NameTrace.Add('Name')
+            $script:NameParameters=@{} + $PSBoundParameters
+            [pscustomobject]@{Success=(-not $case.NameFailed);Message='Name result'}
+        }
+        function Set-WindowsDeviceLinkTenantCore {
+            [CmdletBinding(SupportsShouldProcess)]
+            param($BackendUri,$BackendApiKey,$TargetTenantId,$DeviceName,$TimeoutSeconds,[switch]$RepairExistingAssociation)
+            $script:NameTrace.Add('Assignment')
+            $script:AssignmentNameParameters=@{} + $PSBoundParameters
+            $nameResult=if ($case.MissingNameResult) {$null} else {[pscustomobject]@{Success=(-not $case.NameFailed)}}
+            [pscustomobject]@{Success=(-not ($case.NameFailed -or $case.AssignmentFailed)); NameUpdateResult=$nameResult; Message='Assignment result'}
+        }
+        function Complete-WindowsDeviceLinkAssociation {
+            [CmdletBinding(SupportsShouldProcess)] param()
+            $script:NameTrace.Add('Completion')
+            [pscustomobject]@{Success=$true;Message='Completion result'}
+        }
+        switch ($case.Action) {
+            'Apply' { Invoke-GuiUpdateAssignedName }
+            'Assign' { Invoke-GuiTenantAssignment }
+            'Associate' { Invoke-GuiAssociate }
+        }
+        if (@($script:NameTrace | Where-Object {$_ -eq 'Name'}).Count -ne [int]$case.Core -or
+            @($script:NameTrace | Where-Object {$_ -eq 'Assignment'}).Count -ne [int]$case.Assignment -or
+            @($script:NameTrace | Where-Object {$_ -eq 'Completion'}).Count -ne [int]$case.Completion) {
+            throw "FAIL: $($case.Name) invoked unexpected operations: $($script:NameTrace -join ',')."
+        }
+        if ([bool]$assignedNameInput.ClearCount -ne [bool]$case.Cleared) { throw "FAIL: $($case.Name) cleared or retained the pending name incorrectly." }
+        if ([bool]$script:NameError -ne [bool]$case.Error) { throw "FAIL: $($case.Name) reported an unexpected error outcome: $script:NameError" }
+        if ($script:NameParameters) {
+            if ($script:NameParameters.DeviceName -ne 'DEVICE-NEW' -or
+                [string]$script:NameParameters.AssociationId -ne $nameAssociationId -or
+                $script:NameParameters.SerialNumber -ne 'SYNTHETIC-SERIAL') { throw 'FAIL: Apply name did not forward the selected record identity and requested name.' }
+            if ($backendMode) {
+                if ([string]$script:NameParameters.TargetTenantId -ne $nameTenantA -or
+                    $script:NameParameters.BackendUri -ne $BackendUri -or
+                    $script:NameParameters.BackendApiKey -isnot [securestring] -or
+                    $script:NameParameters.TimeoutSeconds -ne $TimeoutSeconds -or
+                    $script:NameParameters.ContainsKey('Method') -or $script:NameParameters.ContainsKey('TenantId')) {
+                    throw 'FAIL: Backend Apply name must use only Backend parameters and the selected target tenant.'
+                }
+            } elseif ($script:NameParameters.Method -ne 'AccessToken' -or $script:NameParameters.TenantId -ne $nameTenantA) {
+                throw 'FAIL: Direct Apply name must retain the delegated session parameters.'
+            }
+        }
+        if ($script:AssignmentNameParameters -and ($script:AssignmentNameParameters.DeviceName -ne 'DEVICE-NEW' -or
+            [string]$script:AssignmentNameParameters.TargetTenantId -ne $nameTenantA)) {
+            throw 'FAIL: Backend pre-association/completion did not forward the requested name and target.'
+        }
+        if ($script:NamePrompt -and ($script:NamePrompt -notlike '*DEVICE-NEW*' -or
+            ($case.Action -ne 'Assign' -and $script:NamePrompt -notlike "*$nameTenantA*"))) {
+            throw 'FAIL: Name confirmation must identify the requested name and target.'
+        }
+        if (-not $case.Busy -and $script:WdlGuiBusy) { throw 'FAIL: Naming handler did not release its busy state.' }
+    } $case $nameScript $nameTenantA $nameTenantB $nameAssociationId
+    Write-Host "PASS: $($case.Name)"
+}
+
 # Elevation must be checked before configuration retrieval or GUI/firmware work.
 $elevationGuard = $command.ScriptBlock.Ast.Find({
     param($node)
@@ -471,3 +694,4 @@ try {
 finally { $testIdentity.Dispose() }
 
 Write-Host 'PASS: Show-WindowsDeviceLink is exported, WinPE-aware, WinForms-based, runtime-path capable, and delegates lifecycle actions to existing cmdlets.'
+

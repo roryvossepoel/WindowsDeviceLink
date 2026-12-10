@@ -1,27 +1,38 @@
-# Individual assigned device names in Direct mode
+# Individual assigned device names across Direct and Backend routes
 
 Tracking: [issue #84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84).
 Implementation: [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85).
 
-**Implemented and validated in source candidates; not yet released.** The Direct
-DeviceCode CLI and GUI workflows passed live tests on 2026-12-10. The manifest still
-shows `1.0.0`; the published Gallery `1.0.0` package does not contain this feature.
-Import the feature candidate explicitly until a new release is published.
+**Unreleased source candidate.** Individual naming is implemented across the existing
+Direct, Backend and WindowsDeviceLink Webhook routes. Direct DeviceCode CLI and GUI
+workflows passed live tests on 2026-12-10. Backend application-authentication behavior
+is covered by automated tests; a live name update through the deployed Function App
+has not yet been recorded. The manifest still shows `1.0.0`; the published Gallery
+`1.0.0` package does not contain this feature. Import the candidate explicitly and
+deploy the matching Function App source for Backend naming.
 
 An assigned name is the requested Windows computer name for Device Preparation.
 `AssignedDeviceName` and `AssignedDeviceNameKnown` describe the cloud assignment.
 `ManagedDeviceName` is the separately reported enrolled-device name. A verified
 assignment alone does not prove that Windows has completed OOBE with that name.
 
-## Supported workflow
+## Supported routes
 
-| Operation | Behavior |
+| Entry point | Naming support |
 | --- | --- |
-| Update an existing pre-associated record | `Set-WindowsDeviceLinkDeviceName` validates the target and updates the assigned name |
-| Register with a requested name | Direct `Register-WindowsDeviceLink`, `Set-WindowsDeviceLinkTenant` and `Initialize-WindowsDeviceLink` accept optional `-DeviceName` |
-| GUI update | **Apply name** updates an eligible existing pre-association |
-| GUI registration | **Pre-associate** creates or reuses the association, then applies the supplied name |
-| Read assigned and enrolled names | Direct association/status results and the GUI expose them separately |
+| Direct CLI with Interactive or DeviceCode | Standalone update and optional `-DeviceName` on registration, tenant assignment and initialization |
+| Direct GUI | **Apply name**, naming during **Pre-associate**, and verified naming before **Associate** |
+| Backend standalone CLI | `Set-WindowsDeviceLinkDeviceName` with backend URI/key, target tenant, association and serial |
+| Backend tenant assignment | Optional `-DeviceName` with target tenant ID or friendly name; New, reuse, Move and Repair |
+| Backend initialization | Optional `-DeviceName`; requested local completion waits for verified naming |
+| Backend GUI | The same name input, assigned/enrolled display and actions as Direct, using Function authentication |
+| WindowsDeviceLink Webhook registration | Optional `-DeviceName` with the reference `/api/devicelink/preassociate` endpoint |
+| Direct Function API | Optional `deviceName` on preassociate/reconcile and explicit `/api/devicelink/name` updates |
+
+Backend authentication uses the configured certificate or client-secret profile.
+The module does not add direct certificate/client-secret sign-in on the workstation.
+Windows and WinPE keep their existing support boundaries; WinPE pre-associates and
+leaves local completion to full Windows. The official CSV export format is unchanged.
 
 The module keeps the existing import body unchanged. Naming is a separate guarded
 `PATCH /beta/deviceManagement/tenantAssociatedDevices/{associationId}` whose body
@@ -30,9 +41,10 @@ it requires the expected tenant and association, an optional matching serial num
 `preassociated` state and no linked managed-device ID. It rechecks eligibility
 immediately before the write.
 
-Public naming commands accept delegated `Interactive` and `DeviceCode` authentication.
-The live module evidence below covers DeviceCode. The module Interactive route has
-automated coverage but no separate live name-update confirmation in this run.
+Direct naming commands accept delegated `Interactive` and `DeviceCode` authentication.
+Backend calls authenticate to the Function API, which acquires an application token
+for the selected tenant. The live module evidence below covers DeviceCode. The module
+Interactive and Backend naming routes have no separate live confirmation in this run.
 
 ## Use the source candidate
 
@@ -58,10 +70,69 @@ Set-WindowsDeviceLinkTenant -Method DeviceCode -TenantId $tenantId -DeviceName '
 Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method DeviceCode -TenantId $tenantId -DeviceName 'DEVICE-003'
 ```
 
-In the [Direct GUI](GUI.md#assign-a-device-name-in-direct-mode), sign in and let the
-cloud lookup finish before entering a name. Blank input leaves the assignment
-unchanged; it does not clear an existing name. The assigned-name row is hidden in
-Backend mode.
+## Backend CLI and upgrade compatibility
+
+Deploy the matching Function App source before using names through Backend mode.
+Its authenticated `/tenants` response advertises the `AssignedDeviceName` capability.
+A named module operation checks that capability before registration, source removal
+or local identity renewal. An older Function App produces an upgrade-required error;
+it cannot silently ignore the requested name and be reported as a successful named
+operation. Existing calls without a name retain their previous behavior.
+
+```powershell
+$apiKey = Read-Host 'WindowsDeviceLink API key' -AsSecureString
+$backendUri = 'https://<app>.azurewebsites.net/api/devicelink'
+
+# Register/reuse/move using an ID or a friendly target name.
+Set-WindowsDeviceLinkTenant -BackendUri $backendUri -BackendApiKey $apiKey -TargetTenantId $tenantId -DeviceName 'DEVICE-005'
+Set-WindowsDeviceLinkTenant -BackendUri $backendUri -BackendApiKey $apiKey -TargetTenantName 'Tenant Alpha' -DeviceName 'DEVICE-005' -WhatIf
+
+# Change only the name on an eligible existing pre-association.
+Set-WindowsDeviceLinkDeviceName -BackendUri $backendUri -BackendApiKey $apiKey -TargetTenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'DEVICE-006'
+
+# Reference Function webhook registration; this API uses the existing string key parameter.
+Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method Webhook -WebhookUri "$backendUri/preassociate" -WebhookApiKey $env:WINDOWSDEVICELINK_API_KEY -TenantId $tenantId -DeviceName 'DEVICE-005'
+```
+
+Named Webhook registration requires the reference WindowsDeviceLink endpoint so the
+client can query its authenticated capability catalog first. If `TenantId` is omitted,
+the configured `defaultTenantId` from that catalog is resolved and validated before
+the request. Arbitrary custom webhooks keep their existing unnamed behavior; they
+must implement the same capability and verified-result contract to support naming.
+
+In the [GUI](GUI.md#assign-a-device-name), Direct mode requires sign-in; Backend mode
+loads its catalog using the API credential. Let the cloud lookup finish before entering
+a name. Blank input leaves the assignment unchanged. **Apply name** targets only an
+eligible record in the selected tenant. For a Backend Move or Repair, the name applies
+to the verified target pre-association after the existing lifecycle operation.
+
+## Function API
+
+Preassociate and reconcile accept an optional top-level `deviceName`. The standalone
+name endpoint accepts an explicitly identified target:
+
+```json
+{
+  "schemaVersion": 1,
+  "requestType": "DeviceLinkAssignedName",
+  "requestId": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+  "targetTenantId": "11111111-1111-1111-1111-111111111111",
+  "associationId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+  "serialNumber": "EXAMPLE-SERIAL",
+  "deviceName": "DEVICE-006"
+}
+```
+
+Send this to `POST /api/devicelink/name` with the existing API key, schema `1` and
+matching request-ID headers. The backend checks the tenant allow list, identity,
+state and exact read-back. Only an eligible pre-associated record can be updated.
+
+For combined operations, `associationSucceeded=true` records a verified lifecycle
+outcome. `nameUpdateSucceeded` and `nameUpdateResult` report naming separately.
+A naming failure returns a structured HTTP 200 partial result with `success=false`
+and `retrySafe=false`; HTTP 200 alone is not proof of success. Keep the created or
+moved association and inspect it before another mutation. See the
+[reconcile schema](RECONCILE-SCHEMA-v1.md#optional-device-name).
 
 ## Name validation and result handling
 
@@ -77,7 +148,7 @@ Missing or malformed assigned-name properties mean unknown state, not a cleared 
 
 For combined registration or assignment, inspect `NameUpdateResult` separately.
 Registration can succeed while naming remains unverified. The module retains a
-successfully created association and reports the naming outcome without deleting
+successfully created or moved association and reports the naming outcome without deleting
 the record, resetting firmware or repeating registration. If an explicitly requested
 name is not verified, initialization does not proceed to local association completion.
 
@@ -115,19 +186,18 @@ behavior, mutation/read-back failures, registration/naming partial results, GUI
 contracts, the standalone probe and existing module/backend regressions.
 Later documentation-only changes retain this live evidence and run normal CI again.
 
-## Scope and future work
+## Scope and remaining live evidence
 
-The following are outside the implemented naming scope and do not block release of
-the validated Direct workflow:
+All supported naming entry routes are part of this source change. Backend/application
+naming is no longer deferred to a separate feature. The remaining live check is one
+name update through the deployed Function App using its actual app identity, followed
+by read-back. It does not require repeating OOBE or the complete device lifecycle.
+The existing Direct DeviceCode evidence remains applicable to the tested route.
 
-- Backend and application-authenticated naming.
-- Empty/null name clearing and post-association device rename.
-- Atomic naming in the initial import request.
-- Policy naming-template precedence and broader service naming limits.
-- Separate live module Interactive, ARM64 and WinPE naming coverage.
-
-The broader issue remains open for those follow-ups. Existing DeviceCode GUI
-responsiveness and log-copy behavior during authentication remain unchanged.
+Name clearing, post-association device rename, atomic naming in the initial Graph
+import, and policy-template precedence remain outside this naming contract. Separate
+live module Interactive, ARM64 and WinPE naming coverage is not claimed. Existing
+DeviceCode GUI responsiveness/log-copy behavior during authentication is unchanged.
 
 ## Standalone contract probe
 
@@ -152,3 +222,4 @@ The probe checks tenant, association, serial and eligible state before one logic
 PATCH and verifies read-back. It does not import, remove or reset devices. The Graph
 SDK can apply its own transport retry policy. This probe is not a required repeat of
 the completed module and GUI tests.
+

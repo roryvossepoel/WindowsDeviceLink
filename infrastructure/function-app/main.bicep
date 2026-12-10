@@ -72,6 +72,8 @@ var reconcileFunctionScript = loadTextContent('../../function-app/Reconcile-Wind
 var reconcileFunctionConfigText = loadTextContent('../../function-app/Reconcile-WindowsDeviceLink/function.json')
 var offboardFunctionScript = loadTextContent('../../function-app/Offboard-WindowsDeviceLink/run.ps1')
 var offboardFunctionConfigText = loadTextContent('../../function-app/Offboard-WindowsDeviceLink/function.json')
+var assignedNameFunctionScript = loadTextContent('../../function-app/Set-WindowsDeviceLinkDeviceName/run.ps1')
+var assignedNameFunctionConfigText = loadTextContent('../../function-app/Set-WindowsDeviceLinkDeviceName/function.json')
 
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
   name: effectiveStorageName
@@ -269,6 +271,7 @@ resource lookupFunction 'Microsoft.Web/sites/functions@2024-04-01' = {
       'function.json': lookupFunctionConfigText
       'run.ps1': lookupFunctionScript
       'BackendAuth.ps1': backendAuthScript
+      'AssociationOperations.ps1': associationOperationsScript
     }
   }
   dependsOn: [
@@ -313,11 +316,32 @@ resource offboardFunction 'Microsoft.Web/sites/functions@2024-04-01' = {
   ]
 }
 
+resource assignedNameFunction 'Microsoft.Web/sites/functions@2024-04-01' = {
+  parent: functionApp
+  name: 'Set-WindowsDeviceLinkDeviceName'
+  properties: {
+    language: 'powershell'
+    isDisabled: false
+    config: json(assignedNameFunctionConfigText)
+    files: {
+      'function.json': assignedNameFunctionConfigText
+      'run.ps1': assignedNameFunctionScript
+      'BackendAuth.ps1': backendAuthScript
+      'AssociationOperations.ps1': associationOperationsScript
+    }
+  }
+  dependsOn: [
+    keyVaultSecretsUser
+  ]
+}
+
 output functionAppName string = functionApp.name
 output functionEndpoint string = 'https://${functionApp.properties.defaultHostName}/api/devicelink/preassociate'
 output lookupEndpoint string = 'https://${functionApp.properties.defaultHostName}/api/devicelink/lookup'
 output reconcileEndpoint string = 'https://${functionApp.properties.defaultHostName}/api/devicelink/reconcile'
 output tenantCatalogEndpoint string = 'https://${functionApp.properties.defaultHostName}/api/devicelink/tenants'
 output offboardEndpoint string = 'https://${functionApp.properties.defaultHostName}/api/devicelink/offboard'
+output assignedNameEndpoint string = 'https://${functionApp.properties.defaultHostName}/api/devicelink/name'
 output keyVaultName string = keyVault.name
 output applicationInsightsName string = appInsights.name
+

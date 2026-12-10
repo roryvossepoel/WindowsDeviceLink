@@ -6,7 +6,7 @@ function Get-WindowsDeviceLinkBackendMetadata {
     [ordered]@{
         apiVersion = '1.0'
         minimumModuleVersion = '0.10.0'
-        capabilities = @('TenantCatalog','MultitenantLookup','Reconcile','Offboarding')
+        capabilities = @('TenantCatalog','MultitenantLookup','Reconcile','Offboarding','AssignedDeviceName')
     }
 }
 
@@ -362,3 +362,4 @@ function Invoke-WindowsDeviceLinkGraphCollection {
         $next = [string]$response.'@odata.nextLink'
     }
 }
+

@@ -26,7 +26,7 @@ function Set-WindowsDeviceLinkTenant {
         [ValidateSet('DeviceCode','Interactive')]
         [string]$Method,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$TenantId,
-        [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$DeviceName,
+        [ValidateNotNullOrEmpty()][string]$DeviceName,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$ClientId,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$Environment = 'Global',
         [Parameter(ParameterSetName='Direct')][ValidateRange(1,600)][double]$ClientTimeout = 100,
@@ -47,3 +47,4 @@ function Set-WindowsDeviceLinkTenant {
 
     Set-WindowsDeviceLinkTenantCore @PSBoundParameters
 }
+

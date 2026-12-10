@@ -11,6 +11,7 @@ The Function keeps Microsoft Graph credentials off Windows/WinPE endpoints and p
 - authenticated tenant-catalog discovery;
 - multitenant lookup;
 - New / Update / Move reconciliation;
+- individual assigned device names through the same application identity;
 - cloud offboarding;
 - authoritative pre/post-state verification.
 
@@ -55,6 +56,7 @@ GET  /api/devicelink/tenants
 GET  /api/devicelink/lookup?serialNumber=<serial>
 POST /api/devicelink/reconcile
 POST /api/devicelink/offboard
+POST /api/devicelink/name
 ```
 
 No standalone unauthenticated DELETE endpoint is exposed. Deletion is performed through the authenticated, schema-validated offboarding route or as an internal guarded step of a validated Move.
@@ -174,8 +176,8 @@ With `-Associate`, once the requested target tenant is verified as pre-associate
 /api/devicelink
 ```
 
-WindowsDeviceLink derives the `tenants`, `lookup`, `preassociate`, `reconcile`, and `offboard`
-routes from that base URI.
+WindowsDeviceLink derives the `tenants`, `lookup`, `preassociate`, `reconcile`, `name`,
+and `offboard` routes from that base URI.
 
 ## Client pre-association
 
@@ -189,6 +191,35 @@ Get-WindowsDeviceLink |
 ```
 
 The API key authenticates the caller to the Function. The tenant ID is routing context; neither replaces Microsoft Graph authentication performed by the backend.
+
+## Individual assigned names
+
+The unreleased naming extension supports optional `-DeviceName` in Backend tenant
+assignment, initialization and the reference Webhook registration route. The GUI
+provides the same name field and **Apply name** action in Backend mode. Standalone
+updates use `Set-WindowsDeviceLinkDeviceName` with backend URI/key, target tenant,
+association ID and serial number.
+
+Deploy the matching Function App source before using these inputs. The tenant catalog
+must advertise `AssignedDeviceName`; named module operations reject an older backend
+before mutation. `defaultTenantId` in the authenticated catalog preserves named Webhook
+registration that uses a configured default tenant. Existing unnamed requests remain
+compatible with the previous contract.
+
+The Function verifies the requested name separately after registration or Move.
+An unverified name does not delete the created association or repeat the lifecycle.
+Clients inspect the structured success/name result before local completion. See the
+[assigned-name guide](ASSIGNED-DEVICE-NAME-PLAN.md) for all routes and examples.
+
+CI produces a separate `WindowsDeviceLink-FunctionApp-candidate-...` artifact from the
+validated `function-app` directory. Its root contains `host.json`; preserve the function
+folders and `shared` helpers when deploying. Updating the Gallery module alone does
+not update an already deployed Function App. Keep the existing app settings and
+credential references when deploying the matching code package.
+
+The source extension is covered by automated Function runtime and module tests.
+A live assigned-name PATCH/read-back using the actual app identity has not yet been
+recorded; the earlier Direct DeviceCode tests used delegated authentication.
 
 ## Multitenant lookup
 
@@ -219,7 +250,7 @@ The Function backend:
 - rejects ambiguous duplicate state;
 - verifies an expected source tenant before Move;
 - re-reads source state immediately before deletion;
-- does not blindly retry POST/DELETE after an ambiguous transport failure;
+- does not blindly retry POST/DELETE/PATCH after an ambiguous transport failure;
 - verifies source removal before target creation;
 - verifies target creation afterwards;
 - never resets local DeviceLink firmware;
@@ -240,3 +271,4 @@ Restrict API access to trusted provisioning-network egress IP addresses and deny
 sources. Supply API keys at runtime, never in WinPE images. Protect any credential
 distribution endpoint too. Key rotation and bootstrap infrastructure remain the
 organization's responsibility. See [security recommendations](AUTHENTICATION-SECURITY.md).
+

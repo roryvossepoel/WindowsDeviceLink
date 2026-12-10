@@ -67,6 +67,39 @@ application naming, ARM64 or WinPE naming, clearing, post-association rename, at
 import naming, or policy-template precedence. The
 [assigned-name guide](docs/ASSIGNED-DEVICE-NAME-PLAN.md) describes the implemented scope.
 
+## Assigned names across all supported routes
+
+The next source candidate extends the same naming contract to Backend CLI/GUI and
+the Function/Webhook API. The earlier Direct live evidence above remains tied to
+its recorded test route. Backend application naming is included in the implementation;
+its live Graph acceptance has not yet been recorded.
+
+| Route / boundary | Automated coverage |
+| --- | --- |
+| Direct Interactive and DeviceCode | Existing assigned-name, authentication and GUI suites remain enabled |
+| Backend standalone name command | Target/serial/name proof, capability guard, WhatIf, verified/no-op/unverified result |
+| Backend tenant assignment | New, same-tenant reuse, Move and Repair with optional names; preserve verified lifecycle on name failure |
+| Backend initialization | Requested name must verify before local completion |
+| Reference Webhook registration | Capability check before registration, explicit/default target and exact name result verification |
+| Function API | Real handler code with mocked HTTP; name-only, registration and reconcile naming, authorization, identity/state guards and read-back |
+| Backend authentication | Certificate and client-secret profiles exercised by the Function runtime harness; no real Graph tokens requested |
+| GUI | Capability/tenant/state enablement, mode-specific routing, stale-input handling and completion gating |
+| Compatibility | Old backend rejected before a named mutation; callers omitting names keep their previous behavior |
+
+The tests are `Assigned-Device-Name-Validation.ps1`,
+`Backend-Assigned-Name-Validation.ps1`, `Azure-Backend-Runtime-Validation.ps1`,
+`Azure-Backend-Contract-Validation.ps1` and `Gui-Contract-Validation.ps1`, plus the
+existing module/authentication/regression gates in CI. The candidate must pass the
+complete workflow before release. A separate Function App artifact preserves the
+`host.json`, function directories and `shared` helpers for deployment.
+
+The smallest remaining live Backend check is one name update on an eligible existing
+pre-association through the deployed Function App, followed by exact read-back. This
+checks deployment/configuration and Graph acceptance under the actual application
+identity. It does not require repeating Windows installation, OOBE, firmware reset,
+cloud removal or a complete lifecycle. Separate live module Interactive, ARM64 and
+WinPE name runs remain unclaimed.
+
 ## Published 1.0.0 Windows 11 AMD64 smoke test
 
 Execution date: **2026-10-02**. The operator installed and imported the actual stable
@@ -655,3 +688,4 @@ Loading, fixed-tenant naming, tenant switching and sign-out results are recorded
 Earlier app-authentication evidence is retained; exact custom-client JSON combinations
 are not relabeled as a new live pass. WinPE-specific Direct Configuration coverage is deferred as described in the
 current checklist, not marked as passed. Backend catalog behavior must remain unchanged.
+

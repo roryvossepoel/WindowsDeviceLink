@@ -31,7 +31,6 @@ function Register-WindowsDeviceLinkCore {
         $requestedNameTenant = $TenantId
         if ($nameRequested) {
             Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
-            if ($Method -eq 'Webhook') { throw 'Assigned naming is not yet supported for the Webhook registration route.' }
             if ($Environment -ne 'Global') { throw 'Assigned naming currently supports the Global Microsoft cloud only.' }
         }
         if ($Method) {
@@ -72,7 +71,14 @@ function Register-WindowsDeviceLinkCore {
             $webhookParameters = @{ InputObject = $InputObject; WebhookUri = $WebhookUri }
             if ($PSBoundParameters.ContainsKey('WebhookApiKey')) { $webhookParameters.WebhookApiKey = $WebhookApiKey }
             if ($TenantId) { $webhookParameters.TenantId = $TenantId }
-            if ($PSCmdlet.ShouldProcess($InputObject.SerialNumber, 'Create the tenant-side preassociation through the API')) {
+            $webhookAction = 'Create the tenant-side preassociation through the API'
+            if ($nameRequested) {
+                $nameContext = Resolve-WindowsDeviceLinkWebhookNameContext -WebhookUri $WebhookUri -WebhookApiKey $WebhookApiKey -TenantId $TenantId
+                $webhookParameters.TenantId = $nameContext.TenantId
+                $webhookParameters.DeviceName = $DeviceName
+                $webhookAction += " in tenant $($nameContext.TenantId) and assign device name '$DeviceName'"
+            }
+            if ($PSCmdlet.ShouldProcess($InputObject.SerialNumber, $webhookAction)) {
                 return Invoke-WindowsDeviceLinkWebhook @webhookParameters
             }
             return
@@ -183,3 +189,4 @@ function Register-WindowsDeviceLinkCore {
         }
     }
 }
+

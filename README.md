@@ -80,7 +80,7 @@ The **Associate** action completes the local device-side association and is avai
 
 ![WindowsDeviceLink operator GUI in Backend mode](docs/images/gui-backend-overview.png)
 
-*The same operator interface shown in optional Backend mode on Windows 11 (ARM64), with example identifiers. The plain command above opens Direct mode. See the [GUI guide](docs/GUI.md) for both modes and tenant selection.*
+*Illustrative Backend GUI showing **Assigned device name (optional)** and **Apply name**, with only synthetic values. The plain command above opens Direct mode. See the [GUI guide](docs/GUI.md) for both modes and tenant selection.*
 
 ## What WindowsDeviceLink covers
 

@@ -17,7 +17,7 @@ $readResults=& $module {
         $raw=$base.Clone()
         if ($case -eq 'Null') { $raw.displayName=$null }
         if ($case -eq 'Empty') { $raw.displayName='' }
-        if ($case -eq 'Named') { $raw.displayName='DEVICE-001' }
+        if ($case -eq 'Named') { $raw.displayName='EXAMPLE-PC-001' }
         $normalized=ConvertTo-WindowsDeviceLinkAssociationResult -Record $raw
         [pscustomobject]@{Case=$case; Known=$normalized.AssignedDeviceNameKnown; Name=$normalized.AssignedDeviceName; Managed=$normalized.ManagedDeviceName}
     }
@@ -26,10 +26,10 @@ Assert-True ($readResults.Count -eq 4) 'read model returned incorrect number of 
 Assert-True (-not $readResults[0].Known -and $null -eq $readResults[0].Name) 'omitted name must be unknown.'
 Assert-True ($readResults[1].Known -and $null -eq $readResults[1].Name) 'explicit null must be distinguished from absence.'
 Assert-True ($readResults[2].Known -and $readResults[2].Name -ceq '') 'empty name must be preserved.'
-Assert-True ($readResults[3].Known -and $readResults[3].Name -ceq 'DEVICE-001' -and $readResults[3].Managed -ceq 'ENROLLED-01') 'assigned and enrolled names must remain distinct.'
+Assert-True ($readResults[3].Known -and $readResults[3].Name -ceq 'EXAMPLE-PC-001' -and $readResults[3].Managed -ceq 'ENROLLED-01') 'assigned and enrolled names must remain distinct.'
 Write-Host 'PASS: assigned name read model'
 
-foreach ($case in @('A','DEVICE-002',('A'*63))) {
+foreach ($case in @('A','EXAMPLE-PC-002',('A'*63))) {
     & $module { param($Name) Assert-WindowsDeviceLinkDeviceName -DeviceName $Name } $case
 }
 foreach ($case in @('123','-DEVICE','DEVICE-','DEVICE 01','%SERIAL%',('A'*64),("DEVICE"+[char]10))) {
@@ -44,18 +44,18 @@ $transport=& $module {
     $calls=New-Object 'System.Collections.Generic.List[object]'
     $request={param($Uri,$Body,$Sdk,$AccessToken) $calls.Add([pscustomobject]@{Uri=$Uri;Body=$Body;Sdk=$Sdk;Token=$AccessToken})}
     $uri='https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/11111111-1111-1111-1111-111111111111'
-    Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName 'DEVICE-002' -SdkMode -RequestScript $request
-    Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName 'DEVICE-002' -AccessToken 'synthetic-token' -RequestScript $request
+    Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName 'EXAMPLE-PC-002' -SdkMode -RequestScript $request
+    Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName 'EXAMPLE-PC-002' -AccessToken 'synthetic-token' -RequestScript $request
     $failure=$null
     try {
-        Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName 'DEVICE-002' -AccessToken 'synthetic-token' -RequestScript { throw 'HTTP 400 Bearer synthetic-token' }
+        Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName 'EXAMPLE-PC-002' -AccessToken 'synthetic-token' -RequestScript { throw 'HTTP 400 Bearer synthetic-token' }
     } catch { $failure=$_.Exception.Message }
     [pscustomobject]@{Calls=@($calls.ToArray());Error=$failure}
 }
 Assert-True ($transport.Calls.Count -eq 2) 'transport must send one logical PATCH per call.'
 foreach ($call in $transport.Calls) {
     $payload=$call.Body | ConvertFrom-Json
-    Assert-True (@($payload.PSObject.Properties).Count -eq 1 -and $payload.displayName -ceq 'DEVICE-002') 'PATCH must contain only displayName.'
+    Assert-True (@($payload.PSObject.Properties).Count -eq 1 -and $payload.displayName -ceq 'EXAMPLE-PC-002') 'PATCH must contain only displayName.'
 }
 Assert-True ($transport.Calls[0].Sdk -and -not $transport.Calls[1].Sdk) 'SDK/native dispatch was not preserved.'
 Assert-True ($transport.Error -like '*HTTP 400*' -and $transport.Error -notlike '*synthetic-token*') 'PATCH errors must be actionable and redacted.'
@@ -84,8 +84,8 @@ foreach ($case in $cases) {
         param($Scenario)
         $tenant=[guid]'22222222-2222-2222-2222-222222222222'
         $association=[guid]'11111111-1111-1111-1111-111111111111'
-        $state=@{Reads=0;Patches=0;Name='DEVICE-001'}
-        if ($Scenario -eq 'SameName') { $state.Name='DEVICE-002' }
+        $state=@{Reads=0;Patches=0;Name='EXAMPLE-PC-001'}
+        if ($Scenario -eq 'SameName') { $state.Name='EXAMPLE-PC-002' }
         function Get-MgContext {
             [pscustomobject]@{TenantId=if($Scenario -eq 'WrongTenant'){'33333333-3333-3333-3333-333333333333'}else{$tenant.ToString()};AuthType='Delegated'}
         }
@@ -106,11 +106,11 @@ foreach ($case in $cases) {
         function Invoke-WindowsDeviceLinkGraphAssignedNamePatch {
             param($Uri,$DeviceName,[switch]$SdkMode,$AccessToken)
             $state.Patches++
-            if ($DeviceName -cne 'DEVICE-002') { throw 'Wrong requested name.' }
+            if ($DeviceName -cne 'EXAMPLE-PC-002') { throw 'Wrong requested name.' }
             if ($Scenario -eq 'PatchError') { throw 'Synthetic HTTP 400.' }
             if ($Scenario -ne 'WrongAfter') { $state.Name=$DeviceName }
         }
-        $params=@{AssociationId=$association;TenantId=$tenant;ExpectedSerialNumber='TEST-SERIAL';DeviceName='DEVICE-002';Confirm=$false}
+        $params=@{AssociationId=$association;TenantId=$tenant;ExpectedSerialNumber='TEST-SERIAL';DeviceName='EXAMPLE-PC-002';Confirm=$false}
         if ($Scenario -in @('Sdk','WrongTenant')) { $params.SdkMode=$true } else { $params.AccessToken='synthetic-token' }
         if ($Scenario -eq 'WhatIf') { $params.WhatIf=$true }
         $errorMessage=$null; $result=$null
@@ -123,7 +123,7 @@ foreach ($case in $cases) {
         Assert-True ($outcome.Error -like "*$($case.Error)*") "$($case.Name): unexpected error '$($outcome.Error)'."
     } else {
         Assert-True (-not $outcome.Error -and $outcome.Result.Success -eq $case.Success -and $outcome.Result.Changed -eq $case.Changed -and $outcome.Result.Status -eq $case.Status) "$($case.Name): incorrect result."
-        if ($case.Success) { Assert-True ($outcome.Result.AssignedDeviceNameKnown -and $outcome.Result.AssignedDeviceName -ceq 'DEVICE-002') "$($case.Name): name not verified." }
+        if ($case.Success) { Assert-True ($outcome.Result.AssignedDeviceNameKnown -and $outcome.Result.AssignedDeviceName -ceq 'EXAMPLE-PC-002') "$($case.Name): name not verified." }
         if ($case.Status -eq 'Unverified') { Assert-True (-not $outcome.Result.RetrySafe) "$($case.Name): ambiguous write must not be blindly retryable." }
     }
     Write-Host "PASS: $($case.Name)"
@@ -148,7 +148,7 @@ foreach ($scenario in @('Omitted','Success','Failure')) {
         $inputObject=[pscustomobject]@{SerialNumber='TEST-SERIAL';DeviceLink='synthetic-device-link'}
         $inputObject.PSObject.TypeNames.Insert(0,'Windows.DeviceLink.Information')
         $parameters=@{InputObject=$inputObject;Method='AccessToken';TenantId=$tenant;AccessToken=(ConvertTo-SecureString 'synthetic-token' -AsPlainText -Force);Confirm=$false}
-        if ($Scenario -ne 'Omitted') { $parameters.DeviceName='DEVICE-002' }
+        if ($Scenario -ne 'Omitted') { $parameters.DeviceName='EXAMPLE-PC-002' }
         $result=Register-WindowsDeviceLinkCore @parameters
         [pscustomobject]@{Result=$result;Imports=$state.Imports;NameUpdates=$state.NameUpdates}
     } $scenario
@@ -209,7 +209,7 @@ foreach ($scenario in @('Omitted','NewName','ExistingName','Failure','Completion
             throw 'Completion must not run in this scenario.'
         }
         $params=@{Method='DeviceCode';TenantId=$tenant;Confirm=$false}
-        if ($Scenario -ne 'Omitted') { $params.DeviceName=if($Scenario -eq 'InvalidName'){'123'}else{'DEVICE-002'} }
+        if ($Scenario -ne 'Omitted') { $params.DeviceName=if($Scenario -eq 'InvalidName'){'123'}else{'EXAMPLE-PC-002'} }
         if ($Scenario -eq 'Preview') { $params.WhatIf=$true }
         $result=$null; $failure=$null
         try {
@@ -233,10 +233,11 @@ foreach ($scenario in @('Omitted','NewName','ExistingName','Failure','Completion
             Assert-True (-not $outcome.Result.NameUpdateResult.Success -and $outcome.Result.AssociationId -eq '11111111-1111-1111-1111-111111111111') 'naming failure must retain the successful registration identity.'
             if ($scenario -eq 'Failure') { Assert-True (-not $outcome.Result.Success -and -not $outcome.Result.RetrySafe) 'partial tenant assignment must be explicit and not blindly retryable.' }
         } else {
-            Assert-True ($outcome.Result.Success -and $outcome.Result.Changed -and $outcome.Result.NameUpdateResult.AssignedDeviceName -eq 'DEVICE-002') 'named tenant assignment did not report verified success.'
+            Assert-True ($outcome.Result.Success -and $outcome.Result.Changed -and $outcome.Result.NameUpdateResult.AssignedDeviceName -eq 'EXAMPLE-PC-002') 'named tenant assignment did not report verified success.'
         }
     }
     Write-Host "PASS: tenant assignment / $scenario"
 }
 
 Write-Host 'Assigned device name regression set completed.'
+

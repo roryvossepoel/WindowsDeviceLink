@@ -14,7 +14,7 @@ target the supplied tenant. The SDK may apply its own transport retry policy.
 .\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber
 
 .EXAMPLE
-.\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'DEVICE-002' -Apply -WhatIf
+.\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'EXAMPLE-PC-002' -Apply -WhatIf
 #>
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact='High')]
@@ -131,3 +131,4 @@ if ($afterObservation.AssociationState -ne 'preassociated' -or
     throw 'PATCH returned without an error but assigned name could not be verified. Do not treat this as naming success or retry blindly.'
 }
 Write-Information 'Assigned name verified by GET. OOBE behavior has not been tested.' -InformationAction Continue
+

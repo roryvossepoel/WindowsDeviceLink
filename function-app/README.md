@@ -161,7 +161,7 @@ schema v1 headers, the API key, and this body shape:
   "targetTenantId": "<tenant-id>",
   "associationId": "<association-id>",
   "serialNumber": "<serial-number>",
-  "deviceName": "DEVICE-003"
+  "deviceName": "EXAMPLE-PC-003"
 }
 ```
 

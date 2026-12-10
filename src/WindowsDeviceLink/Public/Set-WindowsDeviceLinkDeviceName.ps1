@@ -9,7 +9,7 @@ function Set-WindowsDeviceLinkDeviceName {
     serial number is required in Backend mode and adds an optional identity check in Direct mode.
     Clear and associated-device updates are not supported. Backend requires the AssignedDeviceName capability.
     .EXAMPLE
-    Set-WindowsDeviceLinkDeviceName -Method Interactive -TenantId $tenantId -AssociationId $associationId -DeviceName 'DEVICE-002' -WhatIf
+    Set-WindowsDeviceLinkDeviceName -Method Interactive -TenantId $tenantId -AssociationId $associationId -DeviceName 'EXAMPLE-PC-002' -WhatIf
     #>
     [CmdletBinding(DefaultParameterSetName='Direct',SupportsShouldProcess,ConfirmImpact='Medium')]
     param(

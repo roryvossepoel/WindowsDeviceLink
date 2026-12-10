@@ -66,14 +66,14 @@ Get-Command Set-WindowsDeviceLinkDeviceName
 Get-WindowsDeviceLinkAssociation -Method DeviceCode -TenantId $tenantId -AssociationId $associationId | Format-List
 
 # Preview or update an eligible pre-associated record.
-Set-WindowsDeviceLinkDeviceName -Method DeviceCode -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'DEVICE-003' -WhatIf
-Set-WindowsDeviceLinkDeviceName -Method DeviceCode -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'DEVICE-003'
+Set-WindowsDeviceLinkDeviceName -Method DeviceCode -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'EXAMPLE-PC-003' -WhatIf
+Set-WindowsDeviceLinkDeviceName -Method DeviceCode -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'EXAMPLE-PC-003'
 
 # Create or reuse the pre-association and verify the requested name.
-Set-WindowsDeviceLinkTenant -Method DeviceCode -TenantId $tenantId -DeviceName 'DEVICE-003'
+Set-WindowsDeviceLinkTenant -Method DeviceCode -TenantId $tenantId -DeviceName 'EXAMPLE-PC-003'
 
 # Explicit registration uses the existing import body, then a verified name update.
-Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method DeviceCode -TenantId $tenantId -DeviceName 'DEVICE-003'
+Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method DeviceCode -TenantId $tenantId -DeviceName 'EXAMPLE-PC-003'
 ```
 
 ## Backend CLI and upgrade compatibility
@@ -90,14 +90,14 @@ $apiKey = Read-Host 'WindowsDeviceLink API key' -AsSecureString
 $backendUri = 'https://<app>.azurewebsites.net/api/devicelink'
 
 # Register/reuse/move using an ID or a friendly target name.
-Set-WindowsDeviceLinkTenant -BackendUri $backendUri -BackendApiKey $apiKey -TargetTenantId $tenantId -DeviceName 'DEVICE-005'
-Set-WindowsDeviceLinkTenant -BackendUri $backendUri -BackendApiKey $apiKey -TargetTenantName 'Tenant Alpha' -DeviceName 'DEVICE-005' -WhatIf
+Set-WindowsDeviceLinkTenant -BackendUri $backendUri -BackendApiKey $apiKey -TargetTenantId $tenantId -DeviceName 'EXAMPLE-PC-005'
+Set-WindowsDeviceLinkTenant -BackendUri $backendUri -BackendApiKey $apiKey -TargetTenantName 'Tenant Alpha' -DeviceName 'EXAMPLE-PC-005' -WhatIf
 
 # Change only the name on an eligible existing pre-association.
-Set-WindowsDeviceLinkDeviceName -BackendUri $backendUri -BackendApiKey $apiKey -TargetTenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'DEVICE-006'
+Set-WindowsDeviceLinkDeviceName -BackendUri $backendUri -BackendApiKey $apiKey -TargetTenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName 'EXAMPLE-PC-006'
 
 # Reference Function webhook registration; this API uses the existing string key parameter.
-Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method Webhook -WebhookUri "$backendUri/preassociate" -WebhookApiKey $env:WINDOWSDEVICELINK_API_KEY -TenantId $tenantId -DeviceName 'DEVICE-005'
+Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method Webhook -WebhookUri "$backendUri/preassociate" -WebhookApiKey $env:WINDOWSDEVICELINK_API_KEY -TenantId $tenantId -DeviceName 'EXAMPLE-PC-005'
 ```
 
 Named Webhook registration requires the reference WindowsDeviceLink endpoint so the
@@ -125,7 +125,7 @@ name endpoint accepts an explicitly identified target:
   "targetTenantId": "11111111-1111-1111-1111-111111111111",
   "associationId": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
   "serialNumber": "EXAMPLE-SERIAL",
-  "deviceName": "DEVICE-006"
+  "deviceName": "EXAMPLE-PC-006"
 }
 ```
 
@@ -237,8 +237,8 @@ Connect-MgGraph -TenantId $tenantId -Scopes 'DeviceManagementServiceConfig.ReadW
 .\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber
 
 # Preview a proposed write, then explicitly apply it with confirmation.
-.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'DEVICE-002' -Apply -WhatIf
-.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'DEVICE-002' -Apply
+.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'EXAMPLE-PC-002' -Apply -WhatIf
+.\tests\manual\Test-AssignedDeviceNameContract.ps1 -TenantId $tenantId -AssociationId $associationId -ExpectedSerialNumber $serialNumber -DeviceName 'EXAMPLE-PC-002' -Apply
 ```
 
 The probe checks tenant, association, serial and eligible state before one logical

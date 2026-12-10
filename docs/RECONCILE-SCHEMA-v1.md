@@ -51,7 +51,7 @@ Body:
   "requestId": "00000000-0000-0000-0000-000000000000",
   "sourceTenantId": "11111111-1111-1111-1111-111111111111",
   "targetTenantId": "22222222-2222-2222-2222-222222222222",
-  "deviceName": "DEVICE-005",
+  "deviceName": "EXAMPLE-PC-005",
   "device": {
     "serialNumber": "ABC123",
     "deviceLink": "BASE64-DEVICELINK"

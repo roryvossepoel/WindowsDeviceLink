@@ -12,7 +12,7 @@ $probe = Join-Path $PSScriptRoot 'Test-AssignedDeviceNameContract.ps1'
 $tenant = [guid]'11111111-1111-1111-1111-111111111111'
 $association = [guid]'22222222-2222-2222-2222-222222222222'
 $serial = 'TEST-SERIAL'
-$desiredName = 'DEVICE-002'
+$desiredName = 'EXAMPLE-PC-002'
 $baseArgs = @{ TenantId = $tenant; AssociationId = $association; ExpectedSerialNumber = $serial }
 
 function Assert-ProbeTest {
@@ -123,3 +123,4 @@ foreach ($case in $cases) {
     Write-Host "PASS: $($case.Name)"
 }
 Write-Host 'Assigned name probe smoke tests completed.'
+

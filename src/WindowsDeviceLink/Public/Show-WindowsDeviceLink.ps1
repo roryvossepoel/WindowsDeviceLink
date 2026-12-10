@@ -1205,7 +1205,7 @@ function Show-WindowsDeviceLink {
             'No association yet. Optional name will be applied after registration.'
         } elseif ($selectedMatchesCloud) {
             $assigned = if (-not $cloud.AssignedDeviceNameKnown) { 'Unknown' } elseif ([string]::IsNullOrEmpty([string]$cloud.AssignedDeviceName)) { 'Not assigned' } else { [string]$cloud.AssignedDeviceName }
-            $enrolled = if ([string]::IsNullOrEmpty([string]$cloud.ManagedDeviceName)) { 'Not yet named' } else { [string]$cloud.ManagedDeviceName }
+            $enrolled = if ([string]::IsNullOrEmpty([string]$cloud.ManagedDeviceName)) { 'No name reported' } else { [string]$cloud.ManagedDeviceName }
             "Assigned: $assigned | Enrolled: $enrolled"
         } else { 'Cloud name is not verified for the selected tenant.' }
         $toolTip.SetToolTip($assignedNameDescription,$assignedNameDescription.Text)

@@ -5,11 +5,11 @@ Implementation: [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull
 
 **Unreleased source candidate.** Individual naming is implemented across the existing
 Direct, Backend and WindowsDeviceLink Webhook routes. Direct DeviceCode CLI and GUI
-workflows passed live tests on 2026-12-10. Backend application-authentication behavior
-is covered by automated tests; a live name update through the deployed Function App
-has not yet been recorded. The manifest still shows `1.0.0`; the published Gallery
-`1.0.0` package does not contain this feature. Import the candidate explicitly and
-deploy the matching Function App source for Backend naming.
+workflows passed live tests on 2026-12-10. A focused Backend GUI name update through
+the deployed Function App also passed, with separate read-back and independent Intune
+portal confirmation on runtime candidate `76cb86e`. The manifest still shows `1.0.0`;
+the published Gallery `1.0.0` package does not contain this feature. Import the candidate
+explicitly and deploy the matching Function App source for Backend naming.
 
 Existing module operations remain available on compatible older API 1.0 backends;
 only naming requires the `AssignedDeviceName` capability. When updating the Function
@@ -48,8 +48,9 @@ immediately before the write.
 
 Direct naming commands accept delegated `Interactive` and `DeviceCode` authentication.
 Backend calls authenticate to the Function API, which acquires an application token
-for the selected tenant. The live module evidence below covers DeviceCode. The module
-Interactive and Backend naming routes have no separate live confirmation in this run.
+for the selected tenant. The live evidence below covers DeviceCode and the Backend
+GUI name update using the deployment's configured application identity. Separate
+module Interactive naming has no live confirmation in this run.
 
 ## Use the source candidate
 
@@ -170,13 +171,23 @@ The detailed record is in [TESTING.md](../TESTING.md#assigned-device-name-source
 | --- | --- |
 | Portal save and delegated Graph PATCH/GET | Requested value persisted on a pre-associated record |
 | Module Direct DeviceCode lookup and update | Verified result and independent portal confirmation |
-| GUI DeviceCode **Apply name** | Verified update, final assigned-name display and cleared input |
-| GUI **Pre-associate** with a name after confirmed cloud absence | Registration and requested name verified; final GUI and portal agreed |
+| Direct GUI DeviceCode **Apply name** | Verified update, final assigned-name display and cleared input |
+| Direct GUI **Pre-associate** with a name after confirmed cloud absence | Registration and requested name verified; final GUI and portal agreed |
 | Windows name after OOBE | Operator reported success for the earlier tested route; not independently captured or repeated after the final re-registration |
+| Backend redeployment and GUI startup | Corrected Function package loaded the authenticated three-tenant catalog and found the existing pre-associated record with a known assigned name |
+| Backend GUI **Apply name** and separate status read | `Success=True`, `Changed=True`, `Status=Verified`, exact replacement name and `AssignedDeviceNameKnown=True`; subsequent lookup retained the same association ID, pre-association timestamp and state, with local state still `2/4` |
+| Independent Intune check after Backend update | Portal confirmed the replacement assigned name; device remained not enrolled and its enrolled-device name was not yet named |
 
-The re-registration reused the previous association ID. A changed ID is not a test
+The Direct re-registration reused the previous association ID. A changed ID is not a test
 criterion: absence had first been confirmed, and the subsequent record had a refreshed
 pre-association timestamp and the requested name.
+
+The Backend evidence is tied to runtime candidate
+`76cb86e33c1c1add0afff351bb27d885181f68fd`. It closes the focused deployment,
+configuration, catalog and app-authenticated name-write/read-back check for one selected
+tenant. The initial catalog HTTP 500 is resolved. See the
+[Backend validation record](../TESTING.md#live-backend-naming-validation) for evidence
+and the distinction between live results and automated configuration compatibility.
 
 Earlier checks on 2026-12-04 returned HTTP 400 for name writes and portal saving
 failed. The successful 2026-12-10 observations supersede that failure for the tested
@@ -191,13 +202,20 @@ behavior, mutation/read-back failures, registration/naming partial results, GUI
 contracts, the standalone probe and existing module/backend regressions.
 Later documentation-only changes retain this live evidence and run normal CI again.
 
-## Scope and remaining live evidence
+The subsequent all-routes and backward-compatibility runtime candidate `76cb86e`
+passed [Module CI #566](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48621597282).
+This includes automated named Backend lifecycle/Webhook routes and certificate and
+client-secret profiles; the focused live test does not claim each of those was run
+against the service.
+
+## Scope and validation limits
 
 All supported naming entry routes are part of this source change. Backend/application
-naming is no longer deferred to a separate feature. The remaining live check is one
-name update through the deployed Function App using its actual app identity, followed
-by read-back. It does not require repeating OOBE or the complete device lifecycle.
-The existing Direct DeviceCode evidence remains applicable to the tested route.
+naming is no longer deferred to a separate feature. The focused live Backend name
+update, separate read-back and portal check are complete; no repeated manual naming
+test or full device lifecycle is required. The existing Direct DeviceCode evidence
+remains applicable to its tested route. This run adds no fresh OOBE, Backend Move,
+Repair or Webhook live claim.
 
 Name clearing, post-association device rename, atomic naming in the initial Graph
 import, and policy-template precedence remain outside this naming contract. Separate

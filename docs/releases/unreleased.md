@@ -29,11 +29,18 @@ and registration tests passed on Windows 11 AMD64. The operator also confirmed t
 Windows name after OOBE for the earlier tested route. The final re-registration test
 did not repeat OOBE. See [the validation record](../../TESTING.md#assigned-device-name-source-candidate-validation).
 
-Backend/application naming is included and covered by automated tests; live Graph
-acceptance through the deployed app identity has not yet been recorded. Name clearing,
-post-association rename, atomic import naming and policy-template precedence remain
-outside this implementation. Existing authentication UI responsiveness is unchanged.
-See [usage and result handling](../ASSIGNED-DEVICE-NAME-PLAN.md).
+Backend naming also passed a focused live test on 2026-12-10 using runtime candidate
+`76cb86e` after successful Module CI #566. The corrected deployment loaded the
+three-tenant catalog; GUI **Apply name** returned a verified replacement name, and
+separate status read-back plus an independent Intune check confirmed it. Association
+identity, pre-association timestamp and local state were preserved. The device remained
+not enrolled. This completes the focused deployed-app check; other named Backend
+lifecycle/Webhook routes retain automated coverage, with no fresh OOBE, Move, Repair
+or Webhook live claim. See [the Backend validation record](../../TESTING.md#live-backend-naming-validation).
+
+Name clearing, post-association rename, atomic import naming and policy-template
+precedence remain outside this implementation. Existing authentication UI
+responsiveness is unchanged. See [usage and result handling](../ASSIGNED-DEVICE-NAME-PLAN.md).
 
 ## Compatibility with existing Function deployments
 
@@ -52,6 +59,9 @@ earlier previews. See [backend configuration](../BACKEND-CONFIGURATION.md).
 
 Automated compatibility checks exercise both directions: the current module against
 older backend responses, and the current Function handlers with original settings.
+The initial catalog HTTP 500 encountered during the code upgrade is resolved in the
+recorded deployment; the live output establishes successful operation, while the
+original-settings compatibility guarantee is covered by the automated fixtures.
 
 ## Filtered association lookups
 

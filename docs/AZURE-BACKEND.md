@@ -225,8 +225,14 @@ settings without `WINDOWSDEVICELINK_CONFIGURATION_JSON`; see
 [existing-deployment compatibility](BACKEND-CONFIGURATION.md#existing-deployments).
 
 The source extension is covered by automated Function runtime and module tests.
-A live assigned-name PATCH/read-back using the actual app identity has not yet been
-recorded; the earlier Direct DeviceCode tests used delegated authentication.
+On 2026-12-10, runtime candidate `76cb86e` also passed a focused live check using the
+deployed app identity: redeployment and Backend GUI startup loaded the three-tenant
+catalog, **Apply name** returned a verified replacement name, and a separate status
+read and independent Intune device-details check confirmed it. The pre-association
+and local state were preserved; the device remained not enrolled. This completes the
+focused deployment/configuration and Graph name-write/read-back check. Other named
+lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE, Move or
+Repair run is claimed. See [the live validation record](../TESTING.md#live-backend-naming-validation).
 
 ## Multitenant lookup
 

@@ -189,6 +189,13 @@ The literal-name input follows the module's conservative validation; clearing,
 policy-template substitution and post-association rename are not supported.
 
 The automated runtime suite executes these Function routes with simulated HTTP,
-including the certificate and client-secret profiles. A live app-authenticated
-name-write/read-back has not yet been recorded; Direct DeviceCode evidence does not
-establish that separate deployment and permission check.
+including the certificate and client-secret profiles. On 2026-12-10, runtime candidate
+`76cb86e` passed a focused live app-authenticated check after redeployment: the Backend
+GUI loaded the three-tenant catalog, **Apply name** returned a verified replacement
+name, and a separate status read plus independent Intune device-details check
+confirmed it. The existing pre-association and local state were preserved; the device
+remained not enrolled. This completes the focused deployment/configuration and actual
+app-identity name-write/read-back check for one selected tenant. Other named lifecycle
+and Webhook routes retain automated coverage; no fresh OOBE, Move or Repair live pass
+or live validation of both credential profile types is claimed. See
+[the validation record](../TESTING.md#live-backend-naming-validation).

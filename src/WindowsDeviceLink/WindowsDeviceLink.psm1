@@ -33,6 +33,7 @@ Export-ModuleMember -Function @(
     'Register-WindowsDeviceLink'
     'Remove-WindowsDeviceLinkAssociation'
     'Reset-WindowsDeviceLinkFirmwareState'
+    'Set-WindowsDeviceLinkDeviceName'
     'Set-WindowsDeviceLinkTenant'
     'Show-WindowsDeviceLink'
     'Test-WindowsDeviceLinkAssociationJwt'

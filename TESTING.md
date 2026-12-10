@@ -20,16 +20,49 @@ documentation checks, PowerShell Backend runtime validation and Windows PowerShe
 registration-conflict, GUI-result, JWT and package-source cases without live tenant
 or firmware mutations.
 
-Release preparation changes version metadata and English documentation. The exact
-versioned candidate and merged publication source must pass Module CI before the
-immutable `v1.1.1` release and Gallery publication. Publication workflow results and
-independent public-package checks are recorded after they occur.
+Release preparation changed version metadata and English documentation. The exact
+[PR #91](https://github.com/roryvossepoel/WindowsDeviceLink/pull/91) candidate
+`d52f98a1b459ceaa26ff4af351420e7f9c2db96f` passed
+[Module CI #580](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48671667724).
+The final merged publication source `deff6dcd5d169b64ca2463cd84945e0c23133f92`
+passed all three jobs in
+[Module CI #581](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48672004970)
+before publication.
 
 Earlier physical-device evidence remains scoped to its original candidate and
 route. No new physical Windows, WinPE, firmware, OOBE or Intune-enrollment test is
 claimed for 1.1.1. The actual Gallery 1.1.1 Windows install/import/version and
 GUI-startup smoke test remains pending; automated staged-package checks and
 downloaded-package comparison do not replace that operator check.
+
+### 1.1.1 publication
+
+Published on **2026-12-11 (Europe/Amsterdam)**. The GitHub release and PowerShell
+Gallery publication workflows both succeeded for immutable tag `v1.1.1`, targeting
+the exact CI-verified source `deff6dcd5d169b64ca2463cd84945e0c23133f92`.
+Publication timestamps below are UTC.
+
+| Publication evidence | Recorded result |
+| --- | --- |
+| GitHub release/tag | [Create GitHub Release #22](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48672430238) succeeded; [v1.1.1](https://github.com/roryvossepoel/WindowsDeviceLink/releases/tag/v1.1.1) is a published stable release pinned to the source above, neither draft nor prerelease, published at `2026-12-10T23:27:25Z` |
+| PowerShell Gallery publication | [Publish PowerShell Gallery #17](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48672903087) succeeded for the same immutable tag |
+| Public Function deployment assets | The release ZIP and SHA-256 sidecar downloads returned HTTP 200. The 97,752-byte `WindowsDeviceLink-FunctionApp-1.1.1.zip` contains 17 deployment files; both assets match exact Windows CI artifact `16466614521` byte-for-byte, and the sidecar matches the ZIP digest |
+| Independent public Gallery metadata | Official OData feed returned HTTP 200 for [version 1.1.1](https://www.powershellgallery.com/packages/WindowsDeviceLink/1.1.1), with `IsPrerelease=False`, `IsLatestVersion=True` and publication time `2026-12-10T23:30:30.310Z`, as checked on 2026-12-11 (Europe/Amsterdam) |
+| Public Gallery package download | The [versioned package endpoint](https://www.powershellgallery.com/api/v2/package/WindowsDeviceLink/1.1.1) returned HTTP 200 and a 150,835-byte nupkg; its SHA-512 matched the official feed |
+| Downloaded module contents | Manifest reports version `1.1.1` and 23 exported commands. All 77 staged module files match exact Windows CI candidate artifact `16466759423` byte-for-byte, with none missing or different and no unexpected package files. No DLLs, certificates or local-settings payloads were present |
+| Actual Gallery package smoke test | Operator Windows installation, import, version and GUI-startup verification remain pending |
+
+Verified public Function ZIP SHA-256:
+`d0a70da4cf4772993d9836177296fad0ab2975e0de700be2f5f4712757973b68`.
+
+Verified public Gallery nupkg SHA-256:
+`764939ccb177a85fac4c7b4c32762943d26e17388327f949ba7dac10357a9794`.
+
+These independent feed, download, hash and content checks establish public package
+availability and agreement with the exact Windows CI artifacts. They do not replace
+the pending operator Windows Gallery-package smoke test. Publishing the Function ZIP
+does not deploy it to an Azure Function App; no Azure deployment was performed as part
+of this release publication.
 
 ## 1.1.0 release preparation
 
@@ -85,7 +118,7 @@ text-only adjustment did not change the tag or release assets.
 |---|---|---|
 | Direct assigned device names (source candidates) | DeviceCode CLI update, GUI update and GUI registration with a name passed on 2026-12-10; OOBE success reported for the earlier tested route | Separate module Interactive, ARM64/WinPE naming and wider naming behavior remain outside the recorded live runs |
 | Backend assigned device names (source candidates) | Runtime candidate `76cb86e` passed CI #566 and the focused 2026-12-10 deployment/catalog, GUI name update, separate read-back and Intune portal checks | Other named lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE pass is claimed |
-| Automated regression and publication | Maintenance source `f76a52a` passed all jobs in Module CI #579; stable 1.1.0 publication evidence is retained below | Exact 1.1.1 candidate CI and publication checks are recorded as they occur |
+| Automated regression and publication | Maintenance CI #579, release-candidate CI #580 and exact publication-source CI #581 passed; stable 1.1.1 GitHub/Gallery publication and downloaded artifacts were independently verified ([evidence](#111-publication)) | Actual Windows Gallery-package smoke check remains pending; publication verification is complete |
 | Backend on Windows 11 AMD64 / ARM64 and AMD64 WinPE | Physical-device lifecycle tests recorded below; ARM64 completion uses full Windows | Retest affected paths only after relevant changes; no blanket lifecycle rerun for stable |
 | Direct CLI / GUI | Preview lifecycle checks and subsequent source-build tenant switching/sign-out checks passed on 2026-10-02; see the run record below | Earlier app-authentication evidence retained; wider failure/UI coverage remains separately identified |
 | Direct JSON configuration | Inline, local file and HTTPS loading passed live; fixed-name, tenant switching and final sign-out behavior validated on source builds | Shared/overridden client routing covered offline; no blanket live authentication rerun |

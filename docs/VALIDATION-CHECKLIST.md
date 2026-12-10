@@ -1,6 +1,6 @@
 # Current validation and polish checklist
 
-Reviewed: 2026-12-11 for 1.1.1 preparation; earlier stable Gallery smoke evidence is retained.
+Reviewed: 2026-12-11 after 1.1.1 publication; earlier stable Gallery smoke evidence is retained.
 Most recent recorded operator Gallery install/import/GUI smoke test: `1.0.0`.
 
 This checklist separates current passes, earlier evidence, remaining live checks and
@@ -17,22 +17,23 @@ not marked Pass merely because the release scope has been narrowed.
 
 ## 1.1.1 preparation and publication
 
-**Status: Maintenance release preparation; publication results are recorded after verification.**
+**Status: Stable 1.1.1 published on GitHub and the PowerShell Gallery; public artifacts independently verified. The operator's actual Gallery-package Windows smoke test is pending.**
 
 - [x] Merge the maintenance fixes from [PR #90](https://github.com/roryvossepoel/WindowsDeviceLink/pull/90); all three jobs passed in [Module CI #579](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48663203873) on `f76a52aff975fa466fd999a3a7a4058bb215a66d`.
 - [x] Prepare stable `1.1.1` metadata, English release notes and current installation examples.
 - [x] Preserve original Function settings and the established Backend API 1.0 contract for existing unnamed operations.
 - [x] Retain prior hardware evidence under its original version and route; do not claim new physical Windows, WinPE, firmware or OOBE tests.
 - [x] Review the final release changes and packages for operational identifiers, private payloads, credentials and excluded binaries.
-- [ ] Require successful Module CI on the exact release-preparation candidate and final merged publication source.
-- [ ] Create immutable stable GitHub release/tag `v1.1.1` with the matching Function ZIP and verified SHA-256 sidecar.
-- [ ] Publish the same immutable tag as PowerShell Gallery version `1.1.1`.
-- [ ] Independently verify the public Gallery feed, downloaded package and released Function assets against the candidate.
+- [x] Require successful Module CI on exact release-preparation candidate `d52f98a1b459ceaa26ff4af351420e7f9c2db96f` ([CI #580](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48671667724)) and final merged publication source `deff6dcd5d169b64ca2463cd84945e0c23133f92` ([CI #581](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48672004970)); all three jobs passed on the publication source.
+- [x] Create immutable stable GitHub release/tag [v1.1.1](https://github.com/roryvossepoel/WindowsDeviceLink/releases/tag/v1.1.1) with the matching Function ZIP and verified SHA-256 sidecar; [release workflow #22](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48672430238) succeeded.
+- [x] Publish the same immutable tag as PowerShell Gallery version `1.1.1`; [publication workflow #17](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48672903087) succeeded.
+- [x] Independently verify the public Gallery feed, downloaded package and released Function assets: stable/latest Gallery metadata, matching feed SHA-512, all 77 module files byte-identical to exact Windows CI candidate artifact `16466759423`, 23 exports and no DLLs, certificates or local settings; Function ZIP and sidecar byte-identical to exact Windows CI artifact `16466614521`. Public downloads returned HTTP 200; sizes, SHA-256 hashes and UTC publication timestamps are recorded in [the publication evidence](../TESTING.md#111-publication).
 - [ ] Record an operator Windows install/import/version and GUI-startup check of the actual Gallery `1.1.1` package.
 
-The Function ZIP and Gallery module are separate deliverables. Publishing them does
-not deploy code to an existing Azure Function App. See the [1.1.1 release notes](releases/1.1.1.md)
-and [validation evidence](../TESTING.md#111-release-preparation) for scope and limits.
+The Function ZIP and Gallery module are separate deliverables. No code was deployed
+to an Azure Function App as part of this release publication. Earlier hardware and
+OOBE evidence retains its original scope. See the [1.1.1 release notes](releases/1.1.1.md)
+and [publication evidence](../TESTING.md#111-publication) for scope and limits.
 
 ## 1.1.0 preparation and publication
 

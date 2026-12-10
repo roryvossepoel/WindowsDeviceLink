@@ -239,6 +239,7 @@ function Initialize-WindowsDeviceLinkCore {
         if ($PSBoundParameters.ContainsKey('WindowsManagementServicePath')) { $statusParameters.WindowsManagementServicePath = $WindowsManagementServicePath }
 
         $beforeStatus = Get-WindowsDeviceLinkStatusCore @statusParameters
+        $nameTenantId = $null
         if ($nameRequested -and $effectiveMethod -eq 'Interactive') {
             Assert-WindowsDeviceLinkDelegatedContext
             $effectiveTenant = [string](Get-MgContext).TenantId
@@ -246,6 +247,12 @@ function Initialize-WindowsDeviceLinkCore {
             Assert-WindowsDeviceLinkNameContext -TenantId ([guid]$effectiveTenant) -SdkMode
             $commonOnline.TenantId = $effectiveTenant
             $statusParameters.TenantId = $effectiveTenant
+            $nameTenantId = $effectiveTenant
+        }
+        elseif ($nameRequested -and $effectiveMethod -eq 'AccessToken') {
+            $nameTenantId = [string]$commonOnline.TenantId
+            $validNameTenant = [guid]::Empty
+            if (-not [guid]::TryParse($nameTenantId,[ref]$validNameTenant) -or $validNameTenant -eq [guid]::Empty) { throw 'Naming requires a resolved tenant GUID.' }
         }
         $beforeHealth = $beforeStatus | Test-WindowsDeviceLinkHealth
         $action = Resolve-WindowsDeviceLinkInitializationAction -HealthState $beforeHealth.State
@@ -306,7 +313,7 @@ function Initialize-WindowsDeviceLinkCore {
                         ExpectedSerialNumber = [string]$afterStatus.SerialNumber
                         DeviceName = $DeviceName
                     }
-                    if ($requestedNameTenant -and $requestedNameTenant -ine [string]$afterStatus.TenantId) { throw 'Verified association tenant differs from the requested tenant.' }
+                    if (-not $nameTenantId -or $nameTenantId -ine [string]$afterStatus.TenantId) { throw 'Verified association tenant differs from the authenticated naming tenant.' }
                     if ($effectiveMethod -eq 'AccessToken') {
                         $nameCredential = New-Object System.Management.Automation.PSCredential('token',$commonOnline.AccessToken)
                         $plainNameToken = $nameCredential.GetNetworkCredential().Password

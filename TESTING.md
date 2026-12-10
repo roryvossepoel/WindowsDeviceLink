@@ -1,15 +1,39 @@
 # WindowsDeviceLink validation matrix
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 This file preserves recorded validation evidence, including results from earlier previews.
 An earlier Pass does not certify every later package, authentication route or hardware build.
 The latest recorded actual-Gallery-package GUI smoke test covers `1.0.0`; use the [current validation and polish checklist](docs/VALIDATION-CHECKLIST.md)
 for follow-up polish and deferred coverage. A documentation review does not count as a live test.
 
+## 1.1.1 release preparation
+
+Prepared on **2026-12-11**. The source manifest reports stable `1.1.1` with an empty
+prerelease label. See [1.1.1 release notes](docs/releases/1.1.1.md).
+
+The maintenance implementation from [PR #90](https://github.com/roryvossepoel/WindowsDeviceLink/pull/90)
+passed [Module CI #579](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48663203873)
+on merged source `f76a52aff975fa466fd999a3a7a4058bb215a66d`. All three jobs succeeded:
+documentation checks, PowerShell Backend runtime validation and Windows PowerShell
+5.1 regression validation. Regression fixtures cover the corrected tenant, lookup,
+registration-conflict, GUI-result, JWT and package-source cases without live tenant
+or firmware mutations.
+
+Release preparation changes version metadata and English documentation. The exact
+versioned candidate and merged publication source must pass Module CI before the
+immutable `v1.1.1` release and Gallery publication. Publication workflow results and
+independent public-package checks are recorded after they occur.
+
+Earlier physical-device evidence remains scoped to its original candidate and
+route. No new physical Windows, WinPE, firmware, OOBE or Intune-enrollment test is
+claimed for 1.1.1. The actual Gallery 1.1.1 Windows install/import/version and
+GUI-startup smoke test remains pending; automated staged-package checks and
+downloaded-package comparison do not replace that operator check.
+
 ## 1.1.0 release preparation
 
-Prepared on **2026-12-10**. The source manifest reports stable `1.1.0` with an empty
+Prepared on **2026-12-10**. The release-preparation manifest reported stable `1.1.0` with an empty
 prerelease label. See [1.1.0 release notes](docs/releases/1.1.0.md).
 
 The runtime naming and compatibility evidence below remains tied to its recorded
@@ -61,18 +85,18 @@ text-only adjustment did not change the tag or release assets.
 |---|---|---|
 | Direct assigned device names (source candidates) | DeviceCode CLI update, GUI update and GUI registration with a name passed on 2026-12-10; OOBE success reported for the earlier tested route | Separate module Interactive, ARM64/WinPE naming and wider naming behavior remain outside the recorded live runs |
 | Backend assigned device names (source candidates) | Runtime candidate `76cb86e` passed CI #566 and the focused 2026-12-10 deployment/catalog, GUI name update, separate read-back and Intune portal checks | Other named lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE pass is claimed |
-| Automated regression and publication | Module CI #573 and both release workflows passed for stable `1.1.0` source `b23a9653f554461bb226c87436df4d7c51f9bb59`; Function release assets and the public Gallery package independently verified | Retest affected paths after relevant changes |
+| Automated regression and publication | Maintenance source `f76a52a` passed all jobs in Module CI #579; stable 1.1.0 publication evidence is retained below | Exact 1.1.1 candidate CI and publication checks are recorded as they occur |
 | Backend on Windows 11 AMD64 / ARM64 and AMD64 WinPE | Physical-device lifecycle tests recorded below; ARM64 completion uses full Windows | Retest affected paths only after relevant changes; no blanket lifecycle rerun for stable |
 | Direct CLI / GUI | Preview lifecycle checks and subsequent source-build tenant switching/sign-out checks passed on 2026-10-02; see the run record below | Earlier app-authentication evidence retained; wider failure/UI coverage remains separately identified |
 | Direct JSON configuration | Inline, local file and HTTPS loading passed live; fixed-name, tenant switching and final sign-out behavior validated on source builds | Shared/overridden client routing covered offline; no blanket live authentication rerun |
-| Published Gallery installation | Actual stable 1.0.0 Gallery install/import and GUI startup passed on Windows 11 AMD64 | Actual 1.1.0 Gallery install/import/version and GUI startup remain pending; broader lifecycle repetition is not required |
+| Published Gallery installation | Actual stable 1.0.0 Gallery install/import and GUI startup passed on Windows 11 AMD64 | Actual 1.1.1 Gallery Windows install/import/version and GUI startup remain pending; no fresh 1.1.0 pass is claimed and broader lifecycle repetition is not required |
 
 ## Assigned device name source-candidate validation
 
 Execution date: **2026-12-10**. These results cover source candidates from
 [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85), not the published
 Gallery `1.0.0` package. Those tested implementation candidates still reported `1.0.0`;
-the subsequent release-preparation manifest now reports `1.1.0`.
+the subsequent 1.1.0 release-preparation manifest reported `1.1.0`.
 Evidence consists of operator-provided output, private screenshots and explicit
 operator confirmation. The documentation editor did not execute the hardware tests.
 

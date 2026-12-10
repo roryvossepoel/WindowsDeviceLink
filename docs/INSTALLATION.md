@@ -3,11 +3,15 @@
 This guide covers installation of WindowsDeviceLink from the PowerShell Gallery on AMD64 and ARM64 Windows 11, and on AMD64 Windows PE, including PowerShellGet, PackageManagement, prerelease handling, the WinPE publisher-check workaround, and the separately supplied Windows runtime DLL. For the intended pre-association -> Windows 11 OOBE lifecycle and the WinPE native-completion boundary, see [WINPE-WORKFLOW.md](WINPE-WORKFLOW.md).
 
 > [!IMPORTANT]
-> This guide targets stable `1.1.0`. The module remains unsigned; the documented runtime and Microsoft Graph beta API support boundaries still apply.
+> This guide targets stable `1.1.1`. The module remains unsigned; the documented runtime and Microsoft Graph beta API support boundaries still apply.
 
-Version `1.1.0` adds assigned device names. See the [release notes](releases/1.1.0.md)
-and [recorded validation evidence](../TESTING.md). Backend naming requires matching
-Function App code; the existing application settings remain supported.
+Version `1.1.1` is a maintenance release for tenant and backend validation, verified
+lifecycle results and package/request safety. See the [release notes](releases/1.1.1.md).
+Assigned device names were introduced in [1.1.0](releases/1.1.0.md). Backend naming
+requires Function App code with the naming capability; existing application settings
+remain supported. The [recorded validation evidence](../TESTING.md) identifies the
+versions and environments actually tested; these installation examples do not imply
+a new physical Windows, OOBE or WinPE smoke test for `1.1.1`.
 
 ## Quick start - Windows 11
 
@@ -18,10 +22,10 @@ Run 64-bit Windows PowerShell 5.1 as administrator:
 
 Install-Module WindowsDeviceLink `
     -Repository PSGallery `
-    -RequiredVersion 1.1.0 `
+    -RequiredVersion 1.1.1 `
     -Force
 
-Import-Module WindowsDeviceLink -RequiredVersion 1.1.0 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.1.1 -Force
 
 Get-Module WindowsDeviceLink |
     Select-Object Name,Version,Path
@@ -38,16 +42,16 @@ module manifest belongs at the root of that directory. Import its exact path in 
 fresh native Windows PowerShell 5.1 session:
 
 ```powershell
-Import-Module 'C:\Temp\WindowsDeviceLink-1.1.0\WindowsDeviceLink.psd1' -Force
+Import-Module 'C:\Temp\WindowsDeviceLink-1.1.1\WindowsDeviceLink.psd1' -Force
 
 Get-Module WindowsDeviceLink | Select-Object Name,Version,Path
 Get-Command Set-WindowsDeviceLinkDeviceName
 ```
 
-This verifies the selected source package and its new command. It does not replace
+This verifies the selected source package and its assigned-name command. It does not replace
 an install/import and GUI-startup check of the actual Gallery package.
-Backend naming also requires the matching Function code; the existing application
-settings can be retained. See [backend compatibility](BACKEND-CONFIGURATION.md).
+Backend naming requires Function code that advertises the naming capability; the
+existing application settings can be retained. See [backend compatibility](BACKEND-CONFIGURATION.md).
 
 ## Understand PowerShellGet and PackageManagement first
 
@@ -81,7 +85,7 @@ This distinction matters when multiple PowerShellGet versions are present. A Pow
 
 ## Stable and prerelease packages
 
-Stable `1.1.0` installs without `-AllowPrerelease`. To deliberately include previews
+Stable `1.1.1` installs without `-AllowPrerelease`. To deliberately include previews
 when selecting a package, add `-AllowPrerelease`:
 
 ```powershell
@@ -137,7 +141,7 @@ Do not add provider-install commands to deployment automation unless the environ
 After installation:
 
 ```powershell
-Import-Module WindowsDeviceLink -RequiredVersion 1.1.0 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.1.1 -Force
 
 Get-Module WindowsDeviceLink |
     Select-Object Name,Version,Path
@@ -147,7 +151,7 @@ Get-Command -Module WindowsDeviceLink |
     Select-Object Name
 ```
 
-For `1.1.0`, verify the exported command set directly:
+For `1.1.1`, verify the exported command set directly:
 
 ```powershell
 Get-Command -Module WindowsDeviceLink |
@@ -206,14 +210,14 @@ The module remains unsigned. Earlier preview testing in AMD64 WinPE established 
 
 This is documented as a WinPE installation limitation/workaround for the unsigned package, not as a WindowsDeviceLink runtime failure.
 
-### Recommended WinPE installation for 1.1.0
+### Recommended WinPE installation for 1.1.1
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 Install-Module WindowsDeviceLink `
     -Repository PSGallery `
-    -RequiredVersion 1.1.0 `
+    -RequiredVersion 1.1.1 `
     -SkipPublisherCheck `
     -Force
 ```
@@ -232,14 +236,14 @@ New-Item -ItemType Directory -Path X:\Temp -Force | Out-Null
 Save-Module WindowsDeviceLink `
     -Path X:\Temp `
     -Repository PSGallery `
-    -RequiredVersion 1.1.0 `
+    -RequiredVersion 1.1.1 `
     -Force
 ```
 
-Then import the saved version explicitly. For version `1.1.0`, the saved folder is `1.1.0`:
+Then import the saved version explicitly. For version `1.1.1`, the saved folder is `1.1.1`:
 
 ```powershell
-Import-Module 'X:\Temp\WindowsDeviceLink\1.1.0\WindowsDeviceLink.psd1' -Force
+Import-Module 'X:\Temp\WindowsDeviceLink\1.1.1\WindowsDeviceLink.psd1' -Force
 ```
 
 ## Bring Your Own DLL (BYO-DLL) in WinPE
@@ -259,7 +263,7 @@ A compatible AMD64 copy must be supplied by the user for DeviceLink runtime acti
 For example:
 
 ```text
-X:\Program Files\WindowsPowerShell\Modules\WindowsDeviceLink\1.1.0\Runtime\Windows.Management.Service.dll
+X:\Program Files\WindowsPowerShell\Modules\WindowsDeviceLink\1.1.1\Runtime\Windows.Management.Service.dll
 ```
 
 Or pass the DLL explicitly to commands that expose `-WindowsManagementServicePath`.
@@ -384,7 +388,7 @@ For the current unsigned package, use the validated workaround when the tested W
 ```powershell
 Install-Module WindowsDeviceLink `
     -Repository PSGallery `
-    -RequiredVersion 1.1.0 `
+    -RequiredVersion 1.1.1 `
     -SkipPublisherCheck `
     -Force
 ```
@@ -395,7 +399,7 @@ Validated fallback:
 Save-Module WindowsDeviceLink `
     -Path X:\Temp `
     -Repository PSGallery `
-    -RequiredVersion 1.1.0 `
+    -RequiredVersion 1.1.1 `
     -Force
 ```
 

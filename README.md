@@ -29,10 +29,10 @@ Windows PE with a compatible supplied runtime. ARM64 Windows PE remains unvalida
 ![WindowsDeviceLink complete onboarding, tenant move and offboarding lifecycle](docs/images/device-association-lifecycle.svg)
 
 > [!NOTE]
-> **Prepared for 1.1.0:** assign an individual device name through the
-> Direct or Backend CLI/GUI and the Function API. This is not included in the published Gallery `1.0.0` package.
+> **New in 1.1.0:** assign an individual device name through the
+> Direct or Backend CLI/GUI and the Function API.
 > See [assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) and
-> [prepared 1.1.0 release notes](docs/releases/1.1.0.md).
+> [1.1.0 release notes](docs/releases/1.1.0.md).
 
 ## Quick start
 
@@ -120,7 +120,7 @@ Existing Autopilot v1 registrations can remain during a transition to Device Pre
 > in this repository; see the [Azure Function backend](docs/AZURE-BACKEND.md).
 
 > [!IMPORTANT]
-> **Published stable release: `1.0.0`; source changes may be unreleased.** Releases are unsigned. Native DeviceLink operations use undocumented Windows Runtime interfaces and cloud operations use Microsoft Graph beta APIs. Validate your intended workflow before wider deployment. See [release and support status](#release-and-support-status) and [testing status](TESTING.md).
+> **WindowsDeviceLink `1.1.0`.** Releases are unsigned. Native DeviceLink operations use undocumented Windows Runtime interfaces and cloud operations use Microsoft Graph beta APIs. Validate your intended workflow before wider deployment. See [release and support status](#release-and-support-status) and [testing status](TESTING.md).
 
 ## Choose a mode
 
@@ -260,7 +260,7 @@ Start with [backend deployment](docs/AZURE-BACKEND.md),
 | Install the module or troubleshoot runtime support | [Installation](docs/INSTALLATION.md) |
 | Find the right command for a task | [FAQ and common operations](docs/FAQ.md) |
 | Use the operator interface | [GUI guide](docs/GUI.md) |
-| Assign an individual name in the source candidate | [Assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) |
+| Assign an individual device name | [Assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) |
 | Prepare devices before Windows installation | [WinPE workflow](docs/WINPE-WORKFLOW.md) |
 | Choose tenant scope and authentication | [Direct and Backend modes](docs/TENANT-ASSIGNMENT-MODES.md) |
 | Configure a named tenant or tenant selector | [Configuration examples](docs/CONFIGURATION.md) |
@@ -273,11 +273,11 @@ Start with [backend deployment](docs/AZURE-BACKEND.md),
 
 ## Release and support status
 
-The published stable release is `1.0.0`; see its
-[release notes](docs/releases/1.0.0.md). The source manifest now identifies the prepared
-`1.1.0` candidate. Its [prepared release notes](docs/releases/1.1.0.md) cover assigned
+Version `1.1.0` and its [release notes](docs/releases/1.1.0.md) cover assigned
 names across Direct and Backend routes, existing-backend/configuration compatibility
-and filtered association lookups. Publication remains a separate manual step.
+and filtered association lookups. Published artifacts are available through
+[GitHub Releases](https://github.com/roryvossepoel/WindowsDeviceLink/releases) and the
+[PowerShell Gallery](https://www.powershellgallery.com/packages/WindowsDeviceLink).
 Packages are currently unsigned, and
 WindowsDeviceLink does not redistribute or sign Microsoft's runtime DLL. See
 [code signing and provenance](docs/CODE-SIGNING.md).

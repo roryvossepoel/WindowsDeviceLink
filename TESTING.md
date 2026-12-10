@@ -4,20 +4,21 @@ Last updated: 2026-12-10
 
 This file preserves recorded validation evidence, including results from earlier previews.
 An earlier Pass does not certify every later package, authentication route or hardware build.
-The current stable release is `1.0.0`; use the [current validation and polish checklist](docs/VALIDATION-CHECKLIST.md)
+The latest recorded actual-Gallery-package GUI smoke test covers `1.0.0`; use the [current validation and polish checklist](docs/VALIDATION-CHECKLIST.md)
 for follow-up polish and deferred coverage. A documentation review does not count as a live test.
 
 ## 1.1.0 release preparation
 
 Prepared on **2026-12-10**. The source manifest reports stable `1.1.0` with an empty
-prerelease label; the Gallery remains at published `1.0.0` until the manual release
-workflows complete. See [prepared release notes](docs/releases/1.1.0.md).
+prerelease label. See [1.1.0 release notes](docs/releases/1.1.0.md).
 
 The runtime naming and compatibility evidence below remains tied to its recorded
 source candidates, including `76cb86e` and successful CI #566. Release preparation
 changes version metadata, documentation and distribution packaging; it does not claim
-a new physical-device lifecycle or a published `1.1.0` smoke test. The final candidate
-and merged main commit must pass the normal Module CI before publication.
+a new physical-device lifecycle or a published `1.1.0` smoke test. The release-preparation
+candidate passed [Module CI #570](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48629370840),
+and merged main `743ad14` passed [Module CI #571](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48630201030).
+The final publication source must also pass Module CI.
 
 Public examples and test fixtures use explicitly synthetic names. The release review
 checks source, changes and public descriptions for operational tenant, organization,
@@ -29,8 +30,8 @@ post-publication task.
 
 | Area | Recorded evidence | Remaining current-run evidence |
 |---|---|---|
-| Direct assigned device names (unreleased source) | DeviceCode CLI update, GUI update and GUI registration with a name passed on 2026-12-10; OOBE success reported for the earlier tested route | Separate module Interactive, ARM64/WinPE naming and wider naming behavior remain outside the recorded live runs |
-| Backend assigned device names (unreleased source) | Runtime candidate `76cb86e` passed CI #566 and the focused 2026-12-10 deployment/catalog, GUI name update, separate read-back and Intune portal checks | Other named lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE pass is claimed |
+| Direct assigned device names (source candidates) | DeviceCode CLI update, GUI update and GUI registration with a name passed on 2026-12-10; OOBE success reported for the earlier tested route | Separate module Interactive, ARM64/WinPE naming and wider naming behavior remain outside the recorded live runs |
+| Backend assigned device names (source candidates) | Runtime candidate `76cb86e` passed CI #566 and the focused 2026-12-10 deployment/catalog, GUI name update, separate read-back and Intune portal checks | Other named lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE pass is claimed |
 | Automated regression | Module CI and both release workflows passed for stable source `d9aa44fb3cb2418474832b355df8c95720c80e6e` | Retest affected paths after relevant changes |
 | Backend on Windows 11 AMD64 / ARM64 and AMD64 WinPE | Physical-device lifecycle tests recorded below; ARM64 completion uses full Windows | Retest affected paths only after relevant changes; no blanket lifecycle rerun for stable |
 | Direct CLI / GUI | Preview lifecycle checks and subsequent source-build tenant switching/sign-out checks passed on 2026-10-02; see the run record below | Earlier app-authentication evidence retained; wider failure/UI coverage remains separately identified |
@@ -89,7 +90,7 @@ import naming, or policy-template precedence. The
 
 ## Assigned names across all supported routes
 
-The current source candidate extends the same naming contract to Backend CLI/GUI and
+The 1.1.0 implementation extends the same naming contract to Backend CLI/GUI and
 the Function/Webhook API. The earlier Direct live evidence above remains tied to
 its recorded test route. The focused live Backend test below additionally verifies
 name writing and read-back through the deployed Function App's application identity.

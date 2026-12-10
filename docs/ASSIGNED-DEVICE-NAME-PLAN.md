@@ -3,13 +3,13 @@
 Tracking: [issue #84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84).
 Implementation: [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85).
 
-**Prepared 1.1.0 source candidate; not yet published.** Individual naming is implemented across the existing
+**Introduced in 1.1.0.** Individual naming is implemented across the existing
 Direct, Backend and WindowsDeviceLink Webhook routes. Direct DeviceCode CLI and GUI
 workflows passed live tests on 2026-12-10. A focused Backend GUI name update through
 the deployed Function App also passed, with separate read-back and independent Intune
-portal confirmation on runtime candidate `76cb86e`. Release preparation now sets the
-manifest to `1.1.0`; the published Gallery `1.0.0` package does not contain this feature. Import the candidate
-explicitly and deploy the matching Function App source for Backend naming.
+portal confirmation on runtime candidate `76cb86e`. Version `1.1.0` includes this
+feature; version `1.0.0` does not. Import version `1.1.0` explicitly and deploy the
+matching Function App code for Backend naming.
 
 Existing module operations remain available on compatible older API 1.0 backends;
 only naming requires the `AssignedDeviceName` capability. When updating the Function
@@ -52,14 +52,14 @@ for the selected tenant. The live evidence below covers DeviceCode and the Backe
 GUI name update using the deployment's configured application identity. Separate
 module Interactive naming has no live confirmation in this run.
 
-## Use the source candidate
+## Use version 1.1.0
 
-Import from the feature checkout or the staged package produced by successful CI.
-The prepared source reports version `1.1.0`. Verify the imported path and the presence
-of the new command when a published `1.0.0` installation is also available.
+Install version `1.1.0` using the [installation guide](INSTALLATION.md). Verify the
+imported version, path and new command when an older installation is also available.
 
 ```powershell
-Import-Module .\src\WindowsDeviceLink\WindowsDeviceLink.psd1 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.1.0 -Force
+Get-Module WindowsDeviceLink | Select-Object Name,Version,Path
 Get-Command Set-WindowsDeviceLinkDeviceName
 
 # Inspect an existing test record using identifiers from your own environment.

@@ -9,6 +9,7 @@ function Test-WindowsDeviceLinkGraphRecordProperty {
 function Get-WindowsDeviceLinkAssignedNameState {
     param([Parameter(Mandatory)]$Record)
     $known = Test-WindowsDeviceLinkGraphRecordProperty -Record $Record -Name 'displayName'
+    if ($known -and $null -ne $Record.displayName -and $Record.displayName -isnot [string]) { $known=$false }
     [pscustomobject]@{
         Known = $known
         Name = if ($known -and $null -ne $Record.displayName) { [string]$Record.displayName } else { $null }
@@ -19,7 +20,7 @@ function Assert-WindowsDeviceLinkDeviceName {
     param([Parameter(Mandatory)][string]$DeviceName)
     # Conservative subset of computer names. Do not silently truncate, trim or
     # expand policy templates. The service remains the authority on validation.
-    if ($DeviceName -notmatch '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$' -or
+    if ($DeviceName -notmatch '\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\z' -or
         $DeviceName -match '^[0-9]+$') {
         throw 'Specify an individual name of 1-63 ASCII letters, digits or internal hyphens, not all numeric. Name clearing and templates are not supported by this operation.'
     }

@@ -29,10 +29,10 @@ Windows PE with a compatible supplied runtime. ARM64 Windows PE remains unvalida
 ![WindowsDeviceLink complete onboarding, tenant move and offboarding lifecycle](docs/images/device-association-lifecycle.svg)
 
 > [!NOTE]
-> **New in the source candidate:** assign an individual device name through the
+> **Prepared for 1.1.0:** assign an individual device name through the
 > Direct or Backend CLI/GUI and the Function API. This is not included in the published Gallery `1.0.0` package.
 > See [assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) and
-> [unreleased changes](docs/releases/unreleased.md).
+> [prepared 1.1.0 release notes](docs/releases/1.1.0.md).
 
 ## Quick start
 
@@ -274,9 +274,10 @@ Start with [backend deployment](docs/AZURE-BACKEND.md),
 ## Release and support status
 
 The published stable release is `1.0.0`; see its
-[release notes](docs/releases/1.0.0.md). The source manifest retains that version until
-separate release preparation. [Unreleased changes](docs/releases/unreleased.md)
-include assigned names across Direct and Backend routes and filtered association lookups.
+[release notes](docs/releases/1.0.0.md). The source manifest now identifies the prepared
+`1.1.0` candidate. Its [prepared release notes](docs/releases/1.1.0.md) cover assigned
+names across Direct and Backend routes, existing-backend/configuration compatibility
+and filtered association lookups. Publication remains a separate manual step.
 Packages are currently unsigned, and
 WindowsDeviceLink does not redistribute or sign Microsoft's runtime DLL. See
 [code signing and provenance](docs/CODE-SIGNING.md).

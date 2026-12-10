@@ -1,6 +1,6 @@
 @{
     RootModule        = 'WindowsDeviceLink.psm1'
-    ModuleVersion     = '1.0.0'
+    ModuleVersion     = '1.1.0'
     GUID              = '776a2252-d4f4-495d-9445-ac3195ebbf46'
     Author            = 'Rory Vossepoel'
     CompanyName       = 'Community'
@@ -42,7 +42,8 @@
             LicenseUri = 'https://github.com/roryvossepoel/WindowsDeviceLink/blob/main/LICENSE'
             ProjectUri = 'https://github.com/roryvossepoel/WindowsDeviceLink'
             Prerelease = ''
-            ReleaseNotes = 'First stable release. Includes validated Direct and Backend lifecycle workflows, corrected configured-tenant display, complete Direct sign-out cleanup, and stable-aware GUI version labeling. See https://github.com/roryvossepoel/WindowsDeviceLink/blob/v1.0.0/docs/releases/1.0.0.md'
+            ReleaseNotes = 'Adds verified individual assigned device names across Direct, Backend, GUI and reference Webhook routes. Preserves existing operations with older backends and original Function application settings. Includes filtered association lookups. See https://github.com/roryvossepoel/WindowsDeviceLink/blob/v1.1.0/docs/releases/1.1.0.md'
         }
     }
 }
+

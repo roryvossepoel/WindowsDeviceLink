@@ -3,12 +3,12 @@
 Tracking: [issue #84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84).
 Implementation: [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85).
 
-**Unreleased source candidate.** Individual naming is implemented across the existing
+**Prepared 1.1.0 source candidate; not yet published.** Individual naming is implemented across the existing
 Direct, Backend and WindowsDeviceLink Webhook routes. Direct DeviceCode CLI and GUI
 workflows passed live tests on 2026-12-10. A focused Backend GUI name update through
 the deployed Function App also passed, with separate read-back and independent Intune
-portal confirmation on runtime candidate `76cb86e`. The manifest still shows `1.0.0`;
-the published Gallery `1.0.0` package does not contain this feature. Import the candidate
+portal confirmation on runtime candidate `76cb86e`. Release preparation now sets the
+manifest to `1.1.0`; the published Gallery `1.0.0` package does not contain this feature. Import the candidate
 explicitly and deploy the matching Function App source for Backend naming.
 
 Existing module operations remain available on compatible older API 1.0 backends;
@@ -55,8 +55,8 @@ module Interactive naming has no live confirmation in this run.
 ## Use the source candidate
 
 Import from the feature checkout or the staged package produced by successful CI.
-The manifest version alone cannot distinguish this candidate from the published
-package; verify the imported path and the presence of the new command.
+The prepared source reports version `1.1.0`. Verify the imported path and the presence
+of the new command when a published `1.0.0` installation is also available.
 
 ```powershell
 Import-Module .\src\WindowsDeviceLink\WindowsDeviceLink.psd1 -Force

@@ -1,6 +1,6 @@
 # Current validation and polish checklist
 
-Reviewed: 2026-10-02 after stable publication and the live Windows 11 AMD64 Gallery smoke test.
+Reviewed: 2026-12-10 for 1.1.0 preparation; the earlier stable Gallery smoke evidence is retained.
 Current published and live-tested stable Gallery package: `1.0.0`.
 
 This checklist separates current passes, earlier evidence, remaining live checks and
@@ -14,6 +14,26 @@ Configuration checks and earlier authentication evidence, correct release-facing
 the final package. Do not repeat full Backend, ARM64 or WinPE lifecycles unless a
 relevant change or a concrete regression warrants it. Unknown or untested behavior is
 not marked Pass merely because the release scope has been narrowed.
+
+## 1.1.0 preparation and publication
+
+**Status: Source version and release notes prepared; publication is pending.**
+
+- [x] Record Direct DeviceCode naming through CLI and GUI, including registration with a name.
+- [x] Record the focused Backend name update, separate status read-back and independent portal confirmation.
+- [x] Retain automated coverage for other named routes and compatibility in both directions.
+- [x] Prepare stable `1.1.0` manifest metadata and curated release notes for naming, compatibility and filtered lookups.
+- [x] Use synthetic public examples and review changes for operational organization, tenant, account and device information.
+- [ ] Require successful Module CI for the exact release-preparation candidate and merged main commit.
+- [ ] Create immutable GitHub release/tag `v1.1.0` and attach the matching deployable Function package.
+- [ ] Publish the same immutable tag to the PowerShell Gallery.
+- [ ] Install the actual Gallery `1.1.0` package and record import, version and GUI startup.
+
+The focused live naming acceptance is complete. Packaging and version changes do not
+require another full device lifecycle or OOBE run. Other named lifecycle/Webhook routes
+remain covered by automated tests; unclaimed live combinations remain unclaimed.
+See [1.1.0 preparation](../TESTING.md#110-release-preparation) and
+[the release procedure](RELEASING.md).
 
 ## 1. Direct on Windows 11
 
@@ -209,3 +229,4 @@ These remain outside the current polish/test checklist:
 - [Optional device preparation policy selection (#47)](https://github.com/roryvossepoel/WindowsDeviceLink/issues/47).
 - [Trusted code signing (#3)](https://github.com/roryvossepoel/WindowsDeviceLink/issues/3), currently dependent on obtaining a trusted signing path.
 - [Official WinPE runtime acquisition (#2)](https://github.com/roryvossepoel/WindowsDeviceLink/issues/2) and [serial lookup performance (#1)](https://github.com/roryvossepoel/WindowsDeviceLink/issues/1).
+

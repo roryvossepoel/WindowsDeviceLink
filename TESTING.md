@@ -7,6 +7,24 @@ An earlier Pass does not certify every later package, authentication route or ha
 The current stable release is `1.0.0`; use the [current validation and polish checklist](docs/VALIDATION-CHECKLIST.md)
 for follow-up polish and deferred coverage. A documentation review does not count as a live test.
 
+## 1.1.0 release preparation
+
+Prepared on **2026-12-10**. The source manifest reports stable `1.1.0` with an empty
+prerelease label; the Gallery remains at published `1.0.0` until the manual release
+workflows complete. See [prepared release notes](docs/releases/1.1.0.md).
+
+The runtime naming and compatibility evidence below remains tied to its recorded
+source candidates, including `76cb86e` and successful CI #566. Release preparation
+changes version metadata, documentation and distribution packaging; it does not claim
+a new physical-device lifecycle or a published `1.1.0` smoke test. The final candidate
+and merged main commit must pass the normal Module CI before publication.
+
+Public examples and test fixtures use explicitly synthetic names. The release review
+checks source, changes and public descriptions for operational tenant, organization,
+municipality, account and device data. Private logs and screenshots are not included.
+The actual Gallery `1.1.0` install/import/version and GUI-startup check remains a
+post-publication task.
+
 ## Current evidence summary
 
 | Area | Recorded evidence | Remaining current-run evidence |
@@ -23,7 +41,8 @@ for follow-up polish and deferred coverage. A documentation review does not coun
 
 Execution date: **2026-12-10**. These results cover source candidates from
 [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85), not the published
-Gallery `1.0.0` package. The manifest still uses `1.0.0` pending release preparation.
+Gallery `1.0.0` package. Those tested implementation candidates still reported `1.0.0`;
+the subsequent release-preparation manifest now reports `1.1.0`.
 Evidence consists of operator-provided output, private screenshots and explicit
 operator confirmation. The documentation editor did not execute the hardware tests.
 

@@ -34,6 +34,7 @@ For a stable release, leave `Prerelease` empty/remove the prerelease label and u
 - Releases are intentional and manually started.
 - The version is derived from the manifest; workflow files do not hardcode a release number.
 - The PowerShell Gallery package is built with `tools/New-GalleryPackage.ps1`.
+- The separate deployable Function ZIP is built with `tools/New-FunctionAppPackage.ps1` from the same source and manifest version, with a SHA-256 sidecar.
 - `Windows.Management.Service.dll` must never be redistributed in the Gallery package.
 - Existing Gallery versions and GitHub release tags are immutable. Bump the version instead of replacing a release.
 - `PSGALLERY_API_KEY` is stored only as a GitHub Actions secret.
@@ -52,7 +53,7 @@ Before publishing a new version:
    execution date and environment for separate operator and automation paths;
 6. scan the public repository for tenant IDs, serial numbers, association IDs, JWT data, secrets, test API keys and other environment-specific identifiers;
 7. confirm `Windows.Management.Service.dll` is not present in the public repository or release package;
-8. build locally with `tools/New-GalleryPackage.ps1` when doing a final manual verification;
+8. build the module with `tools/New-GalleryPackage.ps1` and the separate Function package with `tools/New-FunctionAppPackage.ps1` when doing a final manual verification;
 9. verify the public command surface with `Test-ModuleManifest` / `Get-Command`;
 10. require successful Module CI, including documentation checks, for the exact candidate;
 11. commit all release content to `main` before starting either release workflow.
@@ -90,10 +91,42 @@ The optional `expected_version` input is a safety check. For example:
 0.12.1-preview1
 ```
 
-The workflow derives `v<version>` from the manifest, verifies that the source is the current GitHub-Verified `main` commit, and creates the release/tag (marked prerelease only when the manifest has a prerelease label) without moving an existing tag.
+The workflow derives `v<version>` from the manifest and verifies that the source is
+the current GitHub-Verified `main` commit. An existing tag must point to that exact
+source before any package or release content is prepared. Tags are never moved.
+
+The workflow builds the versioned Function ZIP and SHA-256 sidecar, stages the release
+as a draft, downloads the uploaded assets and compares their hashes with the local
+build. It publishes only after that verification. Recovery adds missing assets and
+verifies existing ones without overwriting them. A mismatched tag or asset stops
+publication. The release is marked prerelease only when the manifest has a prerelease label.
 
 When `docs/releases/<version>.md` exists, its curated notes are included before the
 automatically generated change list. The immutable tag is required before Gallery publication.
+
+## Deployable Function App asset
+
+The release contains `WindowsDeviceLink-FunctionApp-<version>.zip` and its `.sha256`
+sidecar. This archive places `host.json` at the root and includes the six Function
+handlers and required shared/configuration files. It is separate from the Gallery
+module and from GitHub's full-repository source archive.
+
+Build it from a reviewed checkout with:
+
+```powershell
+.\tools\New-FunctionAppPackage.ps1 -OutputRoot .\out\function-app
+```
+
+The builder packages an explicit deployment file list. Local settings, certificates,
+private keys, extra scripts, logs, screenshots and native binaries are excluded.
+Stable archive ordering and metadata make repeat builds comparable. The actual ZIP
+is checked against the source bytes; CI also checks its root, required files,
+exclusions and version. The current raw Function CI artifact remains available for
+development, while release publication provides the durable versioned asset.
+
+Deploying this code package does not migrate or replace Azure application settings.
+The original setting names remain supported as documented in
+[backend configuration](BACKEND-CONFIGURATION.md).
 
 ## Publish to PowerShell Gallery
 
@@ -130,3 +163,4 @@ The GitHub release/tag is intentionally created before Gallery publication becau
 ## Signing roadmap
 
 WindowsDeviceLink is currently unsigned. The planned supply-chain improvement is public Authenticode signing, preferably through SignPath Foundation, followed by verification in the release pipeline. Once signing is implemented, repeat the WinPE `Install-Module` test without `-SkipPublisherCheck` and update `docs/INSTALLATION.md` based on the result.
+

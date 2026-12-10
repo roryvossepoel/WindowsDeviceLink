@@ -5,6 +5,11 @@ This guide covers installation of WindowsDeviceLink from the PowerShell Gallery 
 > [!IMPORTANT]
 > This guide targets stable `1.0.0`. The module remains unsigned; the documented runtime and Microsoft Graph beta API support boundaries still apply.
 
+The prepared `1.1.0` source adds assigned device names but has not been published to
+the Gallery. The pinned Gallery commands below continue to install the published
+version. See [the prepared release notes](releases/1.1.0.md) and
+[candidate installation](#test-the-prepared-110-candidate) when testing the new source.
+
 ## Quick start - Windows 11
 
 Run 64-bit Windows PowerShell 5.1 as administrator:
@@ -26,6 +31,24 @@ Test-WindowsDeviceLinkSupport
 ```
 
 A normal AMD64 or ARM64 Windows 11 installation does **not** require `Windows.Management.Service.dll` to be supplied separately. WindowsDeviceLink uses the architecture-matching Windows runtime already registered by the operating system. ARM64 support is intentionally limited to this full-Windows registered-runtime route; ARM64 WinPE and direct ARM64 DLL activation are not supported.
+
+## Test the prepared 1.1.0 candidate
+
+Extract the validated module candidate from Module CI to a separate directory. The
+module manifest belongs at the root of that directory. Import its exact path in a
+fresh native Windows PowerShell 5.1 session:
+
+```powershell
+Import-Module 'C:\Temp\WindowsDeviceLink-1.1.0\WindowsDeviceLink.psd1' -Force
+
+Get-Module WindowsDeviceLink | Select-Object Name,Version,Path
+Get-Command Set-WindowsDeviceLinkDeviceName
+```
+
+This verifies the prepared source package and its new command. A Gallery install,
+import and GUI-startup check for the published `1.1.0` package follows publication.
+Backend naming also requires the matching Function code; the existing application
+settings can be retained. See [backend compatibility](BACKEND-CONFIGURATION.md).
 
 ## Understand PowerShellGet and PackageManagement first
 
@@ -415,3 +438,4 @@ For a Gallery smoke test, make sure `Get-Module WindowsDeviceLink` points to the
 - [`ONLINE-METHODS.md`](ONLINE-METHODS.md)
 - [`REMOVE-ASSOCIATION.md`](REMOVE-ASSOCIATION.md)
 - [`../TESTING.md`](../TESTING.md)
+

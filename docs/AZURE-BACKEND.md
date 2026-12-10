@@ -67,6 +67,19 @@ The supported deployment route is to configure the required Azure resources and 
 supplied Function App package manually. This keeps the tested backend code available
 without treating an unvalidated landing-zone template as a production installer.
 
+The prepared release process supplies `WindowsDeviceLink-FunctionApp-<version>.zip`
+and a SHA-256 sidecar as GitHub release assets. During release preparation, the same
+versioned package is available from the successful Module CI run. Use the inner
+versioned ZIP from that artifact: `host.json` must be at its root. The full-repository
+source archive has a different layout and is not the deployment package.
+
+For an existing Function App with the portal's **Publish files** option, open
+**Deployment Center**, choose **Manual Deployment**, select **Publish files**, then
+upload the versioned Function ZIP and save. Check the deployment log for completion.
+Keep the existing valid application settings. A module update and a Function code
+deployment are separate operations; existing unnamed module operations remain usable
+with an older compatible backend. See [package construction](RELEASING.md#deployable-function-app-asset).
+
 The Bicep and generated ARM files under `infrastructure/function-app` are retained as
 experimental infrastructure code. They are not currently the recommended deployment
 route. A reproducible Deploy to Azure experience, including clean deployment, safe

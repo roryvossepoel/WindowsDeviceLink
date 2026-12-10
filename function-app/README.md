@@ -55,6 +55,19 @@ application profile, or use separate profiles and credentials.
 
 The Function's system-assigned Managed Identity is used for Key Vault access in the reference deployment; it is not the Graph identity used by the supplied multi-tenant Function code.
 
+## Deployment package
+
+The prepared release workflow produces `WindowsDeviceLink-FunctionApp-<version>.zip`
+and a SHA-256 sidecar from the exact release source. The ZIP contains `host.json` at
+its root, all six handlers and the required shared files. It is deployed separately
+from the PowerShell Gallery module. Existing valid application settings remain in
+place; the original fixed setting names are supported.
+
+During preparation, download the versioned package artifact from successful Module
+CI and extract its inner ZIP for deployment. After publication, the versioned ZIP is
+a persistent GitHub release asset. See [deployment guidance](../docs/AZURE-BACKEND.md#deployment-status)
+and [package construction](../docs/RELEASING.md#deployable-function-app-asset).
+
 ## Deployment scope
 
 The supplied Function App and Deploy to Azure template are a reference deployment, not a complete production network/security architecture. Organizations can add Private Endpoints, access restrictions, API Management, VNet integration or other controls according to their own requirements without changing the webhook schema. See [../docs/SECURITY-HARDENING.md](../docs/SECURITY-HARDENING.md).

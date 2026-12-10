@@ -66,6 +66,113 @@ jobs:
           "WDL_PACKAGE_ROOT=$outputRoot\WindowsDeviceLink" >> $env:GITHUB_ENV
           "WDL_MODULE_PATH=$outputRoot\WindowsDeviceLink\WindowsDeviceLink.psd1" >> $env:GITHUB_ENV
 
+      - name: Validate manual release workflow PowerShell syntax
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lines = [IO.File]::ReadAllLines((Join-Path $PWD '.github/workflows/create-github-release.yml'))
+          $blocks = [Collections.Generic.List[string]]::new()
+          $currentLines = $null
+          $expectedCount = 0
+          foreach ($line in $lines) {
+              if ([regex]::IsMatch($line, '^ {8}run:')) { $expectedCount++ }
+              if ($null -ne $currentLines) {
+                  if ($line.StartsWith('          ')) { $currentLines.Add($line.Substring(10)); continue }
+                  if ([string]::IsNullOrWhiteSpace($line)) { $currentLines.Add(''); continue }
+                  $blocks.Add(($currentLines -join "`n"))
+                  $currentLines = $null
+              }
+              if ([regex]::IsMatch($line, '^ {8}run: \|\s*$')) {
+                  $currentLines = [Collections.Generic.List[string]]::new()
+              }
+          }
+          if ($null -ne $currentLines) { $blocks.Add(($currentLines -join "`n")) }
+          if ($blocks.Count -eq 0 -or $blocks.Count -ne $expectedCount) {
+              throw 'The release workflow run-block format changed; update the syntax gate instead of skipping a script.'
+          }
+          for ($index = 0; $index -lt $blocks.Count; $index++) {
+              $tokens = $null
+              $parseErrors = $null
+              $null = [Management.Automation.Language.Parser]::ParseInput($blocks[$index], [ref]$tokens, [ref]$parseErrors)
+              if ($parseErrors.Count -gt 0) {
+                  $details = ($parseErrors | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" }) -join '; '
+                  throw "Release workflow PowerShell block $($index + 1) has syntax errors: $details"
+              }
+          }
+          Write-Host "PASS: parsed all $($blocks.Count) manual release PowerShell blocks without executing them."
+
+      - name: Validate deployable Function App package
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testRoot = Join-Path $env:RUNNER_TEMP 'WindowsDeviceLink-FunctionPackage'
+          $first = .\tools\New-FunctionAppPackage.ps1 -OutputRoot (Join-Path $testRoot 'first')
+
+          # A second build has different filesystem timestamps and extra local files.
+          # None of those inputs may change the deployable bytes or enter the ZIP.
+          $fixture = Join-Path $testRoot 'fixture'
+          Copy-Item -LiteralPath '.\function-app' -Destination $fixture -Recurse
+          Get-ChildItem -LiteralPath $fixture -Recurse -File | ForEach-Object {
+              $_.LastWriteTimeUtc = [datetime]'2020-01-02T03:04:06Z'
+          }
+          foreach ($excluded in @('local.settings.json', 'certificate.pfx', 'private.key', '.env', 'runtime.dll', 'trace.log', 'shared/local.settings.json', 'shared/private.ps1')) {
+              [IO.File]::WriteAllText((Join-Path $fixture $excluded), 'SYNTHETIC-EXCLUDED-PACKAGE-FIXTURE')
+          }
+          $second = .\tools\New-FunctionAppPackage.ps1 -SourcePath $fixture -OutputRoot (Join-Path $testRoot 'second')
+          if ($first.Sha256 -ne $second.Sha256) {
+              throw 'Repeat Function App builds changed with timestamps or excluded local files.'
+          }
+
+          $sourceRoot = (Resolve-Path -LiteralPath '.\function-app').Path
+          $expectedEntries = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -File | Where-Object {
+              $_.Extension -in @('.json', '.ps1', '.psd1')
+          } | ForEach-Object { $_.FullName.Substring($sourceRoot.Length + 1).Replace('\', '/') })
+          $archiveStream = [IO.File]::OpenRead($first.PackagePath)
+          try {
+              $archive = [IO.Compression.ZipArchive]::new($archiveStream, [IO.Compression.ZipArchiveMode]::Read, $true)
+              try {
+                  $actualEntries = @($archive.Entries | ForEach-Object { $_.FullName })
+                  if ($null -eq $archive.GetEntry('host.json') -or $actualEntries.Count -ne 17 -or @(Compare-Object $expectedEntries $actualEntries).Count -ne 0) {
+                      throw 'Function App ZIP root or deployment file set is incorrect.'
+                  }
+                  foreach ($entry in $archive.Entries) {
+                      $entryStream = $entry.Open()
+                      $algorithm = [Security.Cryptography.SHA256]::Create()
+                      try {
+                          $archiveHash = [BitConverter]::ToString($algorithm.ComputeHash($entryStream)).Replace('-', '')
+                          $sourceHash = (Get-FileHash -LiteralPath (Join-Path $sourceRoot $entry.FullName) -Algorithm SHA256).Hash
+                          if ($archiveHash -ne $sourceHash) { throw "Packaged bytes differ from source: $($entry.FullName)" }
+                      }
+                      finally {
+                          $algorithm.Dispose()
+                          $entryStream.Dispose()
+                      }
+                  }
+              }
+              finally { $archive.Dispose() }
+          }
+          finally { $archiveStream.Dispose() }
+
+          $expectedChecksum = "$($first.Sha256)  $([IO.Path]::GetFileName($first.PackagePath))`n"
+          if ([IO.File]::ReadAllText($first.ChecksumPath) -cne $expectedChecksum) {
+              throw 'The Function App SHA-256 sidecar does not match the ZIP.'
+          }
+          $manifest = Import-PowerShellDataFile -Path '.\src\WindowsDeviceLink\WindowsDeviceLink.psd1'
+          $expectedVersion = [string]$manifest.ModuleVersion
+          if ($manifest.PrivateData.PSData.Prerelease) { $expectedVersion += '-' + $manifest.PrivateData.PSData.Prerelease }
+          if ($first.Version -ne $expectedVersion -or [IO.Path]::GetFileName($first.PackagePath) -ne "WindowsDeviceLink-FunctionApp-$expectedVersion.zip") {
+              throw 'Function App package version was not derived from the module manifest.'
+          }
+
+          Remove-Item -LiteralPath (Join-Path $fixture 'Set-WindowsDeviceLinkDeviceName/run.ps1')
+          $rejected = $false
+          try { $null = .\tools\New-FunctionAppPackage.ps1 -SourcePath $fixture -OutputRoot (Join-Path $testRoot 'incomplete') }
+          catch { $rejected = $_.Exception.Message -like 'Required Function App file is missing:*' }
+          if (-not $rejected) { throw 'An incomplete Function App source tree was not rejected.' }
+
+          "WDL_FUNCTION_PACKAGE_ROOT=$([IO.Path]::GetDirectoryName($first.PackagePath))" >> $env:GITHUB_ENV
+          Write-Host 'PASS: deployable Function ZIP root, bytes, exclusions, repeatability, version and required handlers.'
+
       - name: Validate public module contract
         shell: powershell
         run: |
@@ -279,6 +386,14 @@ jobs:
         with:
           name: WindowsDeviceLink-candidate-${{ github.sha }}
           path: ${{ env.WDL_PACKAGE_ROOT }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload versioned Function App package candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: WindowsDeviceLink-FunctionApp-package-${{ github.sha }}
+          path: ${{ env.WDL_FUNCTION_PACKAGE_ROOT }}
           if-no-files-found: error
           retention-days: 14
 

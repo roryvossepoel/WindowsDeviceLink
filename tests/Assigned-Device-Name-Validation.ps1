@@ -32,7 +32,7 @@ Write-Host 'PASS: assigned name read model'
 foreach ($case in @('A','DEVICE-002',('A'*63))) {
     & $module { param($Name) Assert-WindowsDeviceLinkDeviceName -DeviceName $Name } $case
 }
-foreach ($case in @('123','-DEVICE','DEVICE-','DEVICE 01','%SERIAL%',('A'*64),"DEVICE"+[char]10)) {
+foreach ($case in @('123','-DEVICE','DEVICE-','DEVICE 01','%SERIAL%',('A'*64),("DEVICE"+[char]10))) {
     $failed=$false
     try { & $module { param($Name) Assert-WindowsDeviceLinkDeviceName -DeviceName $Name } $case }
     catch { $failed=$true }
@@ -145,9 +145,9 @@ foreach ($scenario in @('Omitted','Success','Failure')) {
             if ($Scenario -eq 'Failure') { throw 'Synthetic verification failure.' }
             [pscustomobject]@{Success=$true;Changed=$true;AssignedDeviceName=$DeviceName;AssignedDeviceNameKnown=$true;Status='Verified';RetrySafe=$true}
         }
-        $input=[pscustomobject]@{SerialNumber='TEST-SERIAL';DeviceLink='synthetic-device-link'}
-        $input.PSObject.TypeNames.Insert(0,'Windows.DeviceLink.Information')
-        $parameters=@{InputObject=$input;Method='AccessToken';TenantId=$tenant;AccessToken=(ConvertTo-SecureString 'synthetic-token' -AsPlainText -Force);Confirm=$false}
+        $inputObject=[pscustomobject]@{SerialNumber='TEST-SERIAL';DeviceLink='synthetic-device-link'}
+        $inputObject.PSObject.TypeNames.Insert(0,'Windows.DeviceLink.Information')
+        $parameters=@{InputObject=$inputObject;Method='AccessToken';TenantId=$tenant;AccessToken=(ConvertTo-SecureString 'synthetic-token' -AsPlainText -Force);Confirm=$false}
         if ($Scenario -ne 'Omitted') { $parameters.DeviceName='DEVICE-002' }
         $result=Register-WindowsDeviceLinkCore @parameters
         [pscustomobject]@{Result=$result;Imports=$state.Imports;NameUpdates=$state.NameUpdates}

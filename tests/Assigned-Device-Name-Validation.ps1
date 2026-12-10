@@ -163,4 +163,80 @@ foreach ($scenario in @('Omitted','Success','Failure')) {
     Write-Host "PASS: registration / $scenario"
 }
 
+foreach ($scenario in @('Omitted','NewName','ExistingName','Failure','CompletionBlocked','InvalidName','Preview')) {
+    $outcome=& $module {
+        param($Scenario)
+        $tenant='22222222-2222-2222-2222-222222222222'
+        $id='11111111-1111-1111-1111-111111111111'
+        $state=@{Tokens=0;Imports=0;NameUpdates=0;Completions=0}
+        function Get-WindowsDeviceLinkDeviceCodeToken {
+            param($TenantId,$ClientId)
+            $state.Tokens++
+            [pscustomobject]@{TenantId=$tenant;AccessToken='synthetic-delegated-token'}
+        }
+        function Get-WindowsDeviceLinkStatusCore {
+            param($Online,$Method,$Environment,$ClientTimeout,$TimeoutSeconds,$TenantId,$AccessToken)
+            if ($Method -ne 'AccessToken' -or -not $AccessToken -or $TenantId -ne $tenant) { throw 'Authentication context was not reused.' }
+            $present=$state.Imports -gt 0 -or $Scenario -eq 'ExistingName'
+            [pscustomobject]@{
+                SerialNumber='TEST-SERIAL';LinkId='synthetic-link';TenantId=$tenant
+                State=if($present){'Preassociated'}else{'LocalOnly'}
+                AssociationId=if($present){$id}else{$null}
+                AssociationState=if($present){'preassociated'}else{'NotAssociated'}
+                AssignedDeviceName=$null;AssignedDeviceNameKnown=$true;FirmwareVariablesPresent='2/4'
+            }
+        }
+        function Test-WindowsDeviceLinkHealth {
+            param([Parameter(ValueFromPipeline)]$InputObject)
+            process { [pscustomobject]@{State=$InputObject.State;Summary='Synthetic status';Severity='Information';RecommendedAction='None'} }
+        }
+        function Get-WindowsDeviceLink { param($TimeoutSeconds) [pscustomobject]@{SerialNumber='TEST-SERIAL';DeviceLink='synthetic-device-link'} }
+        function Register-WindowsDeviceLinkCore {
+            param($Method,$Environment,$ClientTimeout,$TenantId,$AccessToken,$InputObject,$Confirm)
+            $state.Imports++
+            [pscustomobject]@{Id=$id;TenantId=$tenant}
+        }
+        function Set-WindowsDeviceLinkAssignedNameWithContext {
+            [CmdletBinding(SupportsShouldProcess)] param($AssociationId,$TenantId,$ExpectedSerialNumber,$DeviceName,[switch]$SdkMode,$AccessToken)
+            $state.NameUpdates++
+            if ($AssociationId -ne $id -or $TenantId -ne $tenant -or $ExpectedSerialNumber -ne 'TEST-SERIAL' -or $AccessToken -ne 'synthetic-delegated-token') { throw 'Naming lost verified identity/authentication.' }
+            $success=$Scenario -notin @('Failure','CompletionBlocked')
+            [pscustomobject]@{Success=$success;Changed=$success;Status=if($success){'Verified'}else{'Unverified'};RetrySafe=$success;AssignedDeviceName=if($success){$DeviceName}else{$null};AssignedDeviceNameKnown=$success;Message=if($success){'Synthetic verified name.'}else{'Synthetic naming failure.'}}
+        }
+        function Complete-WindowsDeviceLinkAssociation {
+            param($TimeoutSeconds,$Confirm)
+            $state.Completions++
+            throw 'Completion must not run in this scenario.'
+        }
+        $params=@{Method='DeviceCode';TenantId=$tenant;Confirm=$false}
+        if ($Scenario -ne 'Omitted') { $params.DeviceName=if($Scenario -eq 'InvalidName'){'123'}else{'DEVICE-002'} }
+        if ($Scenario -eq 'Preview') { $params.WhatIf=$true }
+        $result=$null; $failure=$null
+        try {
+            if ($Scenario -eq 'CompletionBlocked') { $result=Initialize-WindowsDeviceLinkCore @params -Associate }
+            else { $result=Set-WindowsDeviceLinkTenantCore @params }
+        }
+        catch { $failure=$_.Exception.Message }
+        [pscustomobject]@{Result=$result;Error=$failure;Tokens=$state.Tokens;Imports=$state.Imports;NameUpdates=$state.NameUpdates;Completions=$state.Completions}
+    } $scenario
+    Assert-True ($outcome.Completions -eq 0) "$scenario must not complete local association."
+    if ($scenario -eq 'InvalidName') {
+        Assert-True ($outcome.Error -like '*individual name*' -and $outcome.Tokens -eq 0 -and $outcome.Imports -eq 0 -and $outcome.NameUpdates -eq 0) 'invalid name must fail before authentication or registration.'
+    } else {
+        Assert-True (-not $outcome.Error -and $outcome.Tokens -eq 1) "$scenario must reuse one delegated authentication context: $($outcome.Error)"
+        $expectedImports=if($scenario -in @('ExistingName','Preview')){0}else{1}
+        $expectedNames=if($scenario -in @('Omitted','Preview')){0}else{1}
+        Assert-True ($outcome.Imports -eq $expectedImports -and $outcome.NameUpdates -eq $expectedNames) "$scenario had unexpected mutations."
+        if ($scenario -eq 'Omitted') { Assert-True ($outcome.Result.Success -and -not $outcome.Result.PSObject.Properties['NameUpdateResult']) 'omitted name changed the existing tenant assignment contract.' }
+        elseif ($scenario -eq 'Preview') { Assert-True (-not $outcome.Result.Changed) 'WhatIf must not change registration or name.' }
+        elseif ($scenario -in @('Failure','CompletionBlocked')) {
+            Assert-True (-not $outcome.Result.NameUpdateResult.Success -and $outcome.Result.AssociationId -eq '11111111-1111-1111-1111-111111111111') 'naming failure must retain the successful registration identity.'
+            if ($scenario -eq 'Failure') { Assert-True (-not $outcome.Result.Success -and -not $outcome.Result.RetrySafe) 'partial tenant assignment must be explicit and not blindly retryable.' }
+        } else {
+            Assert-True ($outcome.Result.Success -and $outcome.Result.Changed -and $outcome.Result.NameUpdateResult.AssignedDeviceName -eq 'DEVICE-002') 'named tenant assignment did not report verified success.'
+        }
+    }
+    Write-Host "PASS: tenant assignment / $scenario"
+}
+
 Write-Host 'Assigned device name regression set completed.'

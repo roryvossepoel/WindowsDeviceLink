@@ -1,7 +1,7 @@
 # Azure Function backend
 
 > [!IMPORTANT]
-> The Azure template in this repository is a **reference deployment**: a functional, security-conscious starting point rather than a prescribed production landing zone. Network isolation, ingress restrictions, private endpoints, SIEM integration and other environment-specific hardening remain the deploying organization's responsibility. See [SECURITY-HARDENING.md](SECURITY-HARDENING.md).
+> The Azure template in this repository is **experimental infrastructure code**. Use the versioned Function App release ZIP with the documented manual Azure configuration. Network isolation, ingress restrictions, private endpoints, SIEM integration and other environment-specific hardening remain the deploying organization's responsibility. See [deployment status](#deployment-status) and [SECURITY-HARDENING.md](SECURITY-HARDENING.md).
 
 WindowsDeviceLink uses the Azure Function App as its only server-side backend.
 
@@ -209,7 +209,7 @@ The API key authenticates the caller to the Function. The tenant ID is routing c
 
 ## Individual assigned names
 
-The unreleased naming extension supports optional `-DeviceName` in Backend tenant
+WindowsDeviceLink `1.1.0` supports optional `-DeviceName` in Backend tenant
 assignment, initialization and the reference Webhook registration route. The GUI
 provides the same name field and **Apply name** action in Backend mode. Standalone
 updates use `Set-WindowsDeviceLinkDeviceName` with backend URI/key, target tenant,
@@ -237,7 +237,7 @@ Only naming requires the new capability. The updated Function accepts the origin
 settings without `WINDOWSDEVICELINK_CONFIGURATION_JSON`; see
 [existing-deployment compatibility](BACKEND-CONFIGURATION.md#existing-deployments).
 
-The source extension is covered by automated Function runtime and module tests.
+The naming capability is covered by automated Function runtime and module tests.
 On 2026-12-10, runtime candidate `76cb86e` also passed a focused live check using the
 deployed app identity: redeployment and Backend GUI startup loaded the three-tenant
 catalog, **Apply name** returned a verified replacement name, and a separate status

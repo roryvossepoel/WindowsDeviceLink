@@ -23,6 +23,7 @@ $secureKey = ConvertTo-SecureString $apiKey -AsPlainText -Force
         CloudTenant=$null; CloudState='preassociated'; Resets=0; Completions=0
         Posts=0; Calls=(New-Object 'System.Collections.Generic.List[string]')
     }
+    function script:Test-WindowsDeviceLinkSupport { [pscustomobject]@{Supported=$true;Environment='Windows';ActivationMode='RegisteredWinRT'} }
     function script:Invoke-RestMethod {
         [CmdletBinding()]
         param([string]$Method,[uri]$Uri,[hashtable]$Headers,$Body,$ContentType,$TimeoutSec)

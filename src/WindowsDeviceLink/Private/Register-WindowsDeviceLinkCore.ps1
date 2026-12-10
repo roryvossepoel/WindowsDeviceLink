@@ -28,7 +28,7 @@ function Register-WindowsDeviceLinkCore {
 
     process {
         $nameRequested = $PSBoundParameters.ContainsKey('DeviceName')
-        $requestedNameTenant = $TenantId
+        $requestedTenant = $TenantId
         if ($nameRequested) {
             Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
             if ($Environment -ne 'Global') { throw 'Assigned naming currently supports the Global Microsoft cloud only.' }
@@ -105,14 +105,19 @@ function Register-WindowsDeviceLinkCore {
                     'AccessToken' {
                         $credential = New-Object System.Management.Automation.PSCredential('token', $AccessToken)
                         $plainToken = $credential.GetNetworkCredential().Password
-                        if (-not $TenantId) { $TenantId = Resolve-WindowsDeviceLinkAccessTokenTenantId -AccessToken $plainToken }
                         $credential = $null
                     }
                 }
 
+                $tokenTenant = Resolve-WindowsDeviceLinkAccessTokenTenantId -AccessToken $plainToken
+                if ($tokenTenant) {
+                    if ($TenantId -and $TenantId -ine $tokenTenant) { throw 'Authenticated tenant differs from the requested tenant.' }
+                    $TenantId = $tokenTenant
+                }
+                if ($requestedTenant -and $requestedTenant -ine $TenantId) { throw 'Authenticated tenant differs from the requested tenant.' }
+
                 $action = "Create the Intune DeviceLink pre-association in tenant $TenantId"
                 if ($nameRequested) {
-                    if ($requestedNameTenant -and $requestedNameTenant -ine $TenantId) { throw 'Authenticated tenant differs from the requested tenant.' }
                     Assert-WindowsDeviceLinkNameContext -TenantId ([guid]$TenantId) -AccessToken $plainToken
                     $action += " and assign device name '$DeviceName'"
                 }
@@ -150,13 +155,15 @@ function Register-WindowsDeviceLinkCore {
         }
 
         Assert-WindowsDeviceLinkDelegatedContext
+        if ($requestedTenant -and $requestedTenant -ine [string]$context.TenantId) {
+            throw 'Authenticated tenant differs from the requested tenant.'
+        }
 
         $uri = 'https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/importTenantAssociatedDevice'
         $body = @{ deviceLink = $InputObject.DeviceLink } | ConvertTo-Json -Compress
 
         $action = "Create the Intune DeviceLink pre-association in tenant $($context.TenantId)"
         if ($nameRequested) {
-            if ($requestedNameTenant -and $requestedNameTenant -ine [string]$context.TenantId) { throw 'Authenticated tenant differs from the requested tenant.' }
             Assert-WindowsDeviceLinkNameContext -TenantId ([guid]$context.TenantId) -SdkMode
             $action += " and assign device name '$DeviceName'"
         }

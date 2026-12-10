@@ -10,6 +10,16 @@ $source = (Resolve-Path -LiteralPath $SourcePath).Path
 $outputRootFull = [IO.Path]::GetFullPath($OutputRoot)
 $packagePath = Join-Path $outputRootFull 'WindowsDeviceLink'
 
+# Reject overlapping trees before clearing a previous package. An output root
+# such as the source's parent would otherwise delete the source itself.
+$sourcePrefix = $source.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+$packagePrefix = $packagePath.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+if ($packagePath.Equals($source, [StringComparison]::OrdinalIgnoreCase) -or
+    $packagePath.StartsWith($sourcePrefix, [StringComparison]::OrdinalIgnoreCase) -or
+    $source.StartsWith($packagePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'The Gallery package directory must not overlap the module source directory.'
+}
+
 if (Test-Path -LiteralPath $packagePath) {
     Remove-Item -LiteralPath $packagePath -Recurse -Force
 }

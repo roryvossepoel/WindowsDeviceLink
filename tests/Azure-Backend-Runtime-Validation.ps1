@@ -174,7 +174,8 @@ function Invoke-WorkflowTest {
         [bool]$SourcePresent = $false,
         [string]$SourceTenantId,
         [string]$TargetTenantId = $global:wdlBackendTest_tenantB,
-        [switch]$RepairExistingAssociation
+        [switch]$RepairExistingAssociation,
+        [hashtable]$BodyOverrides = @{}
     )
     $global:wdlBackendTest_scenario = $Scenario
     $global:wdlBackendTest_httpCalls.Clear()
@@ -204,6 +205,7 @@ function Invoke-WorkflowTest {
     }
     if ($SourceTenantId) { $body.sourceTenantId = $SourceTenantId }
     if ($RepairExistingAssociation) { $body.repairExistingAssociation = $true }
+    foreach ($key in $BodyOverrides.Keys) { $body[$key] = $BodyOverrides[$key] }
     $request = [pscustomobject]@{
         Headers = @{ 'X-WindowsDeviceLink-Key' = 'synthetic-api-key'; 'X-WindowsDeviceLink-Schema' = '1'; 'X-WindowsDeviceLink-RequestId' = $requestId }
         Body = $body
@@ -245,6 +247,12 @@ function Invoke-NamingGraphMock {
     if ($Method -eq 'GET' -and $Uri.Contains('?')) {
         $expectedFilter="serialNumber eq '$($global:wdlBackendTest_serial.Replace("'", "''"))'"
         Assert-True ([uri]::UnescapeDataString($Uri).Contains('$filter=' + $expectedFilter)) 'Named lifecycle lookup must remain serial-filtered.'
+        if ($scenario -eq 'naming-new-target-race' -and $tenant -eq $global:wdlBackendTest_tenantB) {
+            $global:wdlBackendTest_newTargetReads++
+            if ($global:wdlBackendTest_newTargetReads -eq 2) {
+                $global:wdlBackendTest_namingState[$tenant]=New-NamingTestRecord -TenantId $tenant -Name 'CONCURRENT-RECORD'
+            }
+        }
         $records=if ($global:wdlBackendTest_namingState[$tenant]) { @($global:wdlBackendTest_namingState[$tenant]) } else { @() }
         return @{ value=@($records) }
     }
@@ -252,7 +260,20 @@ function Invoke-NamingGraphMock {
         Assert-True ($Uri.EndsWith('/importTenantAssociatedDevice')) 'Naming must not change the registration endpoint.'
         $payload=$Body | ConvertFrom-Json
         Assert-True (@($payload.PSObject.Properties).Count -eq 1 -and $payload.deviceLink -eq 'synthetic-device-link') 'Named registration must preserve the original import payload.'
+        if ($scenario -eq 'naming-new-target-race') {
+            Throw-UpstreamTestError 409 '{"error":{"code":"BadRequest"}}'
+        }
+        if ($scenario -in @('naming-import-conflict','naming-import-id-mismatch')) {
+            # The concurrent record appears only after every pre-import lookup.
+            $global:wdlBackendTest_namingState[$tenant]=New-NamingTestRecord -TenantId $tenant -Name 'CONCURRENT-RECORD'
+            if ($scenario -eq 'naming-import-conflict') { Throw-UpstreamTestError 409 '{"error":{"code":"BadRequest"}}' }
+            return @{ id='cccccccc-cccc-cccc-cccc-cccccccccccc'; associationState='preassociated' }
+        }
         $global:wdlBackendTest_namingState[$tenant]=New-NamingTestRecord -TenantId $tenant
+        if ($scenario -eq 'naming-import-committed500') {
+            Throw-UpstreamTestError 500 '{"error":{"code":"InternalServerError"}}'
+        }
+        if ($scenario -eq 'naming-import-no-id') { return @{ associationState='preassociated' } }
         return @{ id=$global:wdlBackendTest_namingIds[$tenant]; associationState='preassociated' }
     }
     Assert-True ($Uri.EndsWith('/' + $global:wdlBackendTest_namingIds[$tenant])) 'Naming must address the exact association in the authenticated tenant.'
@@ -613,6 +634,49 @@ try {
     $result=Invoke-NamingTest -FunctionName Reconcile -OmitName
     Assert-True ($result.Body.success -and -not $result.Body.changed -and $result.PatchCount -eq 0) 'Omitted name changed the existing Update behavior.'
     Write-Host 'PASS: named registration, New, Update, Move and Repair with preserved partial outcomes'
+
+    $result=Invoke-NamingTest -FunctionName Reconcile -Existing Same -RepairExistingAssociation -BodyOverrides @{sourceTenantId=$null}
+    Assert-True ($result.StatusCode -eq 200 -and $result.Body.success -and $result.Body.decision -eq 'Repair' -and $result.Body.sourceTenantId -eq $global:wdlBackendTest_tenantB) 'Same-tenant Repair must use its freshly detected source when the optional source tenant is absent.'
+    Assert-True ($result.DeleteCount -eq 1 -and $result.ImportCount -eq 1 -and $result.PatchCount -eq 1) 'Same-tenant Repair without an advisory source must still verify one replacement and its assigned name.'
+    $result=Invoke-NamingTest -FunctionName Reconcile -Existing Other -BodyOverrides @{sourceTenantId=$null}
+    Assert-True ($result.StatusCode -eq 409 -and $result.Body.error -eq 'SourceTenantRequired' -and $result.DeleteCount -eq 0 -and $result.ImportCount -eq 0 -and $result.PatchCount -eq 0) 'Move must continue to require an explicit source tenant before mutation.'
+    Write-Host 'PASS: optional same-tenant Repair source and explicit Move source boundary'
+
+    $global:wdlBackendTest_newTargetReads=0
+    $result=Invoke-NamingTest -FunctionName Reconcile -Existing Absent -Scenario naming-new-target-race
+    Assert-True ($result.StatusCode -eq 409 -and $result.Body.error -eq 'TargetStateChanged' -and $result.Body.decision -eq 'New') 'New must reject a target record that appeared after the initial tenant scan.'
+    Assert-True ($result.ImportCount -eq 0 -and $result.DeleteCount -eq 0 -and $result.PatchCount -eq 0) 'A changed New target must not be imported, removed or renamed.'
+    Assert-True ($global:wdlBackendTest_namingState[$global:wdlBackendTest_tenantB].displayName -ceq 'CONCURRENT-RECORD') 'New changed the concurrently created target record.'
+    Write-Host 'PASS: New revalidation preserves a concurrently created target association'
+
+    foreach ($route in @(
+        @{Name='Register';Function='Register';Existing='Absent';Repair=$false;Status=409;Error='AssociationConflict';Deletes=0},
+        @{Name='New';Function='Reconcile';Existing='Absent';Repair=$false;Status=409;Error='TargetCreateConflict';Deletes=0},
+        @{Name='Move';Function='Reconcile';Existing='Other';Repair=$false;Status=502;Error='MoveIncomplete';Deletes=1},
+        @{Name='Repair';Function='Reconcile';Existing='Same';Repair=$true;Status=502;Error='RepairIncomplete';Deletes=1}
+    )) {
+        $arguments=@{FunctionName=$route.Function;Existing=$route.Existing;RepairExistingAssociation=$route.Repair}
+        $result=Invoke-NamingTest @arguments -Scenario naming-import-conflict
+        Assert-True ($result.StatusCode -eq $route.Status -and -not $result.Body.success -and $result.Body.error -eq $route.Error -and $result.Body.upstreamStatusCode -eq 409) "$($route.Name) must not turn a rejected import into its own successful association."
+        Assert-True ($result.ImportCount -eq 1 -and $result.DeleteCount -eq $route.Deletes -and $result.PatchCount -eq 0) "$($route.Name) retried a mutation or renamed a record after an explicit import conflict."
+        Assert-True ($global:wdlBackendTest_namingState[$global:wdlBackendTest_tenantB].displayName -ceq 'CONCURRENT-RECORD') "$($route.Name) changed the late concurrent record."
+
+        $result=Invoke-NamingTest @arguments -Scenario naming-import-id-mismatch
+        Assert-True ($result.StatusCode -eq 502 -and -not $result.Body.success -and $result.Body.stage -eq 'GraphVerifyTarget') "$($route.Name) accepted a read-back belonging to a different import association ID."
+        Assert-True ($result.ImportCount -eq 1 -and $result.DeleteCount -eq $route.Deletes -and $result.PatchCount -eq 0) "$($route.Name) mutated a record after import/read-back identity mismatch."
+
+        $result=Invoke-NamingTest @arguments -Scenario naming-import-committed500
+        Assert-True ($result.StatusCode -eq 200 -and $result.Body.success -and $result.Body.nameUpdateSucceeded -and $result.ImportCount -eq 1 -and $result.DeleteCount -eq $route.Deletes -and $result.PatchCount -eq 1) "$($route.Name) lost existing read-only recovery of a committed import after an ambiguous service failure."
+    }
+    $result=Invoke-NamingTest -FunctionName Reconcile -Existing Absent -Scenario naming-import-no-id
+    Assert-True ($result.Body.success -and $result.ImportCount -eq 1 -and $result.PatchCount -eq 1) 'A successful response without an import ID must retain the existing serial-read-back compatibility path.'
+    Write-Host 'PASS: late import conflicts and identity mismatches block naming; ambiguous commit recovery remains intact'
+
+    foreach ($functionName in @('Register','Reconcile','Offboard')) {
+        $result=Invoke-WorkflowTest -FunctionName $functionName -Scenario 'operation-success' -BodyOverrides @{schemaVersion=$global:wdlBackendTest_secretMarker}
+        Assert-True ($result.StatusCode -eq 400 -and $result.Body.error -eq 'InvalidRequest' -and $global:wdlBackendTest_httpCalls.Count -eq 0) "$functionName must sanitize invalid request conversions before outbound calls."
+    }
+    Write-Host 'PASS: request parsing errors do not reflect raw payload values'
 
     foreach ($functionName in @('Name','Register','Reconcile')) {
         foreach ($invalid in @('', $null, 123, '12345', 'bad name', '-NAME', 'NAME-', 'NAME_', '{serial}', ('A' * 64))) {

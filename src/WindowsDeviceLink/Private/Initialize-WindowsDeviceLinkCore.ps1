@@ -36,6 +36,7 @@ function Initialize-WindowsDeviceLinkCore {
         [ValidateSet('DeviceCode','Interactive','AccessToken')]
         [string]$Method,
         [Parameter(ParameterSetName = 'Direct')][ValidateNotNullOrEmpty()][string]$TenantId,
+        [Parameter(ParameterSetName = 'Direct')][ValidateNotNullOrEmpty()][string]$DeviceName,
         [Parameter(ParameterSetName = 'Direct')][ValidateNotNullOrEmpty()][string]$ClientId,
         [Parameter(ParameterSetName = 'Direct')][securestring]$AccessToken,
         [Parameter(Mandatory, ParameterSetName = 'Backend')]
@@ -197,6 +198,12 @@ function Initialize-WindowsDeviceLinkCore {
         }
     }
 
+    $nameRequested = $PSBoundParameters.ContainsKey('DeviceName')
+    $requestedNameTenant = $TenantId
+    if ($nameRequested) {
+        Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
+        if ($Environment -ne 'Global') { throw 'Assigned naming currently supports the Global Microsoft cloud only.' }
+    }
     $effectiveAccessToken = $null
     try {
         $effectiveMethod = $Method
@@ -210,6 +217,7 @@ function Initialize-WindowsDeviceLinkCore {
             $effectiveAccessToken = ConvertTo-SecureString $token.AccessToken -AsPlainText -Force
             $TenantId = $token.TenantId
             $token = $null
+            if ($nameRequested -and $requestedNameTenant -and $requestedNameTenant -ine $TenantId) { throw 'Authenticated tenant differs from the requested tenant.' }
             $effectiveMethod = 'AccessToken'
         }
 
@@ -231,6 +239,14 @@ function Initialize-WindowsDeviceLinkCore {
         if ($PSBoundParameters.ContainsKey('WindowsManagementServicePath')) { $statusParameters.WindowsManagementServicePath = $WindowsManagementServicePath }
 
         $beforeStatus = Get-WindowsDeviceLinkStatusCore @statusParameters
+        if ($nameRequested -and $effectiveMethod -eq 'Interactive') {
+            Assert-WindowsDeviceLinkDelegatedContext
+            $effectiveTenant = [string](Get-MgContext).TenantId
+            if ($requestedNameTenant -and $requestedNameTenant -ine $effectiveTenant) { throw 'Authenticated tenant differs from the requested tenant.' }
+            Assert-WindowsDeviceLinkNameContext -TenantId ([guid]$effectiveTenant) -SdkMode
+            $commonOnline.TenantId = $effectiveTenant
+            $statusParameters.TenantId = $effectiveTenant
+        }
         $beforeHealth = $beforeStatus | Test-WindowsDeviceLinkHealth
         $action = Resolve-WindowsDeviceLinkInitializationAction -HealthState $beforeHealth.State
         $changed = $false
@@ -278,7 +294,44 @@ function Initialize-WindowsDeviceLinkCore {
             }
         }
 
-        if ($Associate -and $afterHealth.State -eq 'Preassociated') {
+        $nameResult = $null
+        if ($nameRequested) {
+            if ($afterHealth.State -eq 'Preassociated' -and $afterStatus.AssociationId -and $afterStatus.TenantId) {
+                $plainNameToken = $null
+                $nameCredential = $null
+                try {
+                    $nameParameters = @{
+                        AssociationId = [guid]$afterStatus.AssociationId
+                        TenantId = [guid]$afterStatus.TenantId
+                        ExpectedSerialNumber = [string]$afterStatus.SerialNumber
+                        DeviceName = $DeviceName
+                    }
+                    if ($requestedNameTenant -and $requestedNameTenant -ine [string]$afterStatus.TenantId) { throw 'Verified association tenant differs from the requested tenant.' }
+                    if ($effectiveMethod -eq 'AccessToken') {
+                        $nameCredential = New-Object System.Management.Automation.PSCredential('token',$commonOnline.AccessToken)
+                        $plainNameToken = $nameCredential.GetNetworkCredential().Password
+                        $nameParameters.AccessToken = $plainNameToken
+                    } else { $nameParameters.SdkMode = $true }
+                    $nameResult = Set-WindowsDeviceLinkAssignedNameWithContext @nameParameters
+                }
+                catch {
+                    $nameResult = [pscustomobject]@{ Success=$false; Changed=$false; Status='Blocked'; RetrySafe=$false; AssignedDeviceName=$null; AssignedDeviceNameKnown=$false; Message=(Protect-WindowsDeviceLinkSensitiveText -Text ([string]$_.Exception.Message) -SensitiveValue @($plainNameToken)) }
+                }
+                finally { $plainNameToken=$null; $nameCredential=$null; $nameParameters=$null }
+                $afterStatus = $afterStatus.PSObject.Copy()
+                $afterStatus | Add-Member -NotePropertyName AssignedDeviceName -NotePropertyValue $nameResult.AssignedDeviceName -Force
+                $afterStatus | Add-Member -NotePropertyName AssignedDeviceNameKnown -NotePropertyValue ([bool]$nameResult.AssignedDeviceNameKnown) -Force
+                if ($nameResult.Changed) { $changed=$true }
+            }
+            else {
+                $nameResult = [pscustomobject]@{ Success=$false; Changed=$false; Status='NotAttempted'; RetrySafe=$false; AssignedDeviceName=$null; AssignedDeviceNameKnown=$false; Message='Naming requires a verified pre-associated record; no name mutation was attempted.' }
+            }
+            $message += ' ' + $nameResult.Message
+            if (-not $nameResult.Success) { $message += ' Existing registration state was retained; do not blindly repeat registration or complete association.' }
+        }
+        $allowCompletion = -not $nameRequested -or $nameResult.Success -eq $true
+
+        if ($Associate -and $allowCompletion -and $afterHealth.State -eq 'Preassociated') {
             $target = if ($afterStatus.SerialNumber) { $afterStatus.SerialNumber } else { 'DeviceLink' }
             if ($PSCmdlet.ShouldProcess($target, 'Complete the tenant DeviceLink association on this device')) {
                 $completeParameters = @{ TimeoutSeconds = $TimeoutSeconds; Confirm = $false }
@@ -301,7 +354,7 @@ function Initialize-WindowsDeviceLinkCore {
                 $message = 'The DeviceLink is preassociated; device-side association would be performed.'
             }
         }
-        elseif ($Associate -and $afterHealth.State -eq 'Associated') {
+        elseif ($Associate -and $allowCompletion -and $afterHealth.State -eq 'Associated') {
             if ($completion) {
                 $associationResult = [string]$completion.Result
                 $message = 'DeviceLink association succeeded and the final state was verified as Associated.'
@@ -312,7 +365,7 @@ function Initialize-WindowsDeviceLinkCore {
             }
         }
 
-        [pscustomobject]@{
+        $initializationResult = [pscustomobject]@{
             PSTypeName='Windows.DeviceLink.InitializationResult'
             Action=$action
             Changed=$changed
@@ -332,6 +385,8 @@ function Initialize-WindowsDeviceLinkCore {
             BeforeStatus=$beforeStatus
             AfterStatus=$afterStatus
         }
+        if ($nameRequested) { $initializationResult | Add-Member -NotePropertyName NameUpdateResult -NotePropertyValue $nameResult }
+        $initializationResult
     }
     finally {
         $effectiveAccessToken = $null

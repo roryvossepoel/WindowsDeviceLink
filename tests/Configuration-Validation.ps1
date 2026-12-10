@@ -180,6 +180,7 @@ Add-Type -AssemblyName System.Windows.Forms
         $control=[pscustomobject]@{Enabled=$true;Text='';Visible=$false;UseWaitCursor=$false;ToolTipText=''}
         $control | Add-Member ScriptMethod Invalidate {param($Children)}
         $control | Add-Member ScriptMethod Update {}
+        $control | Add-Member ScriptMethod Clear { $this.Text='' }
         return $control
     }
     function Disconnect-MgGraph { param($ErrorAction) $script:SignOutDisconnected=$true }
@@ -197,11 +198,13 @@ Add-Type -AssemblyName System.Windows.Forms
     $tenantChoiceLookup=@{'Select target tenant...'=$null;'Tenant Alpha'='11111111-1111-1111-1111-111111111111'}
     $outerBoundParameters=@{}
     $btnSignIn=New-TestControl; $btnCopyActivity=New-TestControl; $btnClearActivity=New-TestControl
+    $assignedNameInput=New-TestControl
     $statusProgress=New-TestControl; $allActionButtons=@($btnSignIn)
     $backendMode=$false; $usesInteractiveUserAuthentication=$true
     foreach ($Method in @('Interactive','DeviceCode')) {
         foreach ($showTenantSelector in @($true,$false)) {
             $tenantSelector.SelectedIndex=1
+            $assignedNameInput.Text='DEVICE-PENDING'
             $fixedConfigurationTenantId=if ($showTenantSelector) { $null } else { '11111111-1111-1111-1111-111111111111' }
             $script:WdlGuiSessionAuthenticated=$true
             $script:WdlGuiSessionTenantId=Get-SelectedTenantId
@@ -230,6 +233,7 @@ Add-Type -AssemblyName System.Windows.Forms
                 Assert-True ((Get-SelectedTenantId) -eq $fixedConfigurationTenantId -and $ui.TenantScope.Text -eq 'Tenant Alpha') 'Sign-out must preserve a fixed configuration tenant'
             }
             Assert-True ($null -eq $script:WdlGuiCloudStatus) 'Sign-out must discard cached cloud association state'
+            Assert-True ($assignedNameInput.Text -eq '') 'Sign-out must clear the pending device name before another tenant is selected'
             foreach ($name in @('CloudState','CloudTenant','CloudId','CloudChecked')) {
                 Assert-True ($ui[$name].Text -eq 'Not checked' -and $ui[$name].ToolTipText -eq 'Not checked') "Sign-out must clear $name and its tooltip"
             }

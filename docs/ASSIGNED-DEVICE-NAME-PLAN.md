@@ -2,7 +2,7 @@
 
 Tracking: [#84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84). Related: #33 (reconciliation) and #47 (policy assignment).
 
-**Not a supported feature.** This branch does not change module exports, CLI parameters, GUI, backend schema, or production behavior. The API contract is not yet verified.
+**Draft implementation only; not released.** On 2026-12-10 a live delegated Graph PATCH of `displayName` on a pre-associated record succeeded, and a subsequent GET returned the requested value. The portal also saved the name. The Direct module implementation is now prepared; module runtime validation, Backend/application authentication, clearing, direct import naming and OOBE validation remain open.
 
 ## Current evidence
 
@@ -16,6 +16,12 @@ Tracking: [#84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84). R
 | Portal save on pre-associated device | Failed |
 
 Root cause remains unknown. Do not equate `managedDeviceName` with the requested OOBE computer name. A visible portal field alone does not establish operational API support.
+
+## Updated evidence (2026-12-10)
+
+- Portal assigned-name save and GET persisted value confirmed.
+- Graph PowerShell delegated PATCH of `displayName` and GET verification confirmed on an existing pre-associated record.
+- This confirms the separate write-after-registration path; it does not prove that `displayName` is accepted at import, that clearing is supported, or that app-only authentication succeeds.
 
 ## Manual probe
 
@@ -39,9 +45,10 @@ The probe checks tenant, association ID and serial before writing; requires `pre
 
 ## Release gates
 
-- [ ] Confirm portal save and persistence; record anonymized status and response details.
-- [ ] Confirm normal GET returns the assigned name (including empty versus omitted versus null).
-- [ ] Confirm update through the Graph SDK; verify exact persisted value or documented normalization.
+- [x] Confirm portal save and persistence for a nonempty name.
+- [x] Confirm normal GET returns the assigned name when populated.
+- [x] Confirm delegated update through the Graph SDK and exact persisted value.
+- [ ] Verify empty versus omitted versus null and name clearing.
 - [ ] Confirm supported import path and whether a second PATCH is needed.
 - [ ] Verify change, clear and allowed characters/length, and the behavior with a policy naming template.
 - [ ] Confirm delegated and application authentication and required permissions.
@@ -59,13 +66,13 @@ The probe checks tenant, association ID and serial before writing; requires `pre
 | Backend | Review `function-app/shared/AssociationOperations.ps1` and reconcile/API contracts; authorized name-only operation with target tenant and verified identity |
 | Tests | Extend Graph association, GUI and backend contract/runtime validation; cover backward compatibility and errors |
 
-Candidate public command shape, not available in the module yet:
+Direct public command shape in this draft branch:
 
 ```powershell
 Set-WindowsDeviceLinkTenant -Method Interactive -DeviceName 'DEVICE-002'
 ```
 
-Consider a separate `Set-WindowsDeviceLinkDeviceName` command for existing records after write and clear semantics are established. Do not expose speculative response properties or API endpoints until validated.
+A separate `Set-WindowsDeviceLinkDeviceName` command is implemented for verified pre-associated records. Clear and Backend writes remain deferred. The Direct name workflow uses the existing import body unchanged, then GET/PATCH/GET. The API is beta and must still be validated from the actual module.
 
 ## Failure semantics and compatibility
 

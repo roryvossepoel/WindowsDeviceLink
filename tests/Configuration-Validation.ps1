@@ -172,7 +172,7 @@ Write-Host 'PASS: single/multiple tenant UI selection, name display and Interact
 # separate operation (for example Refresh local) restored the idle controls.
 Add-Type -AssemblyName System.Windows.Forms
 & {
-    foreach ($name in @('Invoke-GuiSignIn','Clear-GuiSessionAuthentication','Set-GuiBusy','Get-SelectedTenantId')) {
+    foreach ($name in @('Invoke-GuiSignIn','Clear-GuiSessionAuthentication','Set-GuiBusy','Get-SelectedTenantId','Set-GuiAssignedNameText','Sync-GuiAssignedNameInput')) {
         $ast=$gui.Ast.Find({param($n)$n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true)
         . ([scriptblock]::Create($ast.Extent.Text))
     }

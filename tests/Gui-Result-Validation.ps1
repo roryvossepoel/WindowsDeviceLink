@@ -118,6 +118,7 @@ foreach ($case in $cases) {
         function Update-GuiTargetTenantDisplay {}
         function Get-SelectedTenantId {$tenantA}
         function Get-TenantDisplayName {param($TenantId) 'Tenant Alpha'}
+        function Sync-GuiAssignedNameInput { param([switch]$DiscardDraft) }
         function Get-GuiRequestedDeviceName {''}
         function Get-GuiBackendParameters {@{}}
         function Get-GuiAuthParameters {@{}}

@@ -698,7 +698,7 @@ function Show-WindowsDeviceLink {
     $assignedNameInput.Size = [System.Drawing.Size]::new(220,28)
     $assignedNameInput.Enabled = $false
     $assignedNameRow.Controls.Add($assignedNameInput)
-    $toolTip.SetToolTip($assignedNameInput,'Optional literal computer name. Leave blank for no name change; blank never clears a name.')
+    $toolTip.SetToolTip($assignedNameInput,'The verified cloud name is shown when known. Edit it to request a new name. An empty value never clears an assigned name.')
 
     $btnUpdateName = New-Object System.Windows.Forms.Button
     $btnUpdateName.Text = 'Apply name'
@@ -709,7 +709,91 @@ function Show-WindowsDeviceLink {
     $btnUpdateName.UseVisualStyleBackColor = $true
     $btnUpdateName.Enabled = $false
     $assignedNameRow.Controls.Add($btnUpdateName)
-    $toolTip.SetToolTip($btnUpdateName,'Update and verify the assigned name on the existing pre-associated device only.')
+    $toolTip.SetToolTip($btnUpdateName,'Update and verify a changed name on the existing pre-associated device only.')
+
+    # Cloud values and operator drafts are deliberately separate. Never send an
+    # already assigned name as an implicit write during Associate/Pre-associate.
+    $script:WdlGuiNameFieldUpdating = $false
+    $script:WdlGuiNameDraftDirty = $false
+    $script:WdlGuiNameBaseline = ''
+    $script:WdlGuiNameBaselineKnown = $false
+    $script:WdlGuiNameContextKey = $null
+
+    function Set-GuiAssignedNameText {
+        param([AllowEmptyString()][string]$Value)
+        $script:WdlGuiNameFieldUpdating = $true
+        try { $assignedNameInput.Text = $Value }
+        finally { $script:WdlGuiNameFieldUpdating = $false }
+    }
+
+    function Update-GuiAssignedNameDraft {
+        if (-not $script:WdlGuiNameFieldUpdating) {
+            $script:WdlGuiNameDraftDirty = -not [string]::Equals(
+                [string]$assignedNameInput.Text,
+                [string]$script:WdlGuiNameBaseline,
+                [StringComparison]::Ordinal
+            )
+        }
+    }
+
+    function Sync-GuiAssignedNameInput {
+        param([switch]$DiscardDraft)
+
+        $cloud = $script:WdlGuiCloudStatus
+        $selectedTenant = Get-SelectedTenantId
+        $readable = $cloud -and $cloud.CloudChecked -eq $true -and
+            [string]::IsNullOrWhiteSpace([string]$cloud.AssociationError)
+        $state = if ($cloud) { ([string]$cloud.AssociationState).Trim().ToLowerInvariant() } else { '' }
+        $identified = $readable -and $cloud.AssociationPresent -eq $true -and
+            $state -in @('preassociated','associated') -and
+            -not [string]::IsNullOrWhiteSpace([string]$cloud.TenantId) -and
+            -not [string]::IsNullOrWhiteSpace([string]$cloud.AssociationId)
+
+        $contextKey = if ($identified) { '{0}/{1}' -f $cloud.TenantId,$cloud.AssociationId } else { '' }
+        if ($contextKey) {
+            if ($script:WdlGuiNameContextKey -and -not [string]::Equals(
+                [string]$script:WdlGuiNameContextKey,$contextKey,[StringComparison]::OrdinalIgnoreCase
+            )) {
+                # A different cloud association must never inherit an unsaved draft.
+                $DiscardDraft = $true
+            }
+            $script:WdlGuiNameContextKey = $contextKey
+        }
+        elseif ($readable -and $cloud.AssociationPresent -eq $false) {
+            $script:WdlGuiNameContextKey = $null
+        }
+
+        # With no selected target, show the current cloud name read-only. When
+        # another tenant is selected, do not copy the source tenant's name.
+        $sameScope = $identified -and (-not $selectedTenant -or
+            [string]$cloud.TenantId -ieq [string]$selectedTenant)
+        $nameKnown = $sameScope -and $cloud.AssignedDeviceNameKnown -eq $true -and
+            ($null -eq $cloud.AssignedDeviceName -or $cloud.AssignedDeviceName -is [string])
+        $name = if ($nameKnown) { [string]$cloud.AssignedDeviceName } else { '' }
+        $script:WdlGuiNameBaseline = $name
+        $script:WdlGuiNameBaselineKnown = [bool]$nameKnown
+
+        if ($DiscardDraft -or -not $script:WdlGuiNameDraftDirty) {
+            Set-GuiAssignedNameText -Value $name
+            $script:WdlGuiNameDraftDirty = $false
+        }
+        elseif ([string]::Equals([string]$assignedNameInput.Text,$name,[StringComparison]::Ordinal)) {
+            $script:WdlGuiNameDraftDirty = $false
+        }
+    }
+
+    function Test-GuiAssignedNameChanged {
+        $requestedName = [string]$assignedNameInput.Text
+        if ([string]::IsNullOrWhiteSpace($requestedName)) { return $false }
+        $cloud = $script:WdlGuiCloudStatus
+        if (-not $cloud -or $cloud.CloudChecked -ne $true -or
+            -not [string]::IsNullOrWhiteSpace([string]$cloud.AssociationError) -or
+            $cloud.AssociationPresent -ne $true) {
+            return $false
+        }
+        if ($cloud.AssignedDeviceNameKnown -ne $true) { return $true }
+        -not [string]::Equals($requestedName,[string]$cloud.AssignedDeviceName,[StringComparison]::Ordinal)
+    }
 
     function Update-GuiTargetTenantDisplay {
         if (-not $targetTenantValue) { return }
@@ -1144,7 +1228,7 @@ function Show-WindowsDeviceLink {
                 $backendMode -or (-not $usesInteractiveUserAuthentication -or $script:WdlGuiSessionAuthenticated)
             )
         $cloudState = if ($cloud) { ([string]$cloud.AssociationState).Trim().ToLowerInvariant() } else { '' }
-        $cloudReadable = $cloud -and [string]::IsNullOrWhiteSpace([string]$cloud.AssociationError)
+        $cloudReadable = $cloud -and $cloud.CloudChecked -eq $true -and [string]::IsNullOrWhiteSpace([string]$cloud.AssociationError)
         $cloudKnownAbsent = $cloudReadable -and $cloud.AssociationPresent -eq $false -and $cloudState -eq 'notassociated'
         $recordIdentified = $cloudReadable -and $cloud.AssociationPresent -eq $true -and
             -not [string]::IsNullOrWhiteSpace([string]$cloud.AssociationId) -and
@@ -1189,6 +1273,19 @@ function Show-WindowsDeviceLink {
     function Get-GuiRequestedDeviceName {
         $requestedName = [string]$assignedNameInput.Text
         if ($requestedName.Length -eq 0) { return '' }
+
+        # A displayed, unchanged cloud assignment is informational, not an
+        # explicit request to PATCH the existing record during another action.
+        $cloud = $script:WdlGuiCloudStatus
+        $targetId = Get-SelectedTenantId
+        if (-not $targetId -and -not $backendMode) { $targetId = [string]$script:WdlGuiSessionTenantId }
+        if ($cloud -and $cloud.CloudChecked -eq $true -and
+            [string]::IsNullOrWhiteSpace([string]$cloud.AssociationError) -and
+            $cloud.AssociationPresent -eq $true -and $cloud.AssignedDeviceNameKnown -eq $true -and
+            $targetId -and [string]$cloud.TenantId -ieq [string]$targetId -and
+            [string]::Equals($requestedName,[string]$cloud.AssignedDeviceName,[StringComparison]::Ordinal)) {
+            return ''
+        }
         $availability = Get-GuiAssignedNameAvailability
         if (-not $availability.CanEnter) { throw ("The requested name cannot be applied in the current state. " + $availability.Description) }
         Assert-WindowsDeviceLinkDeviceName -DeviceName $requestedName
@@ -1260,7 +1357,7 @@ function Show-WindowsDeviceLink {
 
         $nameAvailability = Get-GuiAssignedNameAvailability
         $assignedNameInput.Enabled = $nameAvailability.CanEnter
-        $btnUpdateName.Enabled = $nameAvailability.CanApply -and -not [string]::IsNullOrWhiteSpace($assignedNameInput.Text)
+        $btnUpdateName.Enabled = $nameAvailability.CanApply -and (Test-GuiAssignedNameChanged)
         $assignedNameDescription.Text = $nameAvailability.Description
         $toolTip.SetToolTip($assignedNameDescription,$assignedNameDescription.Text)
 
@@ -1589,6 +1686,7 @@ function Show-WindowsDeviceLink {
 
         # A failed new lookup must not leave an older result authorizing actions.
         $script:WdlGuiCloudStatus = $null
+        Sync-GuiAssignedNameInput
         $cloudPendingText = if ($usesInteractiveUserAuthentication -and -not $script:WdlGuiSessionAuthenticated) {
             'Waiting for sign-in...'
         }
@@ -1684,6 +1782,7 @@ function Show-WindowsDeviceLink {
         $cloudTenantIdText = if ($cloud.TenantId) { [string]$cloud.TenantId } else { 'Unavailable' }
         $toolTip.SetToolTip($ui.CloudTenant,$cloudTenantIdText)
         $toolTip.SetToolTip($ui.CloudId, $(if ($cloudAssociationId) { $cloudAssociationId } else { 'None' }))
+        Sync-GuiAssignedNameInput
 
         return $cloud
     }
@@ -1727,7 +1826,7 @@ function Show-WindowsDeviceLink {
         if ($script:WdlGuiSessionAuthenticated) {
             Clear-GuiSessionAuthentication
             $script:WdlGuiCloudStatus = $null
-            $assignedNameInput.Clear()
+            Sync-GuiAssignedNameInput -DiscardDraft
             foreach ($control in @($ui.CloudState,$ui.CloudTenant,$ui.CloudId,$ui.CloudChecked)) {
                 $control.Text = 'Not checked'
                 $toolTip.SetToolTip($control,'Not checked')
@@ -1769,6 +1868,7 @@ function Show-WindowsDeviceLink {
         catch {
             Clear-GuiSessionAuthentication -ForceGraphDisconnect
             $script:WdlGuiCloudStatus = $null
+            Sync-GuiAssignedNameInput -DiscardDraft
             $ui.CloudState.Text = 'Not checked'
             $ui.CloudTenant.Text = 'Not checked'
             $ui.CloudId.Text = 'Not checked'
@@ -1818,6 +1918,7 @@ function Show-WindowsDeviceLink {
             else {
                 $cloud = $result.Details.AfterStatus
                 $script:WdlGuiCloudStatus = $cloud
+                Sync-GuiAssignedNameInput
                 $ui.CloudState.Text = Get-GuiCloudStateText -State $cloud.AssociationState
                 $ui.CloudTenant.Text = if ($cloud.TenantId) { Get-TenantDisplayName -TenantId ([string]$cloud.TenantId) } else { 'None' }
                 $ui.CloudId.Text = if ($cloud.AssociationId) { [string]$cloud.AssociationId } else { 'None' }
@@ -1828,9 +1929,10 @@ function Show-WindowsDeviceLink {
             Write-GuiObject $cloud
             Set-GuiStatus ([string]$result.Message)
             if ($requestedName) {
-                if ($result.NameUpdateResult.Success -eq $true) { $assignedNameInput.Clear() }
+                if ($result.NameUpdateResult.Success -eq $true) { Sync-GuiAssignedNameInput -DiscardDraft }
                 else { Show-GuiError ([string]$result.Message) }
             }
+            else { Sync-GuiAssignedNameInput -DiscardDraft }
         }
         catch {
             Set-GuiStatus 'Tenant assignment failed or requires verification'
@@ -1872,7 +1974,12 @@ function Show-WindowsDeviceLink {
             $verifiedCloud = Refresh-CloudView -WriteCommand
             Write-GuiObject $verifiedCloud
             if ($result.Success -ne $true) { throw ([string]$result.Message) }
-            $assignedNameInput.Clear()
+            Assert-GuiCloudStatus -CloudStatus $verifiedCloud -ExpectedTenantId $effectiveTenant
+            if ($verifiedCloud.AssignedDeviceNameKnown -ne $true -or
+                -not [string]::Equals([string]$verifiedCloud.AssignedDeviceName,$requestedName,[StringComparison]::Ordinal)) {
+                throw 'The subsequent cloud lookup did not confirm the requested assigned name.'
+            }
+            Sync-GuiAssignedNameInput -DiscardDraft
             Set-GuiStatus ([string]$result.Message)
         }
         catch {
@@ -2113,10 +2220,10 @@ function Show-WindowsDeviceLink {
             $verifiedCloud = Refresh-CloudView -WriteCommand
             Write-GuiObject $verifiedCloud
             Assert-GuiCloudStatus -CloudStatus $verifiedCloud -ExpectedState Associated -ExpectedTenantId $expectedTenant
-            if ($requestedName) {
-                if ($result.NameUpdateResult.Success -ne $true) { throw ([string]$result.Message) }
-                $assignedNameInput.Clear()
+            if ($requestedName -and $result.NameUpdateResult.Success -ne $true) {
+                throw ([string]$result.Message)
             }
+            Sync-GuiAssignedNameInput -DiscardDraft
             Set-GuiStatus 'Association completed and verified'
         }
         catch {
@@ -2168,6 +2275,7 @@ function Show-WindowsDeviceLink {
             Write-GuiObject $result
 
             $script:WdlGuiCloudStatus = $null
+            Sync-GuiAssignedNameInput -DiscardDraft
             $ui.CloudState.Text = 'Not checked'
             $ui.CloudTenant.Text = 'Not checked'
             $ui.CloudId.Text = 'Not checked'
@@ -2184,6 +2292,7 @@ function Show-WindowsDeviceLink {
                 $noChangeMessage = 'No cloud association was found. Nothing was removed.'
                 Write-GuiConsole -Message $noChangeMessage
                 $script:WdlGuiCloudStatus = $null
+                Sync-GuiAssignedNameInput -DiscardDraft
                 $ui.CloudState.Text = 'Not associated'
                 $ui.CloudTenant.Text = 'None'
                 $ui.CloudId.Text = 'None'
@@ -2373,6 +2482,7 @@ function Show-WindowsDeviceLink {
             Write-GuiObject $reset
 
             $script:WdlGuiCloudStatus = $null
+            Sync-GuiAssignedNameInput -DiscardDraft
             $ui.CloudState.Text = 'Not checked'
             $ui.CloudTenant.Text = 'Not checked'
             $ui.CloudId.Text = 'Not checked'
@@ -2397,7 +2507,7 @@ function Show-WindowsDeviceLink {
     $btnRefresh.Add_Click({ Invoke-GuiRefresh })
     $btnAssign.Add_Click({ Invoke-GuiTenantAssignment })
     $btnUpdateName.Add_Click({ Invoke-GuiUpdateAssignedName })
-    $assignedNameInput.Add_TextChanged({ if (-not $script:WdlGuiBusy) { Set-GuiCapabilities } })
+    $assignedNameInput.Add_TextChanged({ Update-GuiAssignedNameDraft; if (-not $script:WdlGuiBusy) { Set-GuiCapabilities } })
     $btnOnline.Add_Click({ Invoke-GuiOnline })
     $btnExport.Add_Click({ Invoke-GuiExport })
     $btnAssociate.Add_Click({ Invoke-GuiAssociate })
@@ -2408,7 +2518,7 @@ function Show-WindowsDeviceLink {
     $tenantSelector.Add_SelectedIndexChanged({
         if (-not $script:WdlGuiBusy) {
             $selectedTenant = Get-SelectedTenantId
-            $assignedNameInput.Clear()
+            Sync-GuiAssignedNameInput -DiscardDraft
             if (-not $backendMode) {
                 if ($script:WdlGuiSessionAuthenticated) {
                     Clear-GuiSessionAuthentication

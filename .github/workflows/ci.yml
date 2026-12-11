@@ -245,6 +245,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           .\tests\Gui-Result-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
 
+      - name: Validate operator GUI assigned-name display and change gating
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\tests\Gui-AssignedName-Presentation-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+
       - name: Validate Function-backed initializer contract
         shell: powershell
         run: |

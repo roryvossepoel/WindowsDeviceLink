@@ -222,9 +222,10 @@ Changing the target tenant discards the old draft, and changing the underlying
 association ID also prevents a draft from being applied to the wrong record.
 Prefilled unchanged names do not trigger extra name updates during **Associate**.
 
-**Release note:** These input-field improvements are in the development branch
-after published 1.1.1; the PowerShell Gallery 1.1.1 GUI still uses the original
-empty field until a subsequent module release.
+**Version note:** Displaying an existing verified name in the field and the
+change-only **Apply name** behavior are available from module **1.1.2**.
+Earlier module versions continue to work with the same Function API; they do not
+include this new field behavior.
 
 **Assigned** is the requested name stored in Device Association. **Enrolled** is the
 separately reported managed-device name. **No name reported** does not establish that

@@ -15,6 +15,25 @@ the final package. Do not repeat full Backend, ARM64 or WinPE lifecycles unless 
 relevant change or a concrete regression warrants it. Unknown or untested behavior is
 not marked Pass merely because the release scope has been narrowed.
 
+## 1.1.2 preparation and validation
+
+**Status: Module-only GUI improvement, preparing publication.** The Backend API remains
+version 1.0 and requires no Function App update. The existing Function App 1.1.1
+continues to be supported.
+
+- [x] [PR #93](https://github.com/roryvossepoel/WindowsDeviceLink/pull/93) implements verified assigned-name prefill, disables Apply name for unchanged values, and preserves drafts without carrying them to another tenant/association.
+- [x] The operator tested the candidate on Windows 11 AMD64 in Backend mode on 2026-12-11. A pre-associated device displayed the previously verified name in the field; selecting the matching tenant permitted editing; a subsequent explicit name change was verified, remained visible in the field, and disabled Apply name once unchanged.
+- [x] PR candidate and post-merge [Module CI #](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48765200430) passed Windows PowerShell 5.1, Backend mocked-runtime and documentation checks.
+- [ ] Prepare and verify final versioned 1.1.2 candidate and merged release source.
+- [ ] Publish immutable GitHub tag/release and PowerShell Gallery module 1.1.2.
+- [ ] Verify public Gallery download and record actual Gallery-package installation/import/GUI smoke result.
+
+This is a **module-only code change**. The GitHub release workflow may attach its
+standard versioned Function ZIP for packaging consistency, but no Function App
+deployment or backend code modification is required for this GUI improvement.
+Live evidence is limited to the reported operator scenario; other route combinations
+retain automated and previously scoped tests.
+
 ## 1.1.1 preparation and publication
 
 **Status: Stable 1.1.1 published on GitHub and the PowerShell Gallery; public artifacts independently verified. The operator's actual Gallery-package Windows smoke test is pending.**

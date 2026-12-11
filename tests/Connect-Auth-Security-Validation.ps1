@@ -30,6 +30,23 @@ foreach($case in @(
     }
 }
 
+# WAM missing-parent-window error must produce a safe, actionable workaround
+# without silently switching authentication methods or touching Graph SDK settings.
+$wamRequest = {param($Parameters,$MethodName) throw 'InteractiveBrowserCredential authentication failed: A window handle must be configured. https://aka.ms/msal-net-wam#parent-window-handles'}
+try {
+    & $module {param($Request) Invoke-WindowsDeviceLinkGraphConnect -Parameters @{NoWelcome=$true} -MethodName Interactive -RequestScript $Request} $wamRequest | Out-Null
+    throw 'FAIL: WAM parent-window error should be raised.'
+}
+catch {
+    $message=[string]$_.Exception.Message
+    if ($message -notlike '*-Method DeviceCode*' -or
+        $message -notlike '*parent window handle*' -or
+        $message -notlike '*default Graph client cannot disable WAM*') {
+        throw "FAIL: WAM failure message does not give the safe, supported alternatives: '$message'."
+    }
+    Write-Host 'PASS: Interactive WAM parent-window failure gives explicit safe recovery instructions'
+}
+
 $command=(Get-Command Connect-WindowsDeviceLink -Module WindowsDeviceLink).ScriptBlock.ToString()
 if($command -notmatch 'Invoke-WindowsDeviceLinkGraphConnect'){throw 'FAIL: Connect-WindowsDeviceLink is not wired to the hardened connection helper.'}
 Write-Host 'PASS: Connect-WindowsDeviceLink uses hardened SDK connection transport'

@@ -195,6 +195,34 @@ app registrations, validation and equivalent CLI usage. Configuration cannot be 
 with explicit TenantId or ClientId parameters or with Backend mode. This is tenant
 selection, not cross-tenant lookup or Move orchestration.
 
+### Interactive sign-in and Windows Web Account Manager
+
+On Windows, the Microsoft Graph PowerShell SDK's default Interactive sign-in
+uses Windows Web Account Manager (WAM). Some elevated PowerShell or embedded GUI
+sessions can fail before sign-in with `A window handle must be configured`,
+because the required parent window handle is unavailable. This is a known
+upstream WAM/host interoperability limitation, not evidence that the Device
+Association record is invalid. No device name or cloud association is changed by
+this authentication failure.
+
+Use `Show-WindowsDeviceLink -Method DeviceCode` or the already configured
+Backend mode when WAM cannot present its sign-in window. Keep existing tenant
+guards and confirmation behavior. Do not silently change the requested
+authentication method.
+
+Microsoft Graph PowerShell SDK 2.35.1+ supports browser-based sign-in with a
+**custom public client application** and
+`Set-MgGraphOption -DisableLoginByWAM $true`. This option persists across
+PowerShell sessions and **cannot disable WAM for the default Graph client ID**.
+The custom app must register the `http://localhost` redirect URI and be
+authorized for the delegated Graph scopes. This path requires explicit operator
+configuration; WindowsDeviceLink does not automatically change the global
+Graph SDK setting or create a tenant app registration.
+
+References:
+[Microsoft Graph authentication guide](https://github.com/microsoftgraph/msgraph-sdk-powershell/blob/main/docs/authentication.md),
+[Graph PowerShell elevated-session WAM issue](https://github.com/microsoftgraph/msgraph-sdk-powershell/issues/3489).
+
 ## Assign a device name
 
 Individual assigned device names are available from WindowsDeviceLink `1.1.0`

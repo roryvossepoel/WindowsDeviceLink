@@ -203,18 +203,34 @@ in both Direct and Backend modes. See the
 
 1. In Direct mode, sign in to the intended tenant. In Backend mode, select the target
    from the authenticated Function catalog. Wait for the cloud lookup to finish.
-2. Enter the requested literal name under **Assigned device name (optional)**.
-3. For an eligible existing record in the selected tenant, choose **Apply name**.
+2. The latest known **Assigned device name** is shown in the name field, even when
+   no destination tenant has been selected yet. Select its tenant to edit the name.
+   When creating a new association or moving to a different tenant, enter an
+   optional name explicitly; the original tenant's name is never copied over.
+3. For an eligible existing record in the selected tenant, edit the field and
+   choose **Apply name**. The button is disabled if the entered name still matches
+   the current cloud assignment.
    For registration or a supported Backend Move/Repair, use **Pre-associate**; naming
    follows verification of the target association.
 4. Confirm the displayed target and name, then wait for the operation and cloud refresh.
-   Check **Assigned** and the Activity result. Successful naming clears the input.
+   Check **Assigned** and the Activity result. Successful naming leaves the verified
+   name visible in the input and disables **Apply name** until it changes.
+
+A cloud refresh does not overwrite an unfinished edit. Failed or unknown lookups
+disable name updates; previously displayed cloud values are not treated as verified.
+Changing the target tenant discards the old draft, and changing the underlying
+association ID also prevents a draft from being applied to the wrong record.
+Prefilled unchanged names do not trigger extra name updates during **Associate**.
+
+**Release note:** These input-field improvements are in the development branch
+after published 1.1.1; the PowerShell Gallery 1.1.1 GUI still uses the original
+empty field until a subsequent module release.
 
 **Assigned** is the requested name stored in Device Association. **Enrolled** is the
 separately reported managed-device name. **No name reported** does not establish that
 Windows has completed enrollment or that its current name matches the assignment.
 
-Blank input leaves an existing assignment unchanged. **Apply name** requires an
+Blank input leaves an existing assignment unchanged and cannot clear a name. **Apply name** requires an
 eligible `preassociated` record without a managed-device link in the selected tenant.
 A matching existing name is a verified no-op. During a Backend Move, the input applies
 to the new target pre-association; **Apply name** cannot write to the source tenant.

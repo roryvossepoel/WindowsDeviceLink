@@ -449,6 +449,7 @@ foreach ($case in $cases) {
 # Run the production naming policy without WinForms. In Backend mode, entering a
 # target name for New/Move/Repair is separate from changing an existing record.
 $nameDefinitions = foreach ($name in @(
+    'Set-GuiAssignedNameText','Sync-GuiAssignedNameInput',
     'Get-GuiAssignedNameAvailability','Get-GuiRequestedDeviceName',
     'Invoke-GuiUpdateAssignedName','Invoke-GuiTenantAssignment','Invoke-GuiAssociate','Assert-GuiCloudStatus'
 )) {
@@ -505,7 +506,7 @@ foreach ($case in $nameCases) {
         }
         $script:WdlGuiLocalAssociation = [pscustomobject]@{ FirmwareState=$(if ($case.BaseIdentity) { '2/4' } else { '4/4' }) }
         $record = [pscustomobject]@{
-            AssociationPresent=$true; AssociationState=$(if ($case.Associated) { 'associated' } else { 'preassociated' })
+            CloudChecked=$true; AssociationPresent=$true; AssociationState=$(if ($case.Associated) { 'associated' } else { 'preassociated' })
             AssociationId=$(if ($case.MissingId) { $null } else { $nameAssociationId })
             TenantId=$(if ($case.OtherTenant) { $nameTenantB } else { $nameTenantA })
             SerialNumber='SYNTHETIC-SERIAL'; ManagedDeviceId=$(if ($case.Managed) { 'managed-device' } else { $null })
@@ -542,7 +543,7 @@ foreach ($case in $nameCases) {
 
 # An older backend still opens the same dashboard. Run the actual capability
 # policy to prove that missing naming support disables only the naming controls.
-$legacyCapabilityDefinitions = foreach ($name in @('Set-GuiCapabilities','Get-GuiAssignedNameAvailability','Test-GuiLocalResetAvailable')) {
+$legacyCapabilityDefinitions = foreach ($name in @('Set-GuiCapabilities','Get-GuiAssignedNameAvailability','Test-GuiAssignedNameChanged','Test-GuiLocalResetAvailable')) {
     $definition = $command.ScriptBlock.Ast.Find({
         param($node)
         $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -562,7 +563,7 @@ foreach ($present in @($false,$true)) {
         $script:WdlGuiSupport=[pscustomobject]@{Supported=$true;Environment='Windows'}
         $script:WdlGuiLocalAssociation=[pscustomobject]@{FirmwareState='2/4'}
         $script:WdlGuiCloudStatus=[pscustomobject]@{
-            AssociationPresent=$present; AssociationState=$(if ($present) {'preassociated'} else {'NotAssociated'})
+            CloudChecked=$true; AssociationPresent=$present; AssociationState=$(if ($present) {'preassociated'} else {'NotAssociated'})
             TenantId=$(if ($present) {$nameTenantA} else {$null}); AssociationId=$(if ($present) {$nameAssociationId} else {$null})
             SerialNumber='SYNTHETIC-SERIAL'; ManagedDeviceId=$null; AssociationError=$null
             AssignedDeviceName=$null; AssignedDeviceNameKnown=$false; ManagedDeviceName=$null
@@ -592,26 +593,26 @@ Write-Host 'PASS: older Backend capabilities preserve existing dashboard control
 
 # Exercise actual click handlers and intercept only their cmdlet/UI boundaries.
 $nameHandlerCases = @(
-    @{ Name='Backend Apply name routing'; Backend=$true; Action='Apply'; Core=1; Cleared=$true },
-    @{ Name='Direct Apply name routing'; Action='Apply'; Core=1; Cleared=$true },
-    @{ Name='Backend Apply cancelled'; Backend=$true; Action='Apply'; Cancel=$true; Core=0; Cleared=$false },
-    @{ Name='Backend Apply unverified'; Backend=$true; Action='Apply'; NameFailed=$true; Core=1; Cleared=$false; Error=$true },
-    @{ Name='Backend Apply wrong tenant'; Backend=$true; Action='Apply'; OtherTenant=$true; Core=0; Cleared=$false; Error=$true },
-    @{ Name='Backend Apply old server'; Backend=$true; Action='Apply'; Legacy=$true; Core=0; Cleared=$false; Error=$true },
-    @{ Name='Backend pre-associate with name'; Backend=$true; Action='Assign'; Assignment=1; Cleared=$true },
-    @{ Name='Backend pre-associate name failure'; Backend=$true; Action='Assign'; NameFailed=$true; Assignment=1; Cleared=$false; Error=$true },
-    @{ Name='Backend pre-associate old server'; Backend=$true; Action='Assign'; Legacy=$true; Assignment=0; Cleared=$false; Error=$true },
-    @{ Name='Legacy Backend pre-associate without name'; Backend=$true; Action='Assign'; Legacy=$true; EmptyName=$true; Assignment=1; Cleared=$false; MissingNameResult=$true },
-    @{ Name='Backend pre-associate cancelled'; Backend=$true; Action='Assign'; Cancel=$true; Assignment=0; Cleared=$false },
-    @{ Name='Backend Associate verified name'; Backend=$true; Action='Associate'; Assignment=1; Completion=1; Cleared=$true },
-    @{ Name='Backend Associate name failure'; Backend=$true; Action='Associate'; NameFailed=$true; Assignment=1; Completion=0; Cleared=$false; Error=$true },
-    @{ Name='Backend Associate missing name result'; Backend=$true; Action='Associate'; MissingNameResult=$true; Assignment=1; Completion=0; Cleared=$false; Error=$true },
-    @{ Name='Backend Associate assignment failed'; Backend=$true; Action='Associate'; AssignmentFailed=$true; Assignment=1; Completion=0; Cleared=$false; Error=$true },
-    @{ Name='Backend Associate old server'; Backend=$true; Action='Associate'; Legacy=$true; Assignment=0; Completion=0; Cleared=$false; Error=$true },
-    @{ Name='Legacy Backend Associate without name'; Backend=$true; Action='Associate'; Legacy=$true; EmptyName=$true; Assignment=1; Completion=1; Cleared=$false; MissingNameResult=$true },
-    @{ Name='Backend Associate in WinPE'; Backend=$true; Action='Associate'; WinPE=$true; Assignment=0; Completion=0; Cleared=$false; Error=$true },
-    @{ Name='Backend Associate cancelled'; Backend=$true; Action='Associate'; Cancel=$true; Assignment=0; Completion=0; Cleared=$false },
-    @{ Name='Backend busy action'; Backend=$true; Action='Apply'; Busy=$true; Core=0; Cleared=$false }
+    @{ Name='Backend Apply name routing'; Backend=$true; Action='Apply'; Core=1 },
+    @{ Name='Direct Apply name routing'; Action='Apply'; Core=1 },
+    @{ Name='Backend Apply cancelled'; Backend=$true; Action='Apply'; Cancel=$true; Core=0 },
+    @{ Name='Backend Apply unverified'; Backend=$true; Action='Apply'; NameFailed=$true; Core=1; Error=$true },
+    @{ Name='Backend Apply wrong tenant'; Backend=$true; Action='Apply'; OtherTenant=$true; Core=0; Error=$true },
+    @{ Name='Backend Apply old server'; Backend=$true; Action='Apply'; Legacy=$true; Core=0; Error=$true },
+    @{ Name='Backend pre-associate with name'; Backend=$true; Action='Assign'; Assignment=1 },
+    @{ Name='Backend pre-associate name failure'; Backend=$true; Action='Assign'; NameFailed=$true; Assignment=1; Error=$true },
+    @{ Name='Backend pre-associate old server'; Backend=$true; Action='Assign'; Legacy=$true; Assignment=0; Error=$true },
+    @{ Name='Legacy Backend pre-associate without name'; Backend=$true; Action='Assign'; Legacy=$true; EmptyName=$true; Assignment=1; MissingNameResult=$true },
+    @{ Name='Backend pre-associate cancelled'; Backend=$true; Action='Assign'; Cancel=$true; Assignment=0 },
+    @{ Name='Backend Associate verified name'; Backend=$true; Action='Associate'; Assignment=1; Completion=1 },
+    @{ Name='Backend Associate name failure'; Backend=$true; Action='Associate'; NameFailed=$true; Assignment=1; Completion=0; Error=$true },
+    @{ Name='Backend Associate missing name result'; Backend=$true; Action='Associate'; MissingNameResult=$true; Assignment=1; Completion=0; Error=$true },
+    @{ Name='Backend Associate assignment failed'; Backend=$true; Action='Associate'; AssignmentFailed=$true; Assignment=1; Completion=0; Error=$true },
+    @{ Name='Backend Associate old server'; Backend=$true; Action='Associate'; Legacy=$true; Assignment=0; Completion=0; Error=$true },
+    @{ Name='Legacy Backend Associate without name'; Backend=$true; Action='Associate'; Legacy=$true; EmptyName=$true; Assignment=1; Completion=1; MissingNameResult=$true },
+    @{ Name='Backend Associate in WinPE'; Backend=$true; Action='Associate'; WinPE=$true; Assignment=0; Completion=0; Error=$true },
+    @{ Name='Backend Associate cancelled'; Backend=$true; Action='Associate'; Cancel=$true; Assignment=0; Completion=0 },
+    @{ Name='Backend busy action'; Backend=$true; Action='Apply'; Busy=$true; Core=0 }
 )
 foreach ($case in $nameHandlerCases) {
     & {
@@ -630,10 +631,15 @@ foreach ($case in $nameHandlerCases) {
         $script:NameCloudFixture=[pscustomobject]@{
             CloudChecked=$true; AssociationPresent=$true; AssociationState='preassociated'; AssociationId=$nameAssociationId
             TenantId=$(if ($case.OtherTenant) {$nameTenantB} else {$nameTenantA}); SerialNumber='SYNTHETIC-SERIAL'
-            ManagedDeviceId=$null; AssignedDeviceName='DEVICE-OLD'; AssignedDeviceNameKnown=$true
+            ManagedDeviceId=$null; AssignedDeviceName='DEVICE-OLD'; AssignedDeviceNameKnown=(-not $case.Legacy)
             ManagedDeviceName=$null; AssociationError=$null
         }
         $script:WdlGuiCloudStatus=$script:NameCloudFixture
+        $script:WdlGuiNameBaseline='DEVICE-OLD'
+        $script:WdlGuiNameBaselineKnown=(-not $case.Legacy)
+        $script:WdlGuiNameFieldUpdating=$false
+        $script:WdlGuiNameDraftDirty=(-not $case.EmptyName)
+        $script:WdlGuiNameContextKey='{0}/{1}' -f $nameTenantA,$nameAssociationId
         $tenantSelector=[pscustomobject]@{SelectedItem='Tenant Alpha'}
         $assignedNameInput=[pscustomobject]@{Text=$(if ($case.EmptyName) {''} else {'DEVICE-NEW'}); Enabled=$true; ClearCount=0}
         $assignedNameInput | Add-Member ScriptMethod Clear { $this.Text=''; $this.ClearCount++ }
@@ -665,6 +671,10 @@ foreach ($case in $nameHandlerCases) {
             param($BackendUri,$BackendApiKey,$TargetTenantId,$AssociationId,$SerialNumber,$DeviceName,$TimeoutSeconds,$Method,$AccessToken,$TenantId)
             $script:NameTrace.Add('Name')
             $script:NameParameters=@{} + $PSBoundParameters
+            if (-not $case.NameFailed) {
+                $script:NameCloudFixture.AssignedDeviceName=$DeviceName
+                $script:NameCloudFixture.AssignedDeviceNameKnown=$true
+            }
             [pscustomobject]@{Success=(-not $case.NameFailed);Message='Name result'}
         }
         function Set-WindowsDeviceLinkTenantCore {
@@ -672,6 +682,10 @@ foreach ($case in $nameHandlerCases) {
             param($BackendUri,$BackendApiKey,$TargetTenantId,$DeviceName,$TimeoutSeconds,[switch]$RepairExistingAssociation)
             $script:NameTrace.Add('Assignment')
             $script:AssignmentNameParameters=@{} + $PSBoundParameters
+            if ($DeviceName -and -not $case.NameFailed -and -not $case.AssignmentFailed) {
+                $script:NameCloudFixture.AssignedDeviceName=$DeviceName
+                $script:NameCloudFixture.AssignedDeviceNameKnown=$true
+            }
             $nameResult=if ($case.MissingNameResult) {$null} else {[pscustomobject]@{Success=(-not $case.NameFailed)}}
             [pscustomobject]@{Success=(-not ($case.NameFailed -or $case.AssignmentFailed)); NameUpdateResult=$nameResult; Message='Assignment result'}
         }
@@ -693,7 +707,18 @@ foreach ($case in $nameHandlerCases) {
             @($script:NameTrace | Where-Object {$_ -eq 'Completion'}).Count -ne [int]$case.Completion) {
             throw "FAIL: $($case.Name) invoked unexpected operations: $($script:NameTrace -join ',')."
         }
-        if ([bool]$assignedNameInput.ClearCount -ne [bool]$case.Cleared) { throw "FAIL: $($case.Name) cleared or retained the pending name incorrectly." }
+        if ($case.Action -eq 'Apply' -and $case.Core -eq 1 -and -not $case.NameFailed -and
+            ($assignedNameInput.Text -cne 'DEVICE-NEW' -or $script:WdlGuiNameDraftDirty)) {
+            throw 'FAIL: Verified Apply must show the updated name and mark the draft as saved.'
+        }
+        if ($case.Action -eq 'Assign' -and $case.Assignment -eq 1 -and -not $case.NameFailed -and -not $case.EmptyName -and
+            ($assignedNameInput.Text -cne 'DEVICE-NEW' -or $script:WdlGuiNameDraftDirty)) {
+            throw 'FAIL: Verified pre-association must retain the assigned name in the field.'
+        }
+        if ($case.Action -eq 'Associate' -and $case.Completion -eq 1 -and -not $case.EmptyName -and
+            ($assignedNameInput.Text -cne 'DEVICE-NEW' -or $script:WdlGuiNameDraftDirty)) {
+            throw 'FAIL: Verified association must retain the assigned name without a pending draft.'
+        }
         if ([bool]$script:NameError -ne [bool]$case.Error) { throw "FAIL: $($case.Name) reported an unexpected error outcome: $script:NameError" }
         if ($script:NameParameters) {
             if ($script:NameParameters.DeviceName -ne 'DEVICE-NEW' -or

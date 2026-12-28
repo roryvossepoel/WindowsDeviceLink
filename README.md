@@ -22,27 +22,28 @@ API**. Backend mode is recommended when lookup and reconciliation must span mult
 tenants while Microsoft Graph credentials remain off the endpoint.
 
 **Validated environments:** physical Windows 11 devices with AMD64 or ARM64, and AMD64
-Windows PE with a compatible supplied runtime. ARM64 Windows PE remains unvalidated.
+Windows PE with a compatible supplied runtime. ARM64 Windows PE remains unsupported.
 
 [Get started](#quick-start) · [Choose Direct or Backend](#choose-a-mode) · [Lifecycle](#lifecycle-and-deployment-paths) · [Windows PE](docs/WINPE-WORKFLOW.md) · [FAQ](docs/FAQ.md)
 
 ![WindowsDeviceLink complete onboarding, tenant move and offboarding lifecycle](docs/images/device-association-lifecycle.svg)
 
 > [!NOTE]
-> **Version 1.1.1** is a maintenance release for tenant checks, backend response
-> validation, verified lifecycle results and safer packaging. See the
-> [1.1.1 release notes](docs/releases/1.1.1.md).
-> Individual [assigned device names](docs/ASSIGNED-DEVICE-NAME-PLAN.md) across the
-> Direct and Backend CLI/GUI and Function API were introduced in
-> [1.1.0](docs/releases/1.1.0.md).
+> **[WindowsDeviceLink 1.1.3](docs/releases/1.1.3.md)** fits the WinPE dashboard to
+> the available screen space, retries a verified Interactive association read
+> once after [HTTP 401](docs/GUI.md#http-401-after-interactive-sign-in) and
+> updates the Gallery listing. The existing Function App remains compatible.
 
 ## Quick start
 
 On a supported **physical Windows 11 device**, open **native 64-bit Windows PowerShell 5.1 as administrator**. On ARM64, use native ARM64 PowerShell. See [requirements](#requirements) or the separate [WinPE setup](docs/WINPE-WORKFLOW.md).
 
+The versioned commands apply after Gallery publication. To test a candidate,
+[import the extracted module by path](docs/INSTALLATION.md#test-a-source-package).
+
 ```powershell
-Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.1.1 -Force
-Import-Module WindowsDeviceLink -RequiredVersion 1.1.1 -Force
+Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.1.3 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.1.3 -Force
 Test-WindowsDeviceLinkSupport
 ```
 
@@ -122,7 +123,7 @@ Existing Autopilot v1 registrations can remain during a transition to Device Pre
 > in this repository; see the [Azure Function backend](docs/AZURE-BACKEND.md).
 
 > [!IMPORTANT]
-> **WindowsDeviceLink `1.1.1`.** Releases are unsigned. Native DeviceLink operations use undocumented Windows Runtime interfaces and cloud operations use Microsoft Graph beta APIs. Validate your intended workflow before wider deployment. See [release and support status](#release-and-support-status) and [testing status](TESTING.md).
+> **WindowsDeviceLink `1.1.3`.** Releases are unsigned. Native DeviceLink operations use undocumented Windows Runtime interfaces and cloud operations use Microsoft Graph beta APIs. Validate your intended workflow before wider deployment. See [release and support status](#release-and-support-status) and [testing status](TESTING.md).
 
 ## Choose a mode
 
@@ -275,9 +276,9 @@ Start with [backend deployment](docs/AZURE-BACKEND.md),
 
 ## Release and support status
 
-Version `1.1.1` and its [release notes](docs/releases/1.1.1.md) cover maintenance
-fixes for tenant validation, complete backend lookups, verified GUI lifecycle results,
-registration conflict handling, local completion checks and package/request safety.
+The [1.1.3 release notes](docs/releases/1.1.3.md) describe WinPE scaling and
+[Interactive sign-in troubleshooting](docs/GUI.md#interactive-sign-in-and-windows-web-account-manager).
+Version [1.1.2](docs/releases/1.1.2.md) improved the assigned-name field.
 Assigned names across Direct and Backend routes were introduced in
 [1.1.0](docs/releases/1.1.0.md). Existing Function application settings remain
 supported, and compatible API 1.0 backends continue to support unnamed operations;
@@ -290,8 +291,8 @@ WindowsDeviceLink does not redistribute or sign Microsoft's runtime DLL. See
 
 WindowsDeviceLink manages **Device Association**, including local identity, tenant-side records, diagnostics and guarded lifecycle operations. It does not assign device preparation policies or configure the apps and settings delivered by Intune.
 
-ARM64 WinPE has not yet been validated and remains unsupported, including direct ARM64
-DLL activation; this work is tracked in [issue #74](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74).
+The ARM64 WinPE check covered the GUI layout only. ARM64 WinPE runtime operations
+and direct ARM64 DLL activation remain unsupported. See [issue #74](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74).
 Classic Autopilot v1 management, cryptographic association-JWT signature verification
 and production support guarantees are also outside the current scope.
 

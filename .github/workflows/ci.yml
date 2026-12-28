@@ -323,6 +323,14 @@ jobs:
           $ErrorActionPreference = 'Stop'
           .\tests\Graph-Association-Contract-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
 
+      - name: Validate Interactive lookup recovery and SDK device prompt
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\tests\Interactive-Lookup-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+          .\tests\Gui-Interactive-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+          .\tests\DeviceCode-Streaming-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+
       - name: Validate assigned device name contract
         shell: powershell
         run: |

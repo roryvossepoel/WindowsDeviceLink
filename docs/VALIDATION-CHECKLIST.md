@@ -1,32 +1,37 @@
 # Current validation and polish checklist
 
-Reviewed: 2026-12-11 after 1.1.1 publication; earlier stable Gallery smoke evidence is retained.
-Most recent recorded operator Gallery install/import/GUI smoke test: `1.0.0`.
+Reviewed on 2026-12-28. The latest operator check of an installed Gallery package
+covers 1.1.2. The [validation record](../TESTING.md) separates preview evidence,
+automated tests and published-package checks.
 
-This checklist separates current passes, earlier evidence, remaining live checks and
-optional polish. [TESTING.md](../TESTING.md#published-0121-preview1-windows-11-amd64-validation)
-records the tested artifact, source commit, environment and observed results. Earlier
-passes remain tied to their recorded versions; they are not relabeled as new tests.
-The 0.10 matrix and 0.4.x lifecycle plan are historical documents.
+## 1.1.3 release preparation
 
-The agreed route toward stable is: record completed tests, retain the completed Direct
-Configuration checks and earlier authentication evidence, correct release-facing documentation, then validate and publish
-the final package. Do not repeat full Backend, ARM64 or WinPE lifecycles unless a
-relevant change or a concrete regression warrants it. Unknown or untested behavior is
-not marked Pass merely because the release scope has been narrowed.
+- [x] Review the WinPE layout preview on three devices, including the previously affected AMD64 model. The ARM64 check is visual only.
+- [x] Exercise 84 DPI and work-area combinations, resizing and scrolling on the [implementation build](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52300511235).
+- [x] Test the WAM parent-window and Interactive lookup HTTP 401 diagnostics with synthetic failures. Keep [live Interactive validation](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97) open.
+- [x] Prepare the 1.1.3 manifest, Gallery icon, description, tags and [release notes](releases/1.1.3.md).
+- [ ] Import the staged 1.1.3 package on Windows 11 and AMD64 WinPE. Verify the version, GUI startup, controls and scrolling.
+- [ ] Run the [manual sign-in checks](../TESTING.md#manual-sign-in-checks-for-113) on Windows 11. Record Interactive recovery separately from normal lookups and check both device-code prompts.
+- [ ] Verify CI on the exact merged source, the public icon URL and the release package contents.
+- [ ] Publish the GitHub release and Gallery package using the [release procedure](RELEASING.md).
+- [ ] Check the actual Gallery download, install, import, version and GUI startup.
+
+No Function App upgrade is required. Existing lifecycle evidence remains
+scoped to the tested versions. Repeat a lifecycle when changes affect it or
+a concrete regression warrants investigation.
 
 ## 1.1.2 preparation and validation
 
-**Status: Module-only GUI improvement, preparing publication.** The Backend API remains
+**Published on 2026-12-11.** The Backend API remains
 version 1.0 and requires no Function App update. The existing Function App 1.1.1
 continues to be supported.
 
 - [x] [PR #93](https://github.com/roryvossepoel/WindowsDeviceLink/pull/93) implements verified assigned-name prefill, disables Apply name for unchanged values, and preserves drafts without carrying them to another tenant/association.
 - [x] The operator tested the candidate on Windows 11 AMD64 in Backend mode on 2026-12-11. A pre-associated device displayed the previously verified name in the field; selecting the matching tenant permitted editing; a subsequent explicit name change was verified, remained visible in the field, and disabled Apply name once unchanged.
-- [x] PR candidate and post-merge [Module CI #](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48765200430) passed Windows PowerShell 5.1, Backend mocked-runtime and documentation checks.
-- [ ] Prepare and verify final versioned 1.1.2 candidate and merged release source.
-- [ ] Publish immutable GitHub tag/release and PowerShell Gallery module 1.1.2.
-- [ ] Verify public Gallery download and record actual Gallery-package installation/import/GUI smoke result.
+- [x] PR candidate and post-merge [Module CI](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48765200430) passed Windows PowerShell 5.1, Backend mocked-runtime and documentation checks.
+- [x] Verify the [merged 1.1.2 release source](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48770600428).
+- [x] Publish [v1.1.2](https://github.com/roryvossepoel/WindowsDeviceLink/releases/tag/v1.1.2) and the [Gallery module](https://www.powershellgallery.com/packages/WindowsDeviceLink/1.1.2).
+- [x] Confirm installation, import, GUI startup and a DeviceCode lookup using the Gallery package.
 
 This is a **module-only code change**. The GitHub release workflow may attach its
 standard versioned Function ZIP for packaging consistency, but no Function App
@@ -153,7 +158,7 @@ Windows/OOBE; ARM64 WinPE remains unsupported.
 
 ## 3. Operator UI review
 
-**Status: Changed recovery dialogs checked; remaining work is targeted usability polish.**
+**WinPE layout preview and earlier recovery dialog checks completed.**
 
 - [x] Administrator guidance before dashboard startup (pre-publication source candidate).
 - [x] Local-only warning shown in default Interactive and explicit DeviceCode GUI modes.
@@ -163,6 +168,7 @@ Windows/OOBE; ARM64 WinPE remains unsupported.
 - [x] GUI contract tests cover default No, Backend cloud-known-absent gating,
   cancellation, busy state and failure paths on the tested release commit.
 - [x] Complete the configured tenant/account display and switching checks in section 1.
+- [x] Check the scaled WinPE preview on three physical laptops without publishing device identifiers.
 - [ ] Broader visual polish: 1366x768 and 100/125/150/200% scaling, long names/errors,
   keyboard focus/tab order and Copy activity behavior.
 

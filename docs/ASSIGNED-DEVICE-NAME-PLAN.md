@@ -8,11 +8,9 @@ Direct, Backend and WindowsDeviceLink Webhook routes. Direct DeviceCode CLI and 
 workflows passed live tests on 2026-12-10. A focused Backend GUI name update through
 the deployed Function App also passed, with separate read-back and independent Intune
 portal confirmation on runtime candidate `76cb86e`. Version `1.1.0` includes this
-feature; version `1.0.0` does not. Current examples below use `1.1.1`; its
-[maintenance release notes](releases/1.1.1.md) cover stronger tenant and backend
-validation and verified lifecycle results. Backend naming requires Function App code
-with the naming capability. The recorded live tests above remain evidence for the
-`1.1.0` feature, not a new physical-device smoke test of `1.1.1`.
+feature; version `1.0.0` does not. The examples below target [1.1.3](releases/1.1.3.md).
+Version [1.1.2](releases/1.1.2.md) added the GUI field prefill and change checks.
+The [live evidence](#live-evidence) records the version used for each test.
 
 Existing module operations remain available on compatible older API 1.0 backends;
 only naming requires the `AssignedDeviceName` capability. When updating the Function
@@ -55,15 +53,15 @@ for the selected tenant. The live evidence below covers DeviceCode and the Backe
 GUI name update using the deployment's configured application identity. Separate
 module Interactive naming has no live confirmation in this run.
 
-## Use version 1.1.1
+## Use version 1.1.3
 
-Install version `1.1.1` using the [installation guide](INSTALLATION.md). Verify the
+Install version `1.1.3` using the [installation guide](INSTALLATION.md). Verify the
 imported version, path and assigned-name command when an older installation is also
 available. Use a canonical tenant GUID for an explicit `-TenantId`; registration
 verifies it against the authenticated tenant before writing.
 
 ```powershell
-Import-Module WindowsDeviceLink -RequiredVersion 1.1.1 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.1.3 -Force
 Get-Module WindowsDeviceLink | Select-Object Name,Version,Path
 Get-Command Set-WindowsDeviceLinkDeviceName
 

@@ -1,11 +1,11 @@
 @{
     RootModule        = 'WindowsDeviceLink.psm1'
-    ModuleVersion     = '1.1.2'
+    ModuleVersion     = '1.1.3'
     GUID              = '776a2252-d4f4-495d-9445-ac3195ebbf46'
     Author            = 'Rory Vossepoel'
     CompanyName       = 'Community'
     Copyright         = '(c) 2026 Rory Vossepoel. MIT License.'
-    Description       = 'Generate TPM-backed DeviceLink identity information, inspect and reset local DeviceLink firmware state, identify the expected source tenant from local DeviceLink registry/JWT metadata, export the official Windows-generated .devicelink.csv, query/pre-associate/remove Microsoft Intune Device Association records for Windows Autopilot Device Preparation, test native DeviceLink discovery, complete device-side association with guarded post-state verification, support safe offboarding and multitenant reconcile workflows, and provide combined diagnostics, runtime validation, health assessment, non-destructive repair planning, readiness preflight, safe Association JWT validation, safe idempotent initialization, and an optional Windows operator GUI for inspection, onboarding, offboarding, tenant selection and activity logging. Local DeviceLink identity, local tenant correlation, firmware state, native association completion, and tenant-side Device Association are exposed as explicit separate operations.'
+    Description       = 'Manage Microsoft Intune Device Association for Windows Autopilot device preparation. Use PowerShell or the GUI to pre-associate devices before OOBE, assign device names and move devices between tenants.'
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop')
     FunctionsToExport = @(
@@ -38,11 +38,23 @@
     AliasesToExport   = @()
     PrivateData       = @{
         PSData = @{
-            Tags       = @('Windows', 'WinPE', 'Intune', 'Autopilot', 'DevicePreparation', 'DeviceLink', 'DeviceAssociation', 'Firmware', 'UEFI', 'Webhook', 'TPM', 'JWT')
+            Tags       = @('PowerShell', 'Windows', 'Windows11', 'WinPE', 'Intune', 'Autopilot', 'WindowsAutopilot', 'DevicePreparation', 'DeviceLink', 'DeviceAssociation', 'OOBE', 'MicrosoftGraph', 'AzureFunctions', 'Multitenant', 'Automation', 'Firmware', 'UEFI', 'Webhook', 'TPM', 'JWT')
             LicenseUri = 'https://github.com/roryvossepoel/WindowsDeviceLink/blob/main/LICENSE'
             ProjectUri = 'https://github.com/roryvossepoel/WindowsDeviceLink'
+            IconUri    = 'https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/docs/images/windowsdevicelink-gallery.png'
             Prerelease = ''
-            ReleaseNotes = 'Module-only GUI improvement: show verified assigned device names in the input field, require an actual change before Apply name is enabled, preserve drafts during refresh, and avoid reapplying unchanged names. Compatible with the existing Function App 1.1.1 and Backend API 1.0. See https://github.com/roryvossepoel/WindowsDeviceLink/blob/v1.1.2/docs/releases/1.1.2.md'
+            ReleaseNotes = @'
+WindowsDeviceLink 1.1.3
+- Scale the Windows PE dashboard to fit the available screen space and DPI.
+- Explain WAM sign-in window errors.
+- On HTTP 401, reconnect a verified Interactive Graph session and retry only the failed Device Association GET once per lookup.
+- Show the Graph SDK prompt immediately with Connect-WindowsDeviceLink -UseDeviceCode.
+- Refresh the PowerShell Gallery description, search tags and icon.
+
+The existing Function App remains compatible. No backend update is required.
+See https://github.com/roryvossepoel/WindowsDeviceLink/blob/v1.1.3/docs/releases/1.1.3.md
+'@
+            RequireLicenseAcceptance = $false
         }
     }
 }

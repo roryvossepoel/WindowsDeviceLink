@@ -223,6 +223,42 @@ References:
 [Microsoft Graph authentication guide](https://github.com/microsoftgraph/msgraph-sdk-powershell/blob/main/docs/authentication.md),
 [Graph PowerShell elevated-session WAM issue](https://github.com/microsoftgraph/msgraph-sdk-powershell/issues/3489).
 
+### HTTP 401 after Interactive sign-in
+
+In Direct mode, **Sign in** and **Refresh cloud** both read the Intune Device
+Association. The same lookup runs in `Get-WindowsDeviceLinkAssociation` and
+`Get-WindowsDeviceLinkStatus -Online` with `-Method Interactive`.
+
+If the GET returns HTTP 401 and WindowsDeviceLink can verify the delegated
+Interactive session, it disconnects the Graph session in this PowerShell
+process and starts Interactive sign-in again. **Choose the same account** if
+prompted. WindowsDeviceLink checks that the tenant, account, client ID and
+Graph environment still match before retrying only the failed GET. It allows
+one such retry per lookup, even when the results span multiple pages.
+
+HTTP 403 and unverifiable sessions do not trigger recovery. WindowsDeviceLink
+never repeats a write, switches to DeviceCode automatically, changes WAM
+settings or signs you out of the Windows broker.
+
+If the lookup still fails, treat the association as **Unknown** and leave it
+unchanged. A successful account lookup alone does not verify Intune access.
+HTTP 401 alone cannot establish whether WAM or role activation was involved.
+
+1. Review **Activity** and verify the account, tenant, delegated Graph permission
+   `DeviceManagementServiceConfig.ReadWrite.All` and Intune access. If your role
+   requires Privileged Identity Management (PIM), confirm it is active in that
+   tenant before signing in again.
+2. If tenant policy permits, close the GUI and start a fresh session with
+   `Show-WindowsDeviceLink -Method DeviceCode`. Use the same account, tenant
+   and client configuration. Compare the lookup before making any changes.
+3. If only Interactive fails, record the PowerShell host, Graph authentication
+   module version and HTTP status for [issue #97](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97).
+   Keep tokens, device codes, account details and device identifiers private.
+
+For a separate Graph SDK sign-in, `Connect-WindowsDeviceLink -UseDeviceCode`
+now displays the SDK prompt as soon as it arrives. The GUI and CLI
+`-Method DeviceCode` continue to use their own native device-code flow.
+
 ## Assign a device name
 
 Individual assigned device names are available from WindowsDeviceLink `1.1.0`
@@ -283,6 +319,12 @@ for the evidence and scope.
 
 ## Windows 11 and Windows PE
 
+In AMD64 WinPE, the dashboard measures the available work area and display DPI
+when it opens. Text and controls share a scale factor. The activity log expands
+with the window and the dashboard scrolls vertically when space is limited.
+Windows 11 keeps native DPI scaling. The table covers AMD64 WinPE with a
+compatible runtime. The ARM64 WinPE check covered the layout only.
+
 | Capability | Windows 11 | Windows PE |
 |---|---|---|
 | Local DeviceLink / firmware inspection | Yes | Yes |
@@ -325,7 +367,7 @@ The DLL must come from an administrator-controlled compatible Windows source. Se
 - **Sign in** — establish the target tenant for the current Direct-mode UI session and immediately load the cloud association.
 - **Sign out** — clear the current Direct-mode authentication context; with a tenant catalog, this also unlocks target selection for the next sign-in.
 - **Refresh local** — refresh local DeviceLink identity and firmware information.
-- **Refresh cloud** — refresh tenant-side Device Association state using the selected tenant context.
+- **Refresh cloud** — check the tenant-side Device Association by serial number. In Direct mode, sign in first. Find the button under **Actions** in the **Status** row, beside **Refresh local**. If the local DeviceLink runtime is unavailable, the lookup can use the BIOS serial number. A successful lookup leaves runtime-dependent actions disabled on that device.
 - **Export CSV** — export the Microsoft-generated DeviceLink CSV.
 - **Remove cloud** — remove only the tenant-side Device Association record.
 - **Reset local** — reset only local DeviceLink firmware state.

@@ -188,7 +188,10 @@ Write-Host 'PASS: online status keeps BIOS serial fallback for cloud lookup'
 $moduleData = Import-PowerShellDataFile -Path $resolvedModulePath
 Assert-True ([string]$moduleData.PrivateData.PSData.ProjectUri -eq 'https://github.com/roryvossepoel/WindowsDeviceLink') 'ProjectUri does not point to the canonical public repository.'
 Assert-True ([string]$moduleData.PrivateData.PSData.LicenseUri -like 'https://github.com/roryvossepoel/WindowsDeviceLink/*') 'LicenseUri does not point to the canonical public repository.'
-Write-Host 'PASS: package provenance metadata points to the public repository'
+$galleryIcon = 'docs/images/windowsdevicelink-gallery.png'
+Assert-True ([string]$moduleData.PrivateData.PSData.IconUri -ceq "https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/$galleryIcon") 'IconUri must point directly to the public Gallery icon.'
+Assert-True (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) $galleryIcon) -PathType Leaf) 'The Gallery icon is missing from the repository.'
+Write-Host 'PASS: package provenance and Gallery icon point to the public repository'
 
 Write-Host ''
 Write-Host 'Public module contract regression set passed.'

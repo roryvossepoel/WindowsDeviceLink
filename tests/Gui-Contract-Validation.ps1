@@ -176,10 +176,12 @@ foreach ($required in @(
     '$targetTenantRow.Controls.Add($btnSignIn)',
     '$interactiveTenantReady',
     '-not ($usesInteractiveUserAuthentication -and $script:WdlGuiSessionAuthenticated)',
-    '$targetTenantValue.Width = [Math]::Max(220,$targetValueRight - $targetTenantValue.Left)',
-    '$activityCard.Height = $activityHeight',
-    '$activityHeight = [Math]::Max(96,$content.ClientSize.Height - $activityCard.Top - 12)',
-    '$consoleBox.Height = [Math]::Max(74,$activityHeight - 22)',
+    '$form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi',
+    '$form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None',
+    '$content.Scale([System.Drawing.SizeF]::new($layoutScale,$layoutScale))',
+    '$pathForm.Scale([System.Drawing.SizeF]::new($layoutScale,$layoutScale))',
+    '$button.PreferredSize.Width',
+    '$label.PreferredSize.Width',
     '$btnAssign.FlatStyle = [System.Windows.Forms.FlatStyle]::Standard',
     'New-GuiFont',
     '$colorCardTint',
@@ -191,6 +193,9 @@ foreach ($required in @(
         throw "FAIL: Show-WindowsDeviceLink is missing expected GUI/delegation contract '$required'."
     }
 }
+
+# Exercise the packaged sizing and resize helpers with synthetic work areas.
+& (Join-Path $PSScriptRoot 'Gui-WinPE-Scaling-Validation.ps1') -GuiScript $command.ScriptBlock
 
 $runtimeHelperPattern = '(?s)function\s+Get-GuiRuntimeParameters\s*\{(?<Body>.*?)\n\s*\}'
 $runtimeHelperMatch = [regex]::Match($source,$runtimeHelperPattern)

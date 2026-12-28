@@ -183,6 +183,11 @@ Add-Type -AssemblyName System.Windows.Forms
         $control | Add-Member ScriptMethod Clear { $this.Text='' }
         return $control
     }
+    $signOutContext = @{
+        ContextScope='Process'; TokenCredentialType='InteractiveBrowser'; AuthType='Delegated'
+        TenantId='11111111-1111-1111-1111-111111111111'; Account='operator@example.invalid'
+    }
+    function Get-MgContext { param($ErrorAction) $signOutContext }
     function Disconnect-MgGraph { param($ErrorAction) $script:SignOutDisconnected=$true }
     function Get-TenantDisplayName { param($TenantId) 'Tenant Alpha' }
     function Update-GuiTargetTenantDisplay {}
@@ -238,6 +243,18 @@ Add-Type -AssemblyName System.Windows.Forms
                 Assert-True ($ui[$name].Text -eq 'Not checked' -and $ui[$name].ToolTipText -eq 'Not checked') "Sign-out must clear $name and its tooltip"
             }
         }
+    }
+    $Method='Interactive'
+    foreach ($field in @('Account','TenantId','ContextScope','TokenCredentialType')) {
+        $script:WdlGuiSessionAuthenticated=$true
+        $script:WdlGuiSessionTenantId=$signOutContext.TenantId
+        $script:WdlGuiSessionAccountName=$signOutContext.Account
+        $script:SignOutDisconnected=$false
+        $original=$signOutContext[$field]
+        $signOutContext[$field]='unrelated'
+        Clear-GuiSessionAuthentication
+        Assert-True (-not $script:SignOutDisconnected -and -not $script:WdlGuiSessionAuthenticated) "Sign-out must preserve another Graph session ($field)"
+        $signOutContext[$field]=$original
     }
 }
 Write-Host 'PASS: Interactive/DeviceCode sign-out clears authentication/cloud state and immediately restores tenant selection'

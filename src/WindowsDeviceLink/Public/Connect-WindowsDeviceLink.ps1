@@ -35,10 +35,23 @@ function Connect-WindowsDeviceLink {
         throw 'Interactive authentication is unavailable in WinPE. Use DeviceCode or Backend mode.'
     }
 
-    $result = Invoke-WindowsDeviceLinkGraphConnect -Parameters $parameters -MethodName $PSCmdlet.ParameterSetName
+    if ($UseDeviceCode) {
+        # With -NoWelcome the SDK writes the device prompt as success text,
+        # then waits for sign-in. Display it even if the caller captures output.
+        Invoke-WindowsDeviceLinkGraphConnect -Parameters $parameters -MethodName $PSCmdlet.ParameterSetName |
+            ForEach-Object {
+                if ($_ -is [string] -and -not [string]::IsNullOrWhiteSpace($_)) {
+                    Write-Host -Object $_
+                }
+            }
+    }
+    else {
+        $result = Invoke-WindowsDeviceLinkGraphConnect -Parameters $parameters -MethodName $PSCmdlet.ParameterSetName
+    }
+
     Assert-WindowsDeviceLinkDelegatedContext
     if (-not $UseDeviceCode) {
         Write-Warning "If Windows asks whether to sign in to all apps, select 'No, this app only' to avoid registering this device in the signed-in tenant."
+        $result
     }
-    $result
 }

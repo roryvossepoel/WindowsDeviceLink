@@ -43,11 +43,23 @@ function Get-WindowsDeviceLinkAssociationCore {
             'Interactive'{if($TenantId){$connectParams.TenantId=$TenantId};if($ClientId){$connectParams.ClientId=$ClientId}}
 
         }
-        Connect-WindowsDeviceLink @connectParams|Out-Null;$sdkMode=$true;$context=Get-MgContext;if($context -and $context.TenantId){$TenantId=$context.TenantId}
+        Connect-WindowsDeviceLink @connectParams -ErrorAction Stop | Out-Null
+        $sdkMode = $true
+        $context = Get-MgContext
+        if ($context -and $context.TenantId) { $TenantId = $context.TenantId }
     }
 
     try {
         $graphReadParameters=@{};if($sdkMode){$graphReadParameters.SdkMode=$true}else{$graphReadParameters.AccessToken=$nativeAccessToken}
+
+        if ($Method -eq 'Interactive') {
+            # Scope recovery to this read, never to the enclosing operation.
+            $graphReadParameters.InteractiveSession = @{
+                Identity = Get-WindowsDeviceLinkLookupIdentity -Context $context
+                Parameters = $connectParams
+                Attempted = $false
+            }
+        }
 
         if($AssociationId){
             $uri="$baseUri/deviceManagement/tenantAssociatedDevices/$AssociationId"
@@ -66,7 +78,7 @@ function Get-WindowsDeviceLinkAssociationCore {
         ConvertTo-WindowsDeviceLinkAssociationResult -Record $records[0] -TenantId $TenantId -ExpectedSerialNumber $SerialNumber
     } catch {
         $statusCode=$null;try{$statusCode=[int]$_.Exception.Response.StatusCode}catch{}
-        if($null -eq $statusCode -and $_.Exception.Message -match '(?<!\d)404(?!\d)'){$statusCode=404}
+        if($null -eq $statusCode -and $_.Exception.Message -match '^(?:Microsoft Graph GET failed with )?HTTP(?:/[\d.]+)?\s+404\b'){$statusCode=404}
         if($AssociationId -and $statusCode -eq 404){Write-Information -InformationAction Continue -MessageData 'No Device Association record was found.';return}
         throw
     } finally {$nativeAccessToken=$null}

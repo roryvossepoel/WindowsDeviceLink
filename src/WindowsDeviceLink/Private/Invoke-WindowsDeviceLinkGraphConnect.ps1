@@ -11,7 +11,7 @@ function Invoke-WindowsDeviceLinkGraphConnect {
         if ($RequestScript) {
             return & $RequestScript $Parameters $MethodName
         }
-        Connect-MgGraph @Parameters
+        Connect-MgGraph @Parameters -ErrorAction Stop
     }
     catch {
         $detail = Protect-WindowsDeviceLinkSensitiveText -Text ([string]$_.Exception.Message) -SensitiveValue $SensitiveValue

@@ -1,5 +1,7 @@
 # DeviceLink Discover/Link research
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 This document records the research that led to device-side Device Association completion support in WindowsDeviceLink.
 
 ## Outcome

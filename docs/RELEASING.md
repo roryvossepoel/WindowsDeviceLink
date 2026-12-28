@@ -1,5 +1,7 @@
 # Releasing WindowsDeviceLink
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 WindowsDeviceLink uses a deliberately manual, release-driven publication process. A normal push to `main` must never publish a PowerShell Gallery package or create a GitHub release.
 
 ## Version source of truth
@@ -163,4 +165,3 @@ The GitHub release/tag is intentionally created before Gallery publication becau
 ## Signing roadmap
 
 WindowsDeviceLink is currently unsigned. The planned supply-chain improvement is public Authenticode signing, preferably through SignPath Foundation, followed by verification in the release pipeline. Once signing is implemented, repeat the WinPE `Install-Module` test without `-SkipPublisherCheck` and update `docs/INSTALLATION.md` based on the result.
-

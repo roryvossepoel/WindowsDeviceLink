@@ -1,5 +1,7 @@
 # Remove Device Association records
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 `Remove-WindowsDeviceLinkAssociation` removes a Windows Autopilot Device Preparation Device Association record from Microsoft Intune.
 
 The cmdlet targets the Device Association resource:

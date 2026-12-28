@@ -1,6 +1,9 @@
 # DeviceLink lifecycle repair model
 
-WindowsDeviceLink deliberately separates observation, planning, and mutation.
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
+Use a repair plan to decide what to inspect next. The plan reads the health
+assessment and leaves the device and tenant records unchanged.
 
 ## Public planning surface
 
@@ -8,7 +11,7 @@ WindowsDeviceLink deliberately separates observation, planning, and mutation.
 
 The planner never registers, removes, resets, or reboots a device.
 
-For tenant-aware planning, collect combined status first:
+For a tenant-aware plan, collect local and cloud status in the intended tenant.
 
 ```powershell
 Get-WindowsDeviceLinkStatus -Online -Method DeviceCode -TenantId '<tenant-id>' |
@@ -21,7 +24,7 @@ Get-WindowsDeviceLinkStatus -Online -Method DeviceCode -TenantId '<tenant-id>' |
 
 Health classification alone is never sufficient authorization for destructive lifecycle work.
 
-The planner therefore never sets any of these properties to `True`:
+The following flags always remain `False`.
 
 - `RequiresCloudDelete`
 - `RequiresFirmwareReset`
@@ -32,15 +35,17 @@ Unknown, unsupported, cloud-error, firmware-error, incomplete and lifecycle-mism
 
 ## Safe non-destructive states
 
-- `LocalOnly` -> `UseInitialize`; use the existing `Initialize-WindowsDeviceLink` path when preassociation is intended.
-- `Preassociated` -> `NoAction`.
-- `Associated` -> `NoAction`.
-- `LocalBaseIdentity` -> `NoLocalRepair`; tenant-side state was not checked.
-- `LocalCompleteFirmwareState` -> `CheckCloudState`; correlate with tenant state before lifecycle decisions.
+| Health state | Planner action | What to do |
+|---|---|---|
+| `LocalOnly` | `UseInitialize` | Use `Initialize-WindowsDeviceLink` only if you intend to pre-associate this device. |
+| `Preassociated` | `NoAction` | No repair is needed. |
+| `Associated` | `NoAction` | No repair is needed. |
+| `LocalBaseIdentity` | `NoLocalRepair` | The local identity is healthy. Cloud state is still unknown. |
+| `LocalCompleteFirmwareState` | `CheckCloudState` | Check the tenant record before making a lifecycle decision. |
 
 ## States that require investigation
 
-Examples include:
+Investigate the following states before taking any action.
 
 - `CloudUnknown`
 - `IncompleteFirmwareState`
@@ -54,17 +59,17 @@ These states must never trigger association removal or firmware reset solely bec
 
 ## Explicit destructive lifecycle workflow
 
-When an administrator intentionally wants to reinstall, regenerate identity, or move a device between tenants, use the existing explicit commands and verify every phase:
+Confirm the device, tenant and exact association record before making a change.
+If the lookup failed or the local and cloud states disagree, stop and investigate.
+Choose the procedure that matches the intended outcome.
 
-1. collect combined status and health;
-2. resolve and confirm the exact tenant association record;
-3. when intentional, remove that exact association with `Remove-WindowsDeviceLinkAssociation` and verify tenant-side absence;
-4. inspect local firmware state again;
-5. only when intentional, reset firmware with `Reset-WindowsDeviceLinkFirmwareState` using `-WhatIf` first;
-6. verify the expected clean firmware state;
-7. reboot only through an explicitly authorized administrator action;
-8. verify that Windows generated the expected new local identity after reboot;
-9. explicitly preassociate the new identity using `Initialize-WindowsDeviceLink` or `Register-WindowsDeviceLink`;
-10. verify the final tenant and local state.
+| Intention | Procedure |
+|---|---|
+| Offboard a [pre-associated device](OFFBOARDING.md#pre-associated-device) | Remove the tenant-side record and verify its absence. This step does not require a firmware reset. |
+| Offboard an [associated device](OFFBOARDING.md#associated-device) | End MDM enrollment. Preview the local reset with `-WhatIf`, clear and verify the DeviceLink UEFI state, then remove and verify the cloud record. |
+| [Move to another tenant](OFFBOARDING.md#tenant-move) | Choose the Direct or Backend procedure before removing anything. A Backend Move needs the existing source record to verify the transfer. |
+| Investigate a stale record in the same tenant | Recheck after the expected lifecycle or reboot. [Backend repair](AZURE-BACKEND.md#reconcile) is a separate, explicit operation that replaces the cloud record. |
 
-A future mutation orchestrator may automate selected phases only if it preserves these verification boundaries and never infers destructive intent from health classification alone.
+Only reboot when an administrator has authorized it. A reboot alone may leave
+the firmware empty. When preparing a device for reuse, verify the new local
+identity and the intended tenant association before proceeding.

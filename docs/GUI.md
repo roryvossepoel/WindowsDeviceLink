@@ -1,6 +1,11 @@
 # WindowsDeviceLink operator GUI
 
-`Show-WindowsDeviceLink` opens a compact operator dashboard for inspecting and managing Windows Autopilot device preparation Device Association.
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
+Use the dashboard to compare the local firmware with Intune before preparing,
+naming or offboarding a device.
+
+[Start](#start-the-gui) · [First lookup](#first-cloud-lookup) · [Select a tenant](#tenant-selection) · [HTTP 401](#http-401-after-interactive-sign-in) · [Assign a name](#assign-a-device-name) · [Actions](#actions)
 
 ## Start the GUI
 
@@ -104,6 +109,21 @@ Replace the placeholder only in your private script and keep the real key out of
 public repositories and logs. `ConvertTo-SecureString` does not encrypt the key stored
 in the script. Do not embed API keys in WinPE images; supply them at runtime through
 your controlled credential-delivery mechanism.
+
+## First cloud lookup
+
+1. Check **Device** and **Local association**. A base identity (`2/4`) alone tells
+   you nothing about records in Intune.
+2. In Direct mode, select the intended tenant if a selector is available and choose
+   **Sign in**. In Backend mode, wait for the startup lookup to finish.
+3. Check **Cloud association** and **Last checked**. To repeat the lookup, select
+   **Actions → Status → Refresh cloud**. **Refresh local** reads the device again.
+4. If the lookup failed, check **Activity** and [troubleshoot authentication](#authentication).
+   A successful empty result applies only to the tenants that were queried.
+
+A Windows VM with a serial number may support cloud lookup even if the native
+runtime cannot activate. A successful lookup on that VM does not validate
+device changes or CSV export.
 
 ## Authentication
 
@@ -412,4 +432,3 @@ sign-in and onboarding actions are hidden while Backend mode is active.
 The Activity pane shows the delegated command, authentication progress, important lifecycle phases, compact result fields and final status.
 
 Large nested status objects are intentionally omitted from the normal GUI activity view. Use the CLI diagnostics when complete object output is required.
-

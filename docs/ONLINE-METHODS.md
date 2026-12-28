@@ -1,35 +1,28 @@
 # Choosing an online method
 
-Starting with `0.4.4-preview1`, WindowsDeviceLink separates local DeviceLink identity from tenant-side Device Association operations.
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
 
-```text
-Get-WindowsDeviceLink
-    Local DeviceLink identity only
+Choose [Direct or Backend](TENANT-ASSIGNMENT-MODES.md) before connecting.
+If the goal is to check a device, start with a lookup.
 
-Get-WindowsDeviceLinkFirmwareState
-    Local UEFI / firmware state only
+| Goal | Command |
+|---|---|
+| Read the local identity | `Get-WindowsDeviceLink` |
+| Inspect only UEFI variables | `Get-WindowsDeviceLinkFirmwareState` |
+| Find the Intune record | [`Get-WindowsDeviceLinkAssociation`](#query-the-tenant-side-association) |
+| Compare the device and Intune | [`Get-WindowsDeviceLinkStatus -Online`](#combined-online-status) |
+| Create a tenant record | [`Register-WindowsDeviceLink`](#manual-pre-association) |
+| Prepare a device after checking its state | [`Initialize-WindowsDeviceLink`](#safe-initialization) |
+| Remove a tenant record | [`Remove-WindowsDeviceLinkAssociation`](OFFBOARDING.md) |
 
-Get-WindowsDeviceLinkAssociation
-    Read the tenant-side Intune Device Association
-
-Register-WindowsDeviceLink
-    Create the tenant-side Intune pre-association
-
-Remove-WindowsDeviceLinkAssociation
-    Remove the tenant-side Intune Device Association
-
-Get-WindowsDeviceLinkStatus -Online
-    Combine local diagnostics with tenant-side state
-
-Initialize-WindowsDeviceLink
-    Safely ensure a validated LocalOnly device is preassociated
-```
-
-`Get-WindowsDeviceLink -Online` has been removed. This is an intentional breaking preview change: local identity retrieval no longer changes meaning when a switch is supplied.
+Use `Get-WindowsDeviceLinkStatus -Online` in place of the old preview syntax
+`Get-WindowsDeviceLink -Online`.
 
 ## Authentication routes
 
-Both UI and CLI support the same decision:
+In Direct mode the operator needs delegated `DeviceManagementServiceConfig.ReadWrite.All`
+and sufficient Intune rights in the selected tenant. The same choice applies in
+the [dashboard](GUI.md#authentication) and PowerShell.
 
 | Route | Intended use | Authentication |
 |---|---|---|
@@ -50,6 +43,18 @@ context determines the tenant. Specify it to intentionally target a tenant. Oper
 must authenticate in each target tenant; a tenant catalog does not grant permission.
 Native DeviceCode uses the `organizations` authority by default and reads token tenant
 metadata for result correlation.
+
+### Interactive and device code sign-in
+
+If a role requires activation, activate it before signing in. A valid Graph
+session alone does not establish access to Intune. See [HTTP 401 after
+Interactive sign-in](GUI.md#http-401-after-interactive-sign-in) for the
+conditions under which the module can repeat a failed lookup.
+
+`Connect-WindowsDeviceLink -UseDeviceCode` opens a Microsoft Graph PowerShell
+SDK session and shows the SDK prompt. Device Association lookups with
+`-Method DeviceCode` use the module’s native flow. A successful SDK sign-in
+does not replace the native prompt. Treat each device code as confidential.
 
 ## DeviceCode client ID
 

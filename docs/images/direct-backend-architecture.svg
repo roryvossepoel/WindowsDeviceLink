@@ -1,34 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="820" viewBox="0 0 1440 820" role="img" aria-labelledby="title description">
-  <title id="title">WindowsDeviceLink Direct and Backend modes</title>
-  <desc id="description">WindowsDeviceLink includes an operator GUI and PowerShell commands. Both can use Direct mode with explicit tenant sign-in or Backend mode through a Function App, one Entra app registration, cross-tenant lookup and reconciliation.</desc>
-  <defs>
-    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7faff"/><stop offset="1" stop-color="#eef4fb"/></linearGradient>
-    <filter id="shadow" x="-15%" y="-15%" width="130%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#172b4d" flood-opacity="0.13"/></filter>
-    <marker id="arrowBlue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L9,5 L0,10 Z" fill="#3976b9"/></marker>
-    <marker id="arrowPurple" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L9,5 L0,10 Z" fill="#7b55a4"/></marker>
-    <style>
-      .title { font: 700 34px 'Segoe UI', Arial, sans-serif; fill: #172b4d; }.subtitle { font: 400 18px 'Segoe UI', Arial, sans-serif; fill: #536579; }
-      .section { font: 700 20px 'Segoe UI', Arial, sans-serif; fill: #172b4d; }.boxTitle { font: 700 20px 'Segoe UI', Arial, sans-serif; fill: #172b4d; }.boxText { font: 400 16px 'Segoe UI', Arial, sans-serif; fill: #536579; }.small { font: 400 15px 'Segoe UI', Arial, sans-serif; fill: #536579; }
-      .whiteTitle { font: 700 23px 'Segoe UI', Arial, sans-serif; fill: white; }.whiteText { font: 400 16px 'Segoe UI', Arial, sans-serif; fill: #eaf3ff; }.action { font: 700 14px 'Segoe UI', Arial, sans-serif; fill: white; letter-spacing: .4px; }
-    </style>
-  </defs>
-  <rect width="1440" height="820" rx="24" fill="url(#background)"/>
-  <text x="720" y="52" text-anchor="middle" class="title">One product, two tenant-access modes</text><text x="720" y="83" text-anchor="middle" class="subtitle">GUI and PowerShell share the same WindowsDeviceLink lifecycle and safety controls</text>
-  <g filter="url(#shadow)"><rect x="400" y="112" width="640" height="162" rx="20" fill="#233b5f"/></g>
-  <text x="720" y="151" text-anchor="middle" class="whiteTitle">WindowsDeviceLink</text><text x="720" y="177" text-anchor="middle" class="whiteText">The product and validated lifecycle engine</text>
-  <rect x="455" y="202" width="250" height="48" rx="13" fill="#36577f" stroke="#769bc7"/><rect x="735" y="202" width="250" height="48" rx="13" fill="#36577f" stroke="#769bc7"/>
-  <text x="580" y="232" text-anchor="middle" class="whiteTitle" style="font-size:17px">Operator GUI</text><text x="860" y="232" text-anchor="middle" class="whiteTitle" style="font-size:17px">PowerShell commands</text>
-  <path d="M720 274 V314" fill="none" stroke="#233b5f" stroke-width="3"/><circle cx="720" cy="314" r="5" fill="#233b5f"/><path d="M720 314 H355 V347" fill="none" stroke="#3976b9" stroke-width="3" marker-end="url(#arrowBlue)"/><path d="M720 314 H1085 V347" fill="none" stroke="#7b55a4" stroke-width="3" marker-end="url(#arrowPurple)"/>
-  <g filter="url(#shadow)"><rect x="60" y="350" width="590" height="410" rx="20" fill="white" stroke="#8ebce9"/><rect x="790" y="350" width="590" height="410" rx="20" fill="white" stroke="#b69ad2"/></g>
-  <text x="355" y="391" text-anchor="middle" class="section">Direct mode</text><text x="355" y="418" text-anchor="middle" class="boxText">Multiple tenants through explicit operator context</text>
-  <rect x="105" y="452" width="500" height="72" rx="15" fill="#e7f2ff"/><text x="355" y="480" text-anchor="middle" class="boxTitle">Select a target tenant</text><text x="355" y="505" text-anchor="middle" class="boxText">Interactive or DeviceCode sign-in</text>
-  <path d="M355 524 V554" fill="none" stroke="#3976b9" stroke-width="3" marker-end="url(#arrowBlue)"/><rect x="105" y="558" width="500" height="72" rx="15" fill="#eef5fc"/><text x="355" y="586" text-anchor="middle" class="boxTitle">Operate in the selected tenant</text><text x="355" y="611" text-anchor="middle" class="boxText">Lookup • New • Remove</text>
-  <path d="M355 630 V660" fill="none" stroke="#3976b9" stroke-width="3" marker-end="url(#arrowBlue)"/><rect x="105" y="664" width="500" height="48" rx="15" fill="#f7faff" stroke="#c8d7e7"/><text x="355" y="694" text-anchor="middle" class="boxText">Sign out and sign in again to switch tenants</text>
-  <text x="1085" y="391" text-anchor="middle" class="section">Backend mode — recommended</text><text x="1085" y="418" text-anchor="middle" class="boxText">Central lookup, reconciliation and unattended operation</text>
-  <rect x="835" y="448" width="500" height="58" rx="15" fill="#f3edfa"/><text x="1085" y="483" text-anchor="middle" class="boxTitle">Function App API</text>
-  <path d="M1085 506 V529" fill="none" stroke="#7b55a4" stroke-width="3" marker-end="url(#arrowPurple)"/><rect x="835" y="533" width="500" height="67" rx="15" fill="#f7f3fb"/><text x="1085" y="560" text-anchor="middle" class="boxTitle">One Entra app registration</text><text x="1085" y="584" text-anchor="middle" class="boxText">Consent in one or multiple configured tenants</text>
-  <path d="M1085 600 V623" fill="none" stroke="#7b55a4" stroke-width="3" marker-end="url(#arrowPurple)"/><rect x="835" y="627" width="500" height="72" rx="15" fill="#ede5f6"/><text x="1085" y="655" text-anchor="middle" class="boxTitle">Lookup + reconcile</text><text x="1085" y="680" text-anchor="middle" class="boxText">Determine the action and tenant automatically</text>
-  <rect x="840" y="716" width="68" height="30" rx="15" fill="#3976b9"/><rect x="916" y="716" width="76" height="30" rx="15" fill="#6d879f"/><rect x="1000" y="716" width="68" height="30" rx="15" fill="#8b62b3"/><rect x="1076" y="716" width="76" height="30" rx="15" fill="#9b72bf"/><rect x="1160" y="716" width="88" height="30" rx="15" fill="#d47a3d"/><rect x="1256" y="716" width="70" height="30" rx="15" fill="#338567"/>
-  <text x="874" y="737" text-anchor="middle" class="action">NEW</text><text x="954" y="737" text-anchor="middle" class="action">NO-OP</text><text x="1034" y="737" text-anchor="middle" class="action">MOVE</text><text x="1114" y="737" text-anchor="middle" class="action">REPAIR</text><text x="1204" y="737" text-anchor="middle" class="action">REMOVE</text><text x="1291" y="737" text-anchor="middle" class="action">VERIFY</text>
-  <text x="720" y="800" text-anchor="middle" class="small">Deployment automation and OEM or reseller preparation use the WindowsDeviceLink PowerShell interface, normally with Backend mode.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="472" viewBox="0 0 1200 472" role="img" aria-labelledby="title description">
+  <title id="title">How Direct and Backend reach Intune</title>
+  <desc id="description">Direct uses operator sign-in to query one selected tenant through Microsoft Graph. Backend uses a Function API key to reach an Azure Function. It queries all configured tenants with app credentials held in Azure.</desc>
+  <rect x="1" y="1" width="1198" height="470" rx="24" fill="#F6F8FB" stroke="#CAD6E2" stroke-width="2"/>
+  <rect x="31" y="31" width="1138" height="190" rx="16" fill="#FFF" stroke="#CED9E4"/>
+  <rect x="31" y="251" width="1138" height="190" rx="16" fill="#1D344E"/>
+  <g stroke="#CA9937" stroke-width="4" stroke-linecap="round" fill="none">
+    <path d="M344 126h60m-12-12 12 12-12 12M773 126h60m-12-12 12 12-12 12"/>
+    <path d="M344 346h60m-12-12 12 12-12 12M773 346h60m-12-12 12 12-12 12"/>
+  </g>
+  <g text-anchor="middle" font-family="'Segoe UI', Arial, 'Liberation Sans', sans-serif">
+    <g fill="#1D344E" font-size="28" font-weight="700">
+      <text x="187" y="100">Direct</text>
+      <text x="589" y="100">Microsoft Graph</text>
+      <text x="996" y="100">Selected tenant</text>
+    </g>
+    <g fill="#425971" font-size="23">
+      <text x="187" y="143">Sign in with an</text><text x="187" y="174">operator account.</text>
+      <text x="589" y="143">Use delegated access</text><text x="589" y="174">for that operator.</text>
+      <text x="996" y="143">Check this tenant</text><text x="996" y="174">for a device record.</text>
+    </g>
+    <g fill="#FFF" font-size="28" font-weight="700">
+      <text x="187" y="320">Backend</text>
+      <text x="589" y="320">Azure Function</text>
+      <text x="996" y="320">Tenant catalog</text>
+    </g>
+    <g fill="#D5E2EF" font-size="23">
+      <text x="187" y="363">Supply a Function</text><text x="187" y="394">API key at runtime.</text>
+      <text x="589" y="363">Call Graph with app</text><text x="589" y="394">credentials in Azure.</text>
+      <text x="996" y="363">Check all configured</text><text x="996" y="394">tenants before acting.</text>
+    </g>
+  </g>
 </svg>

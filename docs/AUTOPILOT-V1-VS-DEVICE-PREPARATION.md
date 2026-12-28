@@ -1,5 +1,7 @@
 # Windows Autopilot vs Windows Autopilot device preparation
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 This page explains the practical differences between **classic Windows Autopilot** (often called "Autopilot v1") and **Windows Autopilot device preparation**, with special attention to the newer **Device Association** model used by WindowsDeviceLink.
 
 > [!NOTE]

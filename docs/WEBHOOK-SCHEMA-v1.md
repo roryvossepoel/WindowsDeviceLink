@@ -1,5 +1,7 @@
 # WindowsDeviceLink webhook schema v1
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 This document defines the schema contract used by `Register-WindowsDeviceLink -Method Webhook`.
 
 ## Compatibility policy

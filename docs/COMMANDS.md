@@ -1,37 +1,100 @@
 # WindowsDeviceLink command reference
 
-Windows PowerShell can show the current syntax and parameter help directly:
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
+The module exports 23 commands. See the [FAQ](FAQ.md) for examples.
+Check your installed version's syntax in Windows PowerShell 5.1.
 
 ```powershell
 Get-Command -Module WindowsDeviceLink
+Get-Command Set-WindowsDeviceLinkTenant -Syntax
 Get-Help Show-WindowsDeviceLink -Full
 ```
 
-| Command | Purpose |
-|---|---|
-| `Complete-WindowsDeviceLinkAssociation` | Guardedly complete a preassociated DeviceLink on the local device and verify the resulting firmware/JWT state. |
-| `Connect-WindowsDeviceLink` | Delegated Microsoft Graph sign-in using Interactive or DeviceCode authentication. |
-| `Export-WindowsDeviceLinkCsv` | Export an existing DeviceLink object using the Windows CSV API. |
-| `Get-WindowsDeviceLink` | Obtain the local DeviceLink identity and optionally export it. |
-| `Get-WindowsDeviceLinkAssociation` | Query a tenant-side Intune Device Association by serial number or association ID. |
-| `Get-WindowsDeviceLinkBackendTenant` | Read the authenticated Function backend tenant catalog. |
-| `Get-WindowsDeviceLinkFirmwareState` | Read safe firmware metadata and the validated timestamp. |
-| `Get-WindowsDeviceLinkLocalAssociation` | Correlate the local identity with registry and Association JWT tenant hints without cloud access. |
-| `Get-WindowsDeviceLinkRepairPlan` | Return a non-destructive repair recommendation for the observed lifecycle state. |
-| `Get-WindowsDeviceLinkStatus` | Combine runtime, identity, firmware and optional tenant-side diagnostics. |
-| `Initialize-WindowsDeviceLink` | Safely initialize pre-association and optionally complete association with explicit `-Associate`. |
-| `Register-WindowsDeviceLink` | Explicitly create a tenant-side pre-association directly or through the WindowsDeviceLink webhook; optional `-DeviceName` on both routes. |
-| `Remove-WindowsDeviceLinkAssociation` | Remove a tenant-side Device Association record. |
-| `Reset-WindowsDeviceLinkFirmwareState` | Reset and immediately verify local DeviceLink UEFI identity state. |
-| `Set-WindowsDeviceLinkDeviceName` | Assign and verify a name on an explicitly selected pre-associated record through Direct or Backend mode. |
-| `Set-WindowsDeviceLinkTenant` | Apply New/no-op in Direct mode or New/no-op/verified Move in Backend mode; optional `-DeviceName` in either mode. |
-| `Show-WindowsDeviceLink` | Open the Windows 11 or WinPE operator GUI. Native completion remains disabled in WinPE. |
-| `Test-WindowsDeviceLinkAssociationJwt` | Validate local association JWT structure, time and identity correlation without exposing the raw JWT. |
-| `Test-WindowsDeviceLinkDiscovery` | Perform read-only native DeviceLink association discovery. |
-| `Test-WindowsDeviceLinkHealth` | Non-destructively classify status into machine-readable lifecycle and health states. |
-| `Test-WindowsDeviceLinkPreflight` | Assess runtime, firmware, TPM, Secure Boot and DeviceLink prerequisites. |
-| `Test-WindowsDeviceLinkRuntime` | Validate an administrator-supplied runtime DLL without changing state. |
-| `Test-WindowsDeviceLinkSupport` | Validate runtime, architecture and DeviceLink activation. |
+[Check support](#check-support) · [Connect](#connect-and-open-the-gui) · [Inspect](#inspect-a-device-or-tenant) · [Diagnose](#diagnose-an-association) · [Assign](#assign-and-complete) · [Offboard](#offboard-a-device)
 
-See the [FAQ](FAQ.md) for task-oriented examples and safe lifecycle guidance.
+## Check support
 
+| Command | When to use it |
+| --- | --- |
+| `Test-WindowsDeviceLinkSupport` | Check architecture and runtime activation. Read `Reason` if `Supported` is false. |
+| `Test-WindowsDeviceLinkRuntime` | Pass a runtime DLL with `-DllPath` to check version, architecture, signature status and activation. |
+| `Test-WindowsDeviceLinkPreflight` | Check elevation, firmware access, TPM, Secure Boot, runtime and identity before completion. |
+
+## Connect and open the GUI
+
+| Command | When to use it |
+| --- | --- |
+| `Show-WindowsDeviceLink` | Open the [operator dashboard](GUI.md) as administrator. Direct sign-in defaults to `Interactive` on Windows 11 and `DeviceCode` in AMD64 WinPE. |
+| `Connect-WindowsDeviceLink` | Sign in to Microsoft Graph with delegated permissions. Use `-UseDeviceCode` for the Graph SDK device-code prompt. |
+| `Get-WindowsDeviceLinkBackendTenant` | List tenants and capabilities from your [Azure Function](AZURE-BACKEND.md) using `-BackendUri` and a `SecureString` key. |
+
+## Inspect a device or tenant
+
+| Command | When to use it |
+| --- | --- |
+| `Get-WindowsDeviceLinkFirmwareState` | Inspect the four DeviceLink UEFI variables and creation timestamp. |
+| `Get-WindowsDeviceLink` | Retrieve the local identity. Add `-OutputDirectory` to save a Windows-generated CSV. |
+| `Export-WindowsDeviceLinkCsv` | Pipe in a DeviceLink object to export a CSV. Supply a folder for `-DestinationPath`. |
+| `Get-WindowsDeviceLinkLocalAssociation` | Compare registry and JWT tenant hints for the current identity offline. Check `ConflictDetected`. |
+| `Get-WindowsDeviceLinkStatus` | Inspect runtime, identity and firmware. Add `-Online -Method Interactive` for Direct lookup or supply the Backend URI and key. |
+| `Get-WindowsDeviceLinkAssociation` | Look up one Direct tenant record by either `-SerialNumber` or `-AssociationId`. Specify `-Method Interactive` or `-Method DeviceCode`. |
+
+> [!NOTE]
+> Windows can create a base identity when a command retrieves it. After a
+> reset, verify `0/4` with `Get-WindowsDeviceLinkFirmwareState` before you
+> run status, preflight or another command that requests the identity.
+
+## Diagnose an association
+
+| Command | When to use it |
+| --- | --- |
+| `Test-WindowsDeviceLinkHealth` | Classify a status object. Without pipeline input, the command collects local status only. |
+| `Get-WindowsDeviceLinkRepairPlan` | Turn a health assessment into a [repair recommendation](LIFECYCLE-REPAIR.md) without applying changes. |
+| `Test-WindowsDeviceLinkAssociationJwt` | Check token structure, time and identity claims without exposing the token. Signature verification is unavailable. |
+| `Test-WindowsDeviceLinkDiscovery` | Test network discovery on Windows 11 without starting configuration. |
+
+To include the signed-in tenant in a repair plan, run the following pipeline.
+
+```powershell
+Get-WindowsDeviceLinkStatus -Online -Method Interactive |
+    Test-WindowsDeviceLinkHealth |
+    Get-WindowsDeviceLinkRepairPlan |
+    Format-List *
+```
+
+## Assign and complete
+
+Choose **one** of the first three commands for pre-association. All three
+accept an optional [`-DeviceName`](ASSIGNED-DEVICE-NAME-PLAN.md).
+Review the [assignment modes](TENANT-ASSIGNMENT-MODES.md) before a move.
+
+| Command | Effect |
+| --- | --- |
+| `Set-WindowsDeviceLinkTenant` | Direct checks one tenant and creates a missing pre-association when eligible. Backend searches the catalog and can create, retain, move or explicitly repair a record. |
+| `Initialize-WindowsDeviceLink` | Register a verified `LocalOnly` device. Add `-Associate` to complete on Windows 11. The initializer blocks implicit tenant moves. |
+| `Register-WindowsDeviceLink` | Pipe in a DeviceLink object to create a pre-association through Direct sign-in or `-Method Webhook`. |
+| `Set-WindowsDeviceLinkDeviceName` | Set and verify the assigned name on an eligible pre-associated record. Supply its association ID and target tenant. Backend also requires the serial number. |
+| `Complete-WindowsDeviceLinkAssociation` | On supported Windows 11, complete an existing pre-association and verify the local firmware and JWT. In [WinPE](WINPE-WORKFLOW.md), leave completion to Windows during OOBE. |
+
+> [!WARNING]
+> With `Set-WindowsDeviceLinkTenant`, Backend **New** and **Move** replace
+> the local identity. **Move** also removes the source record. A same-tenant
+> **Repair** replaces the cloud record using the current identity. Preview
+> the decision with `-WhatIf` and verify the device and tenants first.
+
+## Offboard a device
+
+Follow the [offboarding guide](OFFBOARDING.md) for the current state.
+For an associated device, end MDM enrollment, clear and verify local state,
+then remove the cloud record. For a pre-associated device, cloud removal is
+sufficient. Use `-WhatIf` to preview either command and `-Confirm` to request
+a prompt before the change.
+
+| Command | Effect |
+| --- | --- |
+| `Remove-WindowsDeviceLinkAssociation` | Delete the tenant record. Direct accepts a serial number or association ID. Backend resolves the source by serial number. Omitting the target uses the local serial number. |
+| `Reset-WindowsDeviceLinkFirmwareState` | Remove and verify the local DeviceLink UEFI variables. Use `-PassThru` to inspect the result. The tenant record remains in place. |
+
+Classic Autopilot registration, Intune managed-device records and Entra
+device objects have separate lifecycles.

@@ -1,5 +1,7 @@
 # Direct configuration
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 One `-Configuration` parameter accepts a local JSON file, an absolute HTTPS URL, or
 inline JSON text. It is data only: scriptblocks and PowerShell expressions are not executed.
 The same versioned schema and validation apply to all three sources.

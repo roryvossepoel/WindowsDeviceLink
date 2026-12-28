@@ -1,105 +1,75 @@
 # Multitenant backend app registration
 
-This document applies to the WindowsDeviceLink Azure Function backend when it uses an App Registration for app-only Microsoft Graph authentication, especially for **multi-tenant** routing.
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
+Use this guide for app-only Microsoft Graph access from the Azure Function.
+For operator sign-in on a device, see [Direct authentication](ONLINE-METHODS.md#authentication-routes).
 
 ## Recommended application design
 
-Create one application in the backend/home tenant with:
+To share one app across tenants, register it in the backend's home tenant.
+For **Supported account types**, choose **Accounts in any organizational
+directory** (multitenant). Record the application (client) ID and home
+tenant ID. The client ID identifies the app. It grants no access by itself.
 
-```text
-Supported account types:
-Accounts in any organizational directory
-(multitenant)
-```
-
-Record:
-
-- Application (client) ID;
-- home tenant ID.
-
-The client ID is an identifier and is not secret.
+The backend also supports a [separate application profile per tenant](BACKEND-CONFIGURATION.md).
 
 ## Microsoft Graph permission
 
-Add:
-
-```text
-Microsoft Graph
-Application permission
-DeviceManagementServiceConfig.ReadWrite.All
-```
-
-This is an **application** permission, not delegated permission.
-
-Admin consent is required in every tenant in which this application will create Device Associations.
+Add `DeviceManagementServiceConfig.ReadWrite.All` under **Microsoft Graph** →
+**Application permissions**. An administrator must grant consent in each
+target tenant. Direct mode uses delegated permissions and a signed-in operator.
 
 ## Credential
 
-For App Registration-based authentication, certificate-based client credentials are preferred over client secrets.
+Prefer a certificate for Graph authentication. [Deploying the Function ZIP](AZURE-BACKEND.md#deployment-status)
+updates code only. Configure the credentials and Key Vault references separately.
+Keep private keys, passwords and client secrets out of the repository, configuration
+JSON and client devices.
 
 ### Preferred for App Registration: certificate
 
-Create a certificate whose private key is controlled by the backend operator.
+Use a certificate with an RSA private key controlled by the backend operator.
+In **App registrations**, select the backend app and upload the public certificate
+under **Certificates & secrets** → **Certificates**.
 
-Upload the public certificate to:
-
-```text
-App registrations
--> <WindowsDeviceLink backend app>
--> Certificates & secrets
--> Certificates
-```
-
-The Function deployment expects the PFX as a secure deployment parameter and stores it in Key Vault. The application setting receives only a Key Vault reference.
-
-The private key must never be committed to GitHub.
+Store the base64-encoded PFX in Key Vault and configure the corresponding
+Function App setting as a Key Vault reference. If the PFX has a password,
+use a separate protected setting for it. The Function needs access to resolve
+these references. Never commit the private key to GitHub.
 
 ### Fallback: client secret
 
-Client-secret authentication is supported by the Function receiver for environments that cannot yet use a certificate.
-
-It should be treated as a fallback because secrets:
-
-- have a copyable plaintext value at creation time;
-- require rotation;
-- are easier to leak than a well-controlled certificate private key.
-
-The deployment stores the secret in Key Vault.
+If a certificate is impractical, configure a client secret through a Key Vault
+reference. Protect the plaintext value at creation and plan for rotation.
+With the original fixed settings, a configured certificate takes precedence.
+A certificate error stops authentication even if a secret is also present.
 
 ## Why the app is multitenant
 
-A single backend can route requests to multiple managed tenants.
+1. An administrator [grants consent](MULTITENANT-CONSENT.md) in each target tenant.
+2. Entra represents the shared application in that tenant as an enterprise application (service principal).
+3. The Function checks the requested tenant against its configured tenant list and requests a token for that tenant using the shared app credentials.
+4. Graph evaluates the application permission granted in that tenant.
 
-For each target tenant:
-
-1. an administrator grants tenant-wide consent;
-2. Entra creates a local service principal / Enterprise Application for the multitenant application;
-3. the backend requests a token from that target tenant using the same application/client ID and credential;
-4. Microsoft Graph evaluates the application permission granted in that target tenant.
-
-The Function additionally uses the explicit tenant list in its backend configuration and rejects unknown tenant IDs before authentication.
+Consent alone does not add a tenant to the backend's allowed list.
 
 ## Same-tenant Managed Identity
 
-Azure Automation can use its system-assigned Managed Identity when the target tenant is the same tenant that owns the Automation Account identity and that identity has the required Graph application role.
-
-For that same-tenant scenario, Managed Identity is preferred over both certificate and client secret because no application credential needs to be stored or rotated by the backend operator.
-
-Managed Identity is not the general cross-tenant solution. For cross-tenant routing, use the multitenant App Registration with certificate authentication.
-
-The Azure Function reference implementation currently uses its Managed Identity for Key Vault access only; Graph authentication uses the App Registration.
+The reference deployment uses the Function's managed identity to access
+Key Vault. The supplied Function authenticates to Microsoft Graph with the
+configured app registration, including for a single tenant. Using a managed
+identity for Graph would require a change to the Function implementation.
 
 ## Required backend values
 
-The Function backend requires:
+Set `WINDOWSDEVICELINK_API_KEY` for client requests. Configure Graph access
+using one of the following options.
 
-```text
-WINDOWSDEVICELINK_API_KEY
-WINDOWSDEVICELINK_CONFIGURATION_JSON
-```
+| Configuration | How the Function selects a credential |
+|---|---|
+| [Existing fixed settings](BACKEND-CONFIGURATION.md#existing-deployments) | When `WINDOWSDEVICELINK_CONFIGURATION_JSON` is absent, the Function uses the configured tenant list, client ID and certificate or client secret. |
+| [Structured JSON](BACKEND-CONFIGURATION.md) | When the setting is present, it maps tenants to authentication profiles. Each profile names the app setting that holds the credential. Empty or invalid JSON stops configuration loading. |
 
-The backend JSON maps tenants to authentication profiles. Each profile references a
-Key Vault-backed Function App setting containing its certificate or client secret. See
-[BACKEND-CONFIGURATION.md](BACKEND-CONFIGURATION.md).
-
-See [MULTITENANT-CONSENT.md](MULTITENANT-CONSENT.md) for tenant onboarding.
+Existing deployments can keep their fixed settings. The client API key and
+the Graph app credential serve separate purposes.

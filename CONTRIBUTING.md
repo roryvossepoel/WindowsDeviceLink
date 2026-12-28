@@ -1,7 +1,15 @@
 # Contributing to WindowsDeviceLink
 
-Thank you for helping improve WindowsDeviceLink. Contributions can include bug reports,
-documentation corrections, test coverage and focused code changes.
+[WindowsDeviceLink](README.md) / [Documentation](docs/README.md) / Contributing
+
+| Change | Where to start | What to verify |
+|---|---|---|
+| A guide or example | [Documentation index](docs/README.md) | Local links, anchors and example parameters |
+| A PowerShell command or the GUI | [Module source](src/WindowsDeviceLink/) | Public contract, relevant behavior and [operator checks](TESTING.md) |
+| The Azure Function | [Function source](function-app/) | Authentication, tenant isolation and mocked requests |
+| A reproducible issue | [Support](SUPPORT.md) | Include only sanitized steps and output |
+
+[Open an issue](https://github.com/roryvossepoel/WindowsDeviceLink/issues/new/choose) · [Report a vulnerability privately](SECURITY.md) · [View CI](https://github.com/roryvossepoel/WindowsDeviceLink/actions/workflows/ci.yml)
 
 ## Before you start
 
@@ -15,7 +23,7 @@ documentation corrections, test coverage and focused code changes.
 WindowsDeviceLink handles security-sensitive device and tenant information. Never commit
 or paste live:
 
-- API keys, access or refresh tokens, client secrets, certificates or private keys;
+- API keys, device codes, access or refresh tokens, client secrets, certificates or private keys;
 - tenant IDs, app IDs, serial numbers, SMBIOS UUIDs, Link IDs or association IDs;
 - DeviceLink payloads, association JWTs or unredacted diagnostic exports;
 - production Function App URLs, configuration files or logs containing customer data.

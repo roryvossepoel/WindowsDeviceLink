@@ -1,5 +1,7 @@
 # Multitenant Device Association lookup
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 > [!IMPORTANT]
 > Tenant-wide lookup is now a **fallback and verification path**, not the preferred way to discover the source tenant on the local device. When WindowsDeviceLink can read local DeviceLink association metadata, use `Get-WindowsDeviceLinkLocalAssociation` first.
 
@@ -201,4 +203,3 @@ A UI or provisioning workflow can use this endpoint to pre-populate the current/
 That earlier lookup is advisory only. `POST /api/devicelink/reconcile` performs its own fresh lookup before any state-changing operation so stale form data cannot directly trigger deletion from the wrong tenant.
 
 See [RECONCILE-SCHEMA-v1.md](RECONCILE-SCHEMA-v1.md).
-

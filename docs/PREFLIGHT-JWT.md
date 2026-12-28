@@ -1,5 +1,7 @@
 # DeviceLink preflight and Association JWT validation
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 This document describes the read-only readiness and local Association JWT validation model.
 
 ## Test-WindowsDeviceLinkPreflight

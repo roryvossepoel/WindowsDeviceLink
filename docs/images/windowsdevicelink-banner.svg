@@ -1,64 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-labelledby="title desc">
-  <title id="title">WindowsDeviceLink — Device Association before OOBE and beyond</title>
-  <desc id="desc">Prepare Device Association in Windows PE or Windows 11, use the operator GUI or PowerShell automation, and manage multitenant New, Move and Remove operations through the optional backend.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="304" viewBox="0 0 1280 304" role="img" aria-labelledby="title description">
+  <title id="title">WindowsDeviceLink</title>
+  <desc id="description">Device Association for Windows Autopilot. The WindowsDeviceLink mark joins two white links with a gold bar.</desc>
   <defs>
-    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f7faff"/>
-      <stop offset="1" stop-color="#eef4fb"/>
+    <linearGradient id="navy" x2="1" y2=".38">
+      <stop stop-color="#102338"/>
+      <stop offset=".7" stop-color="#1D344E"/>
+      <stop offset="1" stop-color="#254461"/>
     </linearGradient>
+    <linearGradient id="wire">
+      <stop stop-color="#CA9937" stop-opacity="0"/>
+      <stop offset=".68" stop-color="#F7D989"/>
+      <stop offset="1" stop-color="#CA9937"/>
+    </linearGradient>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="24" height="24">
+      <circle cx="12" cy="12" r="1.2" fill="#abc7df" opacity=".22"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1280" height="304" rx="26"/></clipPath>
   </defs>
-  <style>
-    text { font-family: 'Segoe UI', Arial, sans-serif; }
-    .brand { font-size: 28px; font-weight: 700; fill: #203e60; }
-    .headline { font-size: 50px; font-weight: 700; fill: #172b42; }
-    .headlineAccent { font-size: 44px; font-weight: 700; fill: #3976b9; }
-    .body { font-size: 22px; fill: #425c75; }
-    .label { font-size: 17px; font-weight: 600; fill: #172b42; }
-    .small { font-size: 15px; fill: #425c75; }
-    .icon { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }
-  </style>
-
-  <rect x="1" y="1" width="1198" height="398" rx="20" fill="url(#background)" stroke="#cad6e3"/>
-  <rect x="56" y="54" width="5" height="28" rx="2.5" fill="#3976b9"/>
-  <text x="76" y="78" class="brand">WindowsDeviceLink</text>
-
-  <text x="56" y="155" class="headline">Device Association.</text>
-  <text x="56" y="215" class="headlineAccent">Before OOBE and beyond.</text>
-  <text x="58" y="282" class="body">Prepare in Windows PE or Windows 11.</text>
-  <text x="58" y="316" class="body">Onboard, move and offboard across Intune tenants.</text>
-
-  <!-- Capability summary; the detailed lifecycle is shown separately in the README. -->
-  <g transform="translate(724 66)">
-    <rect width="420" height="268" rx="18" fill="#e5edf7"/>
-
-    <rect x="20" y="20" width="180" height="132" rx="12" fill="#e7f2ff" stroke="#8ebce9"/>
-    <g class="icon" stroke="#3976b9" transform="translate(82 35)">
-      <rect x="0" y="0" width="56" height="42" rx="7"/>
-      <path d="M18 50 H38 M28 42 V50"/>
-      <path d="M17 21 L25 29 L40 14"/>
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="304" fill="url(#navy)"/>
+    <path d="M922 0H1280V304H1020Z" fill="url(#grid)" opacity=".8"/>
+    <g fill="none" stroke="#92bbd9" stroke-width="1.6" opacity=".3">
+      <path d="M840 338H949Q1010 338 1058 290L1308 40"/>
+      <path d="M773 322H933Q994 322 1042 274L1322 -6"/>
+      <path d="M760 306H917Q978 306 1026 258L1300 -16"/>
+      <path d="M746 290H901Q962 290 1010 242L1276 -24"/>
+      <path d="M797 274H885Q946 274 994 226L1254 -34"/>
+      <path d="M868 258H869Q930 258 978 210L1223 -35"/>
+      <path d="M1080 330L1330 80M1112 330L1330 112M1144 330L1330 144M1176 330L1330 176M1208 330L1330 208"/>
     </g>
-    <text x="110" y="113" text-anchor="middle" class="label">Windows PE + 11</text>
-    <text x="110" y="136" text-anchor="middle" class="small">Pre-association</text>
-
-    <rect x="220" y="20" width="180" height="132" rx="12" fill="#eaf7f1" stroke="#8fc8b2"/>
-    <g class="icon" stroke="#338567" transform="translate(282 35)">
-      <rect x="0" y="0" width="56" height="42" rx="7"/>
-      <path d="M0 13 H56"/>
-      <path d="M10 7 H11 M18 7 H19"/>
-      <path d="M13 23 L21 29 L13 35 M28 35 H42"/>
+    <path d="M738 290H901Q962 290 1010 242L1276 -24" stroke="url(#wire)" stroke-width="4" fill="none"/>
+    <circle cx="1110" cy="142" r="17" stroke="#CA9937" stroke-width="2" fill="#1D344E"/>
+    <circle cx="1110" cy="142" r="7" fill="#F6CD74"/>
+    <circle cx="1162" cy="154" r="5" fill="#B5CCE0"/>
+    <circle cx="1193" cy="217" r="5" fill="#CA9937"/>
+    <circle cx="1035" cy="153" r="5" fill="#B5CCE0"/>
+    <g transform="translate(68 62) scale(.703125)">
+      <rect width="256" height="256" rx="48" fill="#1D344E" stroke="#425D78" stroke-width="2"/>
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="28">
+        <path d="M111 76H83a47 47 0 0 0 0 94h28" stroke="#FFF"/>
+        <path d="M145 86h28a47 47 0 0 1 0 94h-28" stroke="#FFF"/>
+        <path d="M91 128h74" stroke="#CA9937"/>
+      </g>
     </g>
-    <text x="310" y="113" text-anchor="middle" class="label">GUI + PowerShell</text>
-    <text x="310" y="136" text-anchor="middle" class="small">Operator or automation</text>
-
-    <rect x="20" y="170" width="380" height="78" rx="12" fill="#f3edfa" stroke="#b69ad2"/>
-    <g class="icon" stroke="#8b62b3" transform="translate(40 186)">
-      <circle cx="27" cy="23" r="10"/>
-      <circle cx="7" cy="7" r="5"/>
-      <circle cx="47" cy="7" r="5"/>
-      <path d="M11 10 L20 17 M43 10 L34 17"/>
-      <path d="M27 33 V43"/>
+    <g font-family="'Segoe UI', Arial, 'Liberation Sans', sans-serif">
+      <text x="298" y="153" font-size="76" font-weight="700" letter-spacing="-2.7" fill="#FFF">WindowsDevice<tspan fill="#F0BE5C">Link</tspan></text>
+      <text x="302" y="210" font-size="33" fill="#D5E2EF">Device Association for Windows Autopilot</text>
     </g>
-    <text x="104" y="202" class="label">Multitenant backend</text>
-    <text x="104" y="226" class="small">Lookup · New · Move · Remove</text>
   </g>
 </svg>

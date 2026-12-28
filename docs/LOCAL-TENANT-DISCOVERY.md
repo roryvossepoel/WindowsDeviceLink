@@ -1,5 +1,7 @@
 # Local source-tenant discovery
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 WindowsDeviceLink can determine the source tenant from local DeviceLink state without first searching every managed tenant through Microsoft Graph.
 
 Use:

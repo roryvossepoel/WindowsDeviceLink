@@ -1,5 +1,7 @@
 # DeviceLink firmware state
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 WindowsDeviceLink can inspect and reset the local firmware state used by Windows Autopilot Device Preparation Device Association.
 
 This functionality is separate from the server-side `tenantAssociatedDevices` record in Microsoft Intune.

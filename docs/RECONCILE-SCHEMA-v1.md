@@ -1,5 +1,7 @@
 # DeviceLink reconcile schema v1
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 This document defines the backend contract for the multitenant **New / Move / Update** reconciliation workflow.
 
 It is separate from the normal `DeviceLinkPreassociation` webhook request because reconciliation includes current/source tenant state and can perform a controlled tenant move.
@@ -223,4 +225,3 @@ For an associated device, local `4/4` firmware state may require a deliberate de
   "serialNumber": "ABC123"
 }
 ```
-

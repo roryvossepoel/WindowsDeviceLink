@@ -3,6 +3,8 @@
 WindowsDeviceLink is a community project and is not a Microsoft product. It does not come
 with a production support agreement or response-time guarantee.
 
+[Installation](docs/INSTALLATION.md#troubleshooting) · [Sign-in and HTTP 401](docs/GUI.md#http-401-after-interactive-sign-in) · [FAQ](docs/FAQ.md) · [Open an issue](https://github.com/roryvossepoel/WindowsDeviceLink/issues/new/choose)
+
 ## Supported environments
 
 The current stable release supports:
@@ -12,7 +14,7 @@ The current stable release supports:
 - Direct mode with Interactive or DeviceCode authentication;
 - Backend mode through the included Azure Function App API.
 
-ARM64 Windows PE has not been validated and is not currently supported. Microsoft Graph
+ARM64 Windows PE remains unsupported. A [layout preview](TESTING.md#winpe-layout-checks) covered display scaling only. Microsoft Graph
 beta APIs and native DeviceLink interfaces can change independently of this project.
 
 See [README.md](README.md#requirements) for the concise matrix and

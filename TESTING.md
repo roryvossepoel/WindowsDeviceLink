@@ -1,11 +1,52 @@
 # WindowsDeviceLink validation matrix
 
-Last updated: 2026-12-11
+Last updated on 2026-12-28. See the [validation checklist](docs/VALIDATION-CHECKLIST.md)
+for release checks. Each result applies to the tested artifact and environment.
 
-This file preserves recorded validation evidence, including results from earlier previews.
-An earlier Pass does not certify every later package, authentication route or hardware build.
-The latest recorded actual-Gallery-package GUI smoke test covers `1.0.0`; use the [current validation and polish checklist](docs/VALIDATION-CHECKLIST.md)
-for follow-up polish and deferred coverage. A documentation review does not count as a live test.
+## 1.1.3 release preparation
+
+### WinPE layout checks
+
+On 2026-12-28 the operator opened the scaling preview in the installed 1.1.2
+module. The dashboard, action buttons, activity log and status bar fit on all
+three displays. The two AMD64 laptops included the model on which labels and
+buttons had previously been clipped. A third laptop ran ARM64 Windows PE.
+
+These were visual checks of the preview. The runtime DLL was unavailable on
+all three devices. No cloud sign-in, runtime operation or OOBE workflow was
+validated by these checks. ARM64 Windows PE runtime support remains open in
+[issue #74](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74).
+
+### Interactive authentication and automated checks
+
+The [implementation CI run](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52300511235)
+on `b29fe05` passed before the version bump. Windows PowerShell 5.1 exercised the
+packaged layout helpers across 84 simulated DPI and work-area combinations.
+Additional checks covered font units, repeated resizing, scrolling and the
+Interactive lookup error path. Synthetic failures verify that credentials stay
+out of the diagnostic and an HTTP 401 does not trigger a retry or method change.
+
+Run Module CI on the exact release source. Check the staged GUI on Windows 11
+and AMD64 WinPE before publishing. The Gallery package requires a separate
+installation check after publication.
+
+## 1.1.2 publication and operator checks
+
+On 2026-12-11, [Module CI](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48770600428),
+the [GitHub release](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48775931796)
+and [Gallery publication](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/48777062894)
+succeeded for `2b7e49e`. The operator confirmed the 1.1.2 Gallery installation
+and GUI startup. Direct DeviceCode returned a pre-associated record and its
+assigned name. **Apply name** remained disabled for the unchanged name.
+The [Backend GUI rename check](docs/releases/1.1.2.md#validation-scope) used
+the earlier source candidate.
+
+Two separate Interactive observations remain relevant. An initial sign-in could
+not obtain a parent window handle. In a separate Graph comparison the profile
+request succeeded, while Intune and Autopilot reads returned HTTP 401 with WAM
+and succeeded using Device Code. These observations do not establish a root
+cause. Live Interactive association and naming verification remains open in
+[issue #97](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97).
 
 ## 1.1.1 release preparation
 

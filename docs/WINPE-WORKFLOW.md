@@ -81,6 +81,11 @@ Microsoft requirements: <https://learn.microsoft.com/autopilot/device-preparatio
 
 ## What has been validated in AMD64 Windows PE
 
+Version 1.1.3 adjusts the [dashboard layout](GUI.md#windows-11-and-windows-pe)
+for WinPE display scaling. The [visual checks](../TESTING.md#winpe-layout-checks)
+covered the preview UI without the runtime DLL. The runtime evidence below
+comes from separate tests.
+
 With an administrator-supplied compatible `Windows.Management.Service.dll`, the following has been validated on physical AMD64 hardware:
 
 - direct DLL activation;

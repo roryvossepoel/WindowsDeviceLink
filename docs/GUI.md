@@ -223,6 +223,24 @@ References:
 [Microsoft Graph authentication guide](https://github.com/microsoftgraph/msgraph-sdk-powershell/blob/main/docs/authentication.md),
 [Graph PowerShell elevated-session WAM issue](https://github.com/microsoftgraph/msgraph-sdk-powershell/issues/3489).
 
+### HTTP 401 after Interactive sign-in
+
+If sign-in completes and the Intune Device Association lookup returns HTTP 401,
+the cloud state is **Unknown**. A successful account lookup alone does not verify
+access to the Intune record. Leave the association unchanged while investigating.
+
+1. Check the signed-in account and target tenant. Review **Activity** for the
+   failed lookup.
+2. If tenant policy permits, close the GUI and start a fresh session with
+   `Show-WindowsDeviceLink -Method DeviceCode`. Use the same account, tenant
+   and client configuration. Compare the lookup before making any changes.
+3. If only Interactive fails, record the PowerShell host, Graph authentication
+   module version and HTTP status for [issue #97](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97).
+   Keep tokens, account details and device identifiers private.
+
+The diagnostic does not change sign-in methods or tenant settings. HTTP 401 alone
+does not identify WAM as the cause.
+
 ## Assign a device name
 
 Individual assigned device names are available from WindowsDeviceLink `1.1.0`
@@ -282,6 +300,12 @@ are not claimed. See the [validation record](../TESTING.md#live-backend-naming-v
 for the evidence and scope.
 
 ## Windows 11 and Windows PE
+
+In AMD64 WinPE, the dashboard measures the available work area and display DPI
+when it opens. Text and controls share a scale factor. The activity log expands
+with the window and the dashboard scrolls vertically when space is limited.
+Windows 11 keeps native DPI scaling. The table covers AMD64 WinPE with a
+compatible runtime. The ARM64 WinPE check covered the layout only.
 
 | Capability | Windows 11 | Windows PE |
 |---|---|---|

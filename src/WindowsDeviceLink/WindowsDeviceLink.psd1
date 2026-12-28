@@ -1,6 +1,6 @@
 @{
     RootModule        = 'WindowsDeviceLink.psm1'
-    ModuleVersion     = '1.1.2'
+    ModuleVersion     = '1.1.3'
     GUID              = '776a2252-d4f4-495d-9445-ac3195ebbf46'
     Author            = 'Rory Vossepoel'
     CompanyName       = 'Community'
@@ -43,7 +43,15 @@
             ProjectUri = 'https://github.com/roryvossepoel/WindowsDeviceLink'
             IconUri    = 'https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/docs/images/windowsdevicelink-gallery.png'
             Prerelease = ''
-            ReleaseNotes = 'Module-only GUI improvement: show verified assigned device names in the input field, require an actual change before Apply name is enabled, preserve drafts during refresh, and avoid reapplying unchanged names. Compatible with the existing Function App 1.1.1 and Backend API 1.0. See https://github.com/roryvossepoel/WindowsDeviceLink/blob/v1.1.2/docs/releases/1.1.2.md'
+            ReleaseNotes = @'
+WindowsDeviceLink 1.1.3
+- Scale the Windows PE dashboard to fit the available screen space and DPI.
+- Explain WAM window errors and HTTP 401 responses during Interactive association lookups.
+- Refresh the PowerShell Gallery description, search tags and icon.
+
+The existing Function App remains compatible. No backend update is required.
+See https://github.com/roryvossepoel/WindowsDeviceLink/blob/v1.1.3/docs/releases/1.1.3.md
+'@
             RequireLicenseAcceptance = $false
         }
     }

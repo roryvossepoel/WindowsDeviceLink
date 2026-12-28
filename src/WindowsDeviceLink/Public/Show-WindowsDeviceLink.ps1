@@ -506,9 +506,10 @@ function Show-WindowsDeviceLink {
         if (-not $LocalOnly -and $disconnectGraphSession -and (Get-Command Disconnect-MgGraph -ErrorAction SilentlyContinue)) {
             try {
                 $current = Get-MgContext -ErrorAction Stop
-                if ($current -and $current.ContextScope -eq 'Process' -and
+                $expectedTenant = if ($script:WdlGuiSessionTenantId) { $script:WdlGuiSessionTenantId } else { Get-SelectedTenantId }
+                if ($current -and $current.ContextScope -eq 'Process' -and $current.AuthType -eq 'Delegated' -and
                     $current.TokenCredentialType -eq 'InteractiveBrowser' -and
-                    (-not $script:WdlGuiSessionTenantId -or $current.TenantId -eq $script:WdlGuiSessionTenantId) -and
+                    (-not $expectedTenant -or $current.TenantId -eq $expectedTenant) -and
                     (-not $script:WdlGuiSessionAccountName -or $current.Account -eq $script:WdlGuiSessionAccountName)) {
                     Disconnect-MgGraph -ErrorAction Stop | Out-Null
                 }

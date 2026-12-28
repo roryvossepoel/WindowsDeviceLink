@@ -4,7 +4,9 @@
 
 An assigned name is the computer name requested for Windows Autopilot device
 preparation. Verify `AssignedDeviceNameKnown` and `AssignedDeviceName` after
-the change. Check `ManagedDeviceName` separately after enrollment.
+the change. Check `ManagedDeviceName` separately after enrollment. See the
+[OOBE naming FAQ](FAQ.md#why-does-intune-show-associated-but-not-yet-named) to check the
+effective Windows hostname before sign-in.
 
 [Supported routes](#supported-routes) · [Dashboard steps](GUI.md#assign-a-device-name) · [Live evidence](#live-evidence)
 
@@ -224,9 +226,11 @@ remains applicable to its tested route. This run adds no fresh OOBE, Backend Mov
 Repair or Webhook live claim.
 
 Name clearing, post-association device rename, atomic naming in the initial Graph
-import, and policy-template precedence remain outside this naming contract. Separate
-live module Interactive, ARM64 and WinPE naming coverage is not claimed. Existing
-DeviceCode GUI responsiveness/log-copy behavior during authentication is unchanged.
+import, and policy-template precedence remain outside this naming contract.
+The 2026-12-10 tests did not cover Interactive sign-in or naming in ARM64 WinPE.
+The separate [ARM64 WinPE lab](../TESTING.md#arm64-winpe-lab-and-oobe-naming)
+used Direct mode with DeviceCode. Existing DeviceCode GUI responsiveness/log-copy
+behavior during authentication is unchanged.
 
 ## Standalone contract probe
 

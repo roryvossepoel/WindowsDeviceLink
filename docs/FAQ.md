@@ -6,7 +6,7 @@
 | --- | --- |
 | Check a device | [Current state](#what-state-is-the-device-in) · [Common states](#what-are-the-common-states) · [Local tenant](#can-windowsdevicelink-determine-the-tenant-locally) |
 | Get started | [Operator GUI](#is-there-a-gui) · [Backend sign-in](#does-the-backend-gui-always-prompt-for-an-api-key) · [Windows PE](#can-the-module-be-used-in-winpe) · [Export CSV](#how-do-i-get-the-local-identity-or-export-a-csv) |
-| Prepare for OOBE | [Pre-associate](#how-do-i-pre-associate-a-device) · [Complete in Windows 11](#how-do-i-complete-an-existing-pre-association) · [Do both](#can-i-register-and-complete-in-one-command) · [Autopilot v1](#do-i-need-to-delete-the-autopilot-v1-object-before-transitioning-to-device-preparation) |
+| Prepare for OOBE | [Pre-associate](#how-do-i-pre-associate-a-device) · [Device name](#why-does-intune-show-associated-but-not-yet-named) · [Complete in Windows 11](#how-do-i-complete-an-existing-pre-association) · [Do both](#can-i-register-and-complete-in-one-command) · [Autopilot v1](#do-i-need-to-delete-the-autopilot-v1-object-before-transitioning-to-device-preparation) |
 | Transfer or retire | [Offboard](#is-deleting-the-device-association-record-from-intune-enough-to-offboard-the-device) · [Remove a cloud record](#how-do-i-remove-only-the-cloud-record) · [Reset local state](#how-do-i-reset-only-the-local-identity) · [Move tenants](#how-do-i-move-a-device-to-another-tenant) |
 | Investigate | [Diagnostics](#what-should-i-run-before-troubleshooting) · [Timings](#how-long-do-the-common-operations-take) · [Preview a change](#can-i-use--whatif) · [Command effects](#which-command-changes-which-layer) |
 
@@ -192,6 +192,28 @@ $deviceLink | Register-WindowsDeviceLink -Method DeviceCode -TenantId '<tenant-g
 [Check online status](#what-state-is-the-device-in) in the same tenant.
 For an optional `-DeviceName`, see [assigned device names](ASSIGNED-DEVICE-NAME-PLAN.md).
 For centralized assignment, see [Direct and Backend modes](TENANT-ASSIGNMENT-MODES.md).
+
+## Why does Intune show Associated but Not yet named?
+
+`Associated` confirms the tenant link. **Assigned device name** is the name you
+requested. **Enrolled device name** can still show `Not yet named` while the
+device is waiting for enrollment. Windows receives the
+[individual name](https://learn.microsoft.com/en-us/autopilot/device-preparation/device-association/overview#configure-unique-device-names-for-associated-devices)
+during Windows Autopilot device preparation in OOBE.
+
+1. In Intune, open **Devices → Enrollment → Device association → Devices**.
+   Select the serial number and check **Assigned device name**.
+2. If you need the name before user sign-in, check **Device preparation policy**.
+   If it shows `Not assigned`, select the device in the list and choose
+   **Assign device preparation policy** to target the intended policy directly.
+   Without a direct assignment, [a policy assigned to the user](https://learn.microsoft.com/en-us/autopilot/device-preparation/tutorial/user-driven/entra-join-device-association)
+   can apply when that user signs in.
+3. In Windows OOBE, open Command Prompt with **Shift+F10** where available and
+   run `hostname`. Compare the result with **Assigned device name**.
+
+In the [Surface test](../TESTING.md#arm64-winpe-lab-and-oobe-naming), Intune
+already showed `Associated` before the operator assigned the policy. After
+assignment, `hostname` returned the updated name.
 
 <a id="i-already-have-a-preassociation-and-want-to-complete-the-local-association"></a>
 

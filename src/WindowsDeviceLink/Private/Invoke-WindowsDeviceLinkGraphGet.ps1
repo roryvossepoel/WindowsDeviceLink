@@ -8,7 +8,7 @@ function Invoke-WindowsDeviceLinkGraphGet {
         [ValidateRange(0, 60)][int]$MaxRetryAfterSeconds = 30,
         [scriptblock]$RequestScript,
         [scriptblock]$SleepScript,
-        [switch]$InteractiveLookup
+        [hashtable]$InteractiveSession
     )
 
     $attempt = 0
@@ -28,16 +28,29 @@ function Invoke-WindowsDeviceLinkGraphGet {
             }
             catch { $statusCode = $null }
 
-            # Keep authoritative status separate from the broad numeric fallback
-            # below. A bare 401 in a serial number is not an authentication failure.
-            $interactiveUnauthorized = $InteractiveLookup -and $SdkMode -and (
-                $statusCode -eq 401 -or ($null -eq $statusCode -and
-                    $errorRecord.Exception.Message -match '\b(?:HTTP(?:/[\d.]+)?\s+401\b|401\)?\s+\(?Unauthorized\b|Status(?:\s*Code)?\s*[:=]\s*401\b)')
-            )
-            if ($interactiveUnauthorized) {
-                throw 'Microsoft Graph rejected the Intune Device Association lookup after Interactive sign-in (HTTP 401). The association state is unknown. Check the account and tenant. If permitted, retry the lookup with -Method DeviceCode or use a configured Backend.'
+            # Prefer the actual status. A serial, request ID or response body
+            # containing 401 must never be enough to disconnect an operator.
+            if ($null -eq $statusCode) {
+                if ($errorRecord.ErrorDetails.Message -match '(?m)^HTTP(?:/[\d.]+)?\s+([45]\d{2})\b') {
+                    $statusCode = [int]$Matches[1]
+                }
+                elseif ($errorRecord.Exception.Message -match '\b(?:HTTP(?:/[\d.]+)?\s+|Status(?:\s*Code)?\s*[:=]\s*)([45]\d{2})\b') {
+                    $statusCode = [int]$Matches[1]
+                }
+                elseif ($errorRecord.Exception.Message -match '\b(401|403|404)\)?\s+\(?(?:Unauthorized|Forbidden|Not Found)\b') {
+                    $statusCode = [int]$Matches[1]
+                }
             }
-            if ($null -eq $statusCode -and $errorRecord.Exception.Message -match '(?<!\d)(401|403|404|409|429|500|502|503|504)(?!\d)') { $statusCode = [int]$Matches[1] }
+            if ($InteractiveSession -and $SdkMode -and $statusCode -eq 401) {
+                Restart-WindowsDeviceLinkInteractiveLookup -Session $InteractiveSession
+                # Retry this URI only. Do not spend or reset the transport budget.
+                $attempt--
+                continue
+            }
+            if ($InteractiveSession -and $SdkMode -and $statusCode -eq 403) {
+                throw 'Microsoft Graph denied the Intune Device Association lookup (HTTP 403 Forbidden). The association state is unknown. Check the active PIM role, Intune permissions and Graph consent.'
+            }
+            if ($null -eq $statusCode -and $errorRecord.Exception.Message -match '(?<!\d)(409|429|500|502|503|504)(?!\d)') { $statusCode = [int]$Matches[1] }
 
             $transportRetryable = $false
             try {

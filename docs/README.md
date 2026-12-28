@@ -36,7 +36,7 @@
 
 ## Release status
 
-- [1.1.3 WinPE scaling and Interactive diagnostics](releases/1.1.3.md)
+- [1.1.3 WinPE scaling and Interactive lookup recovery](releases/1.1.3.md)
 - [1.1.2 assigned device name improvements](releases/1.1.2.md)
 - [1.1.1 maintenance release notes](releases/1.1.1.md)
 - [1.1.0 release notes](releases/1.1.0.md)

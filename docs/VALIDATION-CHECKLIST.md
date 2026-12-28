@@ -11,6 +11,7 @@ automated tests and published-package checks.
 - [x] Test the WAM parent-window and Interactive lookup HTTP 401 diagnostics with synthetic failures. Keep [live Interactive validation](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97) open.
 - [x] Prepare the 1.1.3 manifest, Gallery icon, description, tags and [release notes](releases/1.1.3.md).
 - [ ] Import the staged 1.1.3 package on Windows 11 and AMD64 WinPE. Verify the version, GUI startup, controls and scrolling.
+- [ ] Run the [manual sign-in checks](../TESTING.md#manual-sign-in-checks-for-113) on Windows 11. Record Interactive recovery separately from normal lookups and check both device-code prompts.
 - [ ] Verify CI on the exact merged source, the public icon URL and the release package contents.
 - [ ] Publish the GitHub release and Gallery package using the [release procedure](RELEASING.md).
 - [ ] Check the actual Gallery download, install, import, version and GUI startup.

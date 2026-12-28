@@ -498,13 +498,21 @@ function Show-WindowsDeviceLink {
     }
 
     function Clear-GuiSessionAuthentication {
-        param([switch]$ForceGraphDisconnect)
+        param([switch]$ForceGraphDisconnect, [switch]$LocalOnly)
 
         $disconnectGraphSession = $Method -eq 'Interactive' -and (
             $script:WdlGuiSessionAuthenticated -or $ForceGraphDisconnect
         )
-        if ($disconnectGraphSession -and (Get-Command Disconnect-MgGraph -ErrorAction SilentlyContinue)) {
-            try { Disconnect-MgGraph -ErrorAction Stop | Out-Null } catch {}
+        if (-not $LocalOnly -and $disconnectGraphSession -and (Get-Command Disconnect-MgGraph -ErrorAction SilentlyContinue)) {
+            try {
+                $current = Get-MgContext -ErrorAction Stop
+                if ($current -and $current.ContextScope -eq 'Process' -and
+                    $current.TokenCredentialType -eq 'InteractiveBrowser' -and
+                    (-not $script:WdlGuiSessionTenantId -or $current.TenantId -eq $script:WdlGuiSessionTenantId) -and
+                    (-not $script:WdlGuiSessionAccountName -or $current.Account -eq $script:WdlGuiSessionAccountName)) {
+                    Disconnect-MgGraph -ErrorAction Stop | Out-Null
+                }
+            } catch {}
         }
         if ($script:WdlGuiSessionAccessToken -is [System.IDisposable]) {
             try { $script:WdlGuiSessionAccessToken.Dispose() } catch {}
@@ -1169,6 +1177,9 @@ function Show-WindowsDeviceLink {
 
         & $ScriptBlock 6>&1 | ForEach-Object {
             if ($_ -is [System.Management.Automation.InformationRecord]) {
+                if ($_.Tags -contains 'WindowsDeviceLinkInteractiveRetry') {
+                    Set-GuiStatus 'Intune returned HTTP 401. Signing in again once...'
+                }
                 $message = [string]$_.MessageData
                 if (-not [string]::IsNullOrWhiteSpace($message)) {
                     Write-GuiConsole -Message $message
@@ -1379,6 +1390,12 @@ function Show-WindowsDeviceLink {
         $btnCloudOffboard.Enabled = $runtimeReady -and $cloudPresent -and ($backendMode -or $directTenantReady)
         $btnLocalOffboard.Enabled = Test-GuiLocalResetAvailable
         $btnFullOffboard.Enabled = $runtimeReady -and $offboardingStatePresent -and ($backendMode -or $directTenantReady)
+        if ($Method -eq 'Interactive' -and $cloud -and $cloud.AssociationError) {
+            $btnAssign.Enabled = $false
+            $btnAssociate.Enabled = $false
+            $btnCloudOffboard.Enabled = $false
+            $btnFullOffboard.Enabled = $false
+        }
 
         $nameAvailability = Get-GuiAssignedNameAvailability
         $assignedNameInput.Enabled = $nameAvailability.CanEnter
@@ -1766,6 +1783,8 @@ function Show-WindowsDeviceLink {
             }
             $selectedTenantId = Get-SelectedTenantId
             if ($Method -eq 'Interactive' -and [string]::IsNullOrWhiteSpace($authenticatedTenantId)) {
+                Clear-GuiSessionAuthentication -LocalOnly
+                $script:WdlGuiCloudStatus = $null
                 $authenticationDetail = if ($cloud -and -not [string]::IsNullOrWhiteSpace([string]$cloud.AssociationError)) {
                     [string]$cloud.AssociationError
                 }
@@ -1773,6 +1792,13 @@ function Show-WindowsDeviceLink {
                     'No authenticated Microsoft Graph context was returned.'
                 }
                 throw "Interactive authentication did not complete. $authenticationDetail"
+            }
+            if ($Method -eq 'Interactive' -and $script:WdlGuiSessionAuthenticated -and (
+                ($script:WdlGuiSessionAccountName -and $graphContext.Account -ine $script:WdlGuiSessionAccountName) -or
+                ($script:WdlGuiSessionTenantId -and $authenticatedTenantId -ine $script:WdlGuiSessionTenantId))) {
+                Clear-GuiSessionAuthentication -LocalOnly
+                $script:WdlGuiCloudStatus = $null
+                throw 'The account or tenant changed. Sign in again to check the cloud association.'
             }
             if ($selectedTenantId -and (
                 [string]::IsNullOrWhiteSpace($authenticatedTenantId) -or
@@ -1885,13 +1911,14 @@ function Show-WindowsDeviceLink {
             Write-GuiObject $cloud
             if ($cloud -and -not [string]::IsNullOrWhiteSpace([string]$cloud.AssociationError)) {
                 Set-GuiStatus 'Signed in; cloud association check failed'
+                if ($Method -eq 'Interactive') { Show-GuiError $cloud.AssociationError }
             }
             else {
                 Set-GuiStatus 'Signed in; cloud association loaded'
             }
         }
         catch {
-            Clear-GuiSessionAuthentication -ForceGraphDisconnect
+            Clear-GuiSessionAuthentication -LocalOnly
             $script:WdlGuiCloudStatus = $null
             Sync-GuiAssignedNameInput -DiscardDraft
             $ui.CloudState.Text = 'Not checked'

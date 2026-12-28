@@ -30,7 +30,8 @@ Windows PE with a compatible supplied runtime. ARM64 Windows PE remains unsuppor
 
 > [!NOTE]
 > **[WindowsDeviceLink 1.1.3](docs/releases/1.1.3.md)** fits the WinPE dashboard to
-> the available screen space, explains Interactive sign-in and lookup failures, and
+> the available screen space, retries a verified Interactive association read
+> once after [HTTP 401](docs/GUI.md#http-401-after-interactive-sign-in) and
 > updates the Gallery listing. The existing Function App remains compatible.
 
 ## Quick start

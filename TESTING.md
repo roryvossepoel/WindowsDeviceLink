@@ -23,12 +23,39 @@ The [implementation CI run](https://github.com/roryvossepoel/WindowsDeviceLink/a
 on `b29fe05` passed before the version bump. Windows PowerShell 5.1 exercised the
 packaged layout helpers across 84 simulated DPI and work-area combinations.
 Additional checks covered font units, repeated resizing, scrolling and the
-Interactive lookup error path. Synthetic failures verify that credentials stay
-out of the diagnostic and an HTTP 401 does not trigger a retry or method change.
+Interactive lookup error path. The synthetic failures on that build verified
+that credentials stayed out of diagnostics. That run predates the automatic
+[Interactive retry](docs/GUI.md#http-401-after-interactive-sign-in).
 
 Run Module CI on the exact release source. Check the staged GUI on Windows 11
 and AMD64 WinPE before publishing. The Gallery package requires a separate
 installation check after publication.
+
+### Manual sign-in checks for 1.1.3
+
+Use the staged module in Windows PowerShell 5.1 on a supported Windows 11
+device. These read-only checks are pending. Keep device codes, tokens and
+account, tenant and device identifiers out of test reports.
+
+1. Run `Show-WindowsDeviceLink -Method Interactive`. Select **Sign in**, then
+   **Refresh cloud**. Close the GUI and compare the results for the same
+   account, tenant and device in PowerShell.
+
+   ```powershell
+   $status = Get-WindowsDeviceLinkStatus -Online -Method Interactive
+   $status | Select-Object AssociationState, AssociationError
+   Get-WindowsDeviceLinkAssociation -Method Interactive -SerialNumber $status.SerialNumber
+   ```
+
+2. If a lookup returns HTTP 401 in a verified Interactive session, confirm
+   there is at most one new sign-in attempt for that lookup. Use the same
+   account if prompted. If access still fails, verify that online status
+   reports `AssociationState=Unknown` with an `AssociationError`. Record whether
+   the 401 occurred so a normal lookup is not counted as a recovery test.
+3. In a fresh session, run `Connect-WindowsDeviceLink -UseDeviceCode` and
+   check that the SDK prompt appears before authentication completes.
+   Separately check `Get-WindowsDeviceLinkStatus -Online -Method DeviceCode`
+   for the native sign-in flow.
 
 ## 1.1.2 publication and operator checks
 

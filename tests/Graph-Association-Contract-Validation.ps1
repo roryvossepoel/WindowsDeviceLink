@@ -206,8 +206,8 @@ class SyntheticGraphLookupException : System.Exception {
     }
 }
 
-# Test sign-in success followed by an Intune lookup failure. Exercise both the
-# paged and single-record paths without calling Graph or changing authentication.
+# An incomplete context cannot be safely disconnected. It should still receive
+# an actionable diagnostic without exposing the upstream response.
 foreach ($case in @(
     @{ Method='Interactive'; ById=$false; Status=401; Failure='Request was rejected'; Hint=$true },
     @{ Method='Interactive'; ById=$true;  Status=403; Failure='Details referring to HTTP 401'; Hint=$false },
@@ -248,11 +248,15 @@ foreach ($case in @(
     } $case
 
     Assert-True ($outcome.Counts.Requests -eq 1 -and $outcome.Counts[$case.Method] -eq 1 -and
-        ($outcome.Counts.Interactive + $outcome.Counts.DeviceCode) -eq 1) 'No retry or change of sign-in method is allowed.'
+        ($outcome.Counts.Interactive + $outcome.Counts.DeviceCode) -eq 1) 'An unverifiable session must not retry or change method.'
     Assert-True ($outcome.Error -and $outcome.Error -notmatch 'synthetic-token') 'Lookup errors must fail without exposing credentials.'
     if ($case.Hint) {
         Assert-True ($outcome.Error -like '*Intune*HTTP 401*unknown*-Method DeviceCode*Backend*' -and
             $outcome.Error -notmatch 'TEST-RESPONSE-BODY|WAM') 'Interactive 401 guidance must omit upstream data and avoid guessing the cause.'
+    }
+    elseif ($case.Status -eq 403 -or $case.Failure -eq 'HTTP 403 Forbidden') {
+        Assert-True ($outcome.Error -like '*HTTP 403*permissions*' -and
+            $outcome.Error -notmatch 'TEST-RESPONSE-BODY|HTTP 401|DeviceCode') 'A forbidden response must explain permissions without suggesting reauthentication.'
     }
     else {
         Assert-True ($outcome.Error.Contains($case.Failure) -and $outcome.Error -notlike '*-Method DeviceCode*') 'Unrelated failures must retain their normal diagnostic.'

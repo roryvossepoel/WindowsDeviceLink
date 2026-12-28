@@ -225,21 +225,39 @@ References:
 
 ### HTTP 401 after Interactive sign-in
 
-If sign-in completes and the Intune Device Association lookup returns HTTP 401,
-the cloud state is **Unknown**. A successful account lookup alone does not verify
-access to the Intune record. Leave the association unchanged while investigating.
+In Direct mode, **Sign in** and **Refresh cloud** both read the Intune Device
+Association. The same lookup runs in `Get-WindowsDeviceLinkAssociation` and
+`Get-WindowsDeviceLinkStatus -Online` with `-Method Interactive`.
 
-1. Check the signed-in account and target tenant. Review **Activity** for the
-   failed lookup.
+If the GET returns HTTP 401 and WindowsDeviceLink can verify the delegated
+Interactive session, it disconnects the Graph session in this PowerShell
+process and starts Interactive sign-in again. **Choose the same account** if
+prompted. WindowsDeviceLink checks that the tenant, account, client ID and
+Graph environment still match before retrying only the failed GET. It allows
+one such retry per lookup, even when the results span multiple pages.
+
+HTTP 403 and unverifiable sessions do not trigger recovery. WindowsDeviceLink
+never repeats a write, switches to DeviceCode automatically, changes WAM
+settings or signs you out of the Windows broker.
+
+If the lookup still fails, treat the association as **Unknown** and leave it
+unchanged. A successful account lookup alone does not verify Intune access.
+HTTP 401 alone cannot establish whether WAM or role activation was involved.
+
+1. Review **Activity** and verify the account, tenant, delegated Graph permission
+   `DeviceManagementServiceConfig.ReadWrite.All` and Intune access. If your role
+   requires Privileged Identity Management (PIM), confirm it is active in that
+   tenant before signing in again.
 2. If tenant policy permits, close the GUI and start a fresh session with
    `Show-WindowsDeviceLink -Method DeviceCode`. Use the same account, tenant
    and client configuration. Compare the lookup before making any changes.
 3. If only Interactive fails, record the PowerShell host, Graph authentication
    module version and HTTP status for [issue #97](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97).
-   Keep tokens, account details and device identifiers private.
+   Keep tokens, device codes, account details and device identifiers private.
 
-The diagnostic does not change sign-in methods or tenant settings. HTTP 401 alone
-does not identify WAM as the cause.
+For a separate Graph SDK sign-in, `Connect-WindowsDeviceLink -UseDeviceCode`
+now displays the SDK prompt as soon as it arrives. The GUI and CLI
+`-Method DeviceCode` continue to use their own native device-code flow.
 
 ## Assign a device name
 

@@ -46,7 +46,9 @@
             ReleaseNotes = @'
 WindowsDeviceLink 1.1.3
 - Scale the Windows PE dashboard to fit the available screen space and DPI.
-- Explain WAM window errors and HTTP 401 responses during Interactive association lookups.
+- Explain WAM sign-in window errors.
+- On HTTP 401, reconnect a verified Interactive Graph session and retry only the failed Device Association GET once per lookup.
+- Show the Graph SDK prompt immediately with Connect-WindowsDeviceLink -UseDeviceCode.
 - Refresh the PowerShell Gallery description, search tags and icon.
 
 The existing Function App remains compatible. No backend update is required.

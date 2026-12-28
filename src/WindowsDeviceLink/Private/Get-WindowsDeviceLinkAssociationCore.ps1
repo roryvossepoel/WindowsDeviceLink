@@ -49,6 +49,8 @@ function Get-WindowsDeviceLinkAssociationCore {
     try {
         $graphReadParameters=@{};if($sdkMode){$graphReadParameters.SdkMode=$true}else{$graphReadParameters.AccessToken=$nativeAccessToken}
 
+        if ($Method -eq 'Interactive') { $graphReadParameters.InteractiveLookup = $true }
+
         if($AssociationId){
             $uri="$baseUri/deviceManagement/tenantAssociatedDevices/$AssociationId"
             $record=Invoke-WindowsDeviceLinkGraphGet -Uri $uri @graphReadParameters

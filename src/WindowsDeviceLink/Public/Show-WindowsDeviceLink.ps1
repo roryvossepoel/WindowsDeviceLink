@@ -124,16 +124,41 @@ function Show-WindowsDeviceLink {
     }
     $displayVersion = if ([string]::IsNullOrWhiteSpace($prerelease)) { $baseVersion } else { "$baseVersion-$prerelease" }
 
+    function Get-GuiWinPeScale {
+        param([double]$Dpi, [int]$Width, [int]$Height)
+
+        # Leave enough room for both cards, the action rows and the activity log.
+        # On small displays keep the 96 DPI design legible and allow vertical scrolling.
+        $fit = [Math]::Min(($Width - 24) / 1024.0, ($Height - 12) / 800.0)
+        [Math]::Max(1.0, [Math]::Min($Dpi / 96.0, $fit))
+    }
+
     $workingArea = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $layoutScale = 1.0
     $targetWidth = [Math]::Max(820,[Math]::Min(1080,$workingArea.Width - 32))
     $targetHeight = [Math]::Max(620,[Math]::Min(760,$workingArea.Height - 40))
 
     $form = New-Object System.Windows.Forms.Form
     $form.Text = if ([string]::IsNullOrWhiteSpace($prerelease)) { "WindowsDeviceLink $displayVersion" } else { "WindowsDeviceLink $displayVersion (Preview)" }
     $form.StartPosition = 'CenterScreen'
+    if ($isWinPE) {
+        # WinPE can report a high system DPI even with a low-resolution display driver.
+        # Use one scale for the fonts and the pixel-based layout, independent of the host.
+        $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None
+        $graphics = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
+        try { $layoutScale = Get-GuiWinPeScale -Dpi $graphics.DpiX -Width $workingArea.Width -Height $workingArea.Height }
+        finally { $graphics.Dispose() }
+        $targetWidth = [Math]::Min([int](1080 * $layoutScale),$workingArea.Width - 24)
+        $targetHeight = [Math]::Min([int](800 * $layoutScale),$workingArea.Height - 12)
+    }
+    else {
+        $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
+    }
     $form.Size = [System.Drawing.Size]::new($targetWidth,$targetHeight)
-    $form.MinimumSize = [System.Drawing.Size]::new(820,620)
-    $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
+    $form.MinimumSize = [System.Drawing.Size]::new(
+        [Math]::Min($targetWidth,[int](820 * $layoutScale)),
+        [Math]::Min($targetHeight,[int](620 * $layoutScale))
+    )
     $form.BackColor = [System.Drawing.Color]::FromArgb(243,243,243)
 
     $formIcon = $null
@@ -183,6 +208,10 @@ function Show-WindowsDeviceLink {
             'Segoe UI'
         }
 
+        if ($isWinPE) {
+            $pixelSize = [single]($Size * (96.0 / 72.0) * $layoutScale)
+            return [System.Drawing.Font]::new($resolvedFamily,$pixelSize,$Style,[System.Drawing.GraphicsUnit]::Pixel)
+        }
         return [System.Drawing.Font]::new(
             $resolvedFamily,$Size,$Style,[System.Drawing.GraphicsUnit]::Point
         )
@@ -307,6 +336,7 @@ function Show-WindowsDeviceLink {
             Panel = $row
             Buttons = $buttonList.ToArray()
             Description = $descriptionLabel
+            Separator = $separator
         }
     }
 
@@ -865,11 +895,11 @@ function Show-WindowsDeviceLink {
     $actionsTitle = New-Object System.Windows.Forms.Label
     $actionsTitle.Text = 'Actions'
     $actionsTitle.Font = New-GuiFont -Size 11.5 -Style Bold
-    $actionsTitle.Location = [System.Drawing.Point]::new(16,344)
+    $actionsTitle.Location = [System.Drawing.Point]::new(16,($assignmentPanel.Bottom + 4))
     $actionsTitle.AutoSize = $true
     $content.Controls.Add($actionsTitle)
 
-    $actionsPanel = New-Card -Title '' -X 14 -Y 370 -Width 1030 -Height 184
+    $actionsPanel = New-Card -Title '' -X 14 -Y ($actionsTitle.Top + 26) -Width 1030 -Height 184
 
     $assignmentRow = New-Object System.Windows.Forms.Panel
     $assignmentRow.Location = [System.Drawing.Point]::new(0,0)
@@ -929,14 +959,8 @@ function Show-WindowsDeviceLink {
     $rowExport = New-ActionRow -Parent $actionsPanel -Title 'Export' -Description 'Export DeviceLink CSV for manual import in Intune.' -Y 92 -Buttons @('Export CSV')
     $rowOffboard = New-ActionRow -Parent $actionsPanel -Title 'Offboarding' -Description 'Remove the cloud association, reset local state, or both.' -Y 138 -Buttons @('Remove cloud','Reset local','Remove both')
 
-    $offboardSeparator = @(
-        $rowOffboard.Panel.Controls |
-            Where-Object { $_ -is [System.Windows.Forms.Panel] -and $_.Height -eq 1 }
-    ) | Select-Object -First 1
-    if ($offboardSeparator) {
-        $rowOffboard.Panel.Controls.Remove($offboardSeparator)
-        $offboardSeparator.Dispose()
-    }
+    $rowOffboard.Separator.Dispose()
+    $rowOffboard.Separator = $null
 
     function Get-ActionButtonByText {
         param(
@@ -981,7 +1005,7 @@ function Show-WindowsDeviceLink {
     $activityTitle = New-Object System.Windows.Forms.Label
     $activityTitle.Text = 'Activity'
     $activityTitle.Font = New-GuiFont -Size 11 -Style Bold
-    $activityTitle.Location = [System.Drawing.Point]::new(16,558)
+    $activityTitle.Location = [System.Drawing.Point]::new(16,($actionsPanel.Bottom + 4))
     $activityTitle.AutoSize = $true
     $content.Controls.Add($activityTitle)
 
@@ -999,7 +1023,7 @@ function Show-WindowsDeviceLink {
     $btnClearActivity.FlatStyle = [System.Windows.Forms.FlatStyle]::Standard
     $content.Controls.Add($btnClearActivity)
 
-    $activityCard = New-Card -Title '' -X 14 -Y 584 -Width 1030 -Height 118
+    $activityCard = New-Card -Title '' -X 14 -Y ($activityTitle.Top + 26) -Width 1030 -Height 118
 
     $consoleBox = New-Object System.Windows.Forms.TextBox
     $consoleBox.Location = [System.Drawing.Point]::new(12,10)
@@ -1015,6 +1039,7 @@ function Show-WindowsDeviceLink {
 
     $statusStrip = New-Object System.Windows.Forms.StatusStrip
     $statusStrip.Dock = [System.Windows.Forms.DockStyle]::Bottom
+    if ($isWinPE) { $statusStrip.Font = New-GuiFont -Size 9 }
 
     $statusLabel = New-Object System.Windows.Forms.ToolStripStatusLabel
     $statusLabel.Text = 'Ready'
@@ -1024,7 +1049,7 @@ function Show-WindowsDeviceLink {
     $statusProgress = New-Object System.Windows.Forms.ToolStripProgressBar
     $statusProgress.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee
     $statusProgress.MarqueeAnimationSpeed = 30
-    $statusProgress.Size = [System.Drawing.Size]::new(220,16)
+    $statusProgress.Size = [System.Drawing.Size]::new((220 * $layoutScale),(16 * $layoutScale))
     $statusProgress.Visible = $false
 
     [void]$statusStrip.Items.Add($statusLabel)
@@ -2019,13 +2044,15 @@ function Show-WindowsDeviceLink {
         }
 
         $pathForm = New-Object System.Windows.Forms.Form
+        $pathForm.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None
+        $pathForm.Font = New-GuiFont -Size 8.6
         $pathForm.Text = 'Export DeviceLink CSV'
         $pathForm.StartPosition = 'CenterParent'
         $pathForm.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
         $pathForm.MinimizeBox = $false
         $pathForm.MaximizeBox = $false
         $pathForm.ShowInTaskbar = $false
-        $pathForm.Size = [System.Drawing.Size]::new(520,155)
+        $pathForm.ClientSize = [System.Drawing.Size]::new(504,122)
 
         $pathLabel = New-Object System.Windows.Forms.Label
         $pathLabel.Text = 'Output folder'
@@ -2057,6 +2084,7 @@ function Show-WindowsDeviceLink {
 
         $pathForm.AcceptButton = $okButton
         $pathForm.CancelButton = $cancelButton
+        if ($layoutScale -gt 1) { $pathForm.Scale([System.Drawing.SizeF]::new($layoutScale,$layoutScale)) }
 
         try {
             while ($true) {
@@ -2602,104 +2630,103 @@ function Show-WindowsDeviceLink {
         finally { Set-GuiBusy -Busy $false }
     })
 
+    # Scale the design bounds once. Resizing only redistributes the available space.
+    # Reapplying the factor during Resize would accumulate rounding errors.
+    if ($layoutScale -gt 1) {
+        $content.Scale([System.Drawing.SizeF]::new($layoutScale,$layoutScale))
+        $form.PerformLayout()
+    }
+    if ($isWinPE) {
+        # WinPE images can substitute fonts with wider glyphs than Tahoma.
+        foreach ($button in $allActionButtons) {
+            $button.Width = [Math]::Max($button.Width,$button.PreferredSize.Width)
+        }
+        $btnAssociateHost.Width = $btnAssociate.Width
+        foreach ($card in @($deviceCard,$connectionCard,$associationCard,$cloudCard)) {
+            $captionWidth = 0
+            foreach ($label in $card.Controls) {
+                if ([string]$label.Tag -like 'Caption:*') {
+                    $captionWidth = [Math]::Max($captionWidth,[Math]::Max($label.Width,$label.PreferredSize.Width))
+                }
+            }
+            foreach ($label in $card.Controls) {
+                if ([string]$label.Tag -like 'Caption:*') { $label.Width = $captionWidth }
+                if ([string]$label.Tag -like 'Value:*') { $label.Left = $captionWidth + [int](20 * $layoutScale) }
+            }
+        }
+    }
+
     function Resize-GuiLayout {
-        $fullWidth = [Math]::Max(760,$content.ClientSize.Width - 32)
-        $gap = 14
-        $halfWidth = [Math]::Floor(($fullWidth - $gap) / 2)
-
-        $deviceCard.Location = [System.Drawing.Point]::new(14,12)
-        $deviceCard.Size = [System.Drawing.Size]::new([int]$halfWidth,122)
-        $connectionCard.Location = [System.Drawing.Point]::new((14 + $halfWidth + $gap),12)
-        $connectionCard.Size = [System.Drawing.Size]::new([int]$halfWidth,122)
-
-        $associationCard.Location = [System.Drawing.Point]::new(14,142)
-        $associationCard.Size = [System.Drawing.Size]::new([int]$halfWidth,122)
-        $cloudCard.Location = [System.Drawing.Point]::new((14 + $halfWidth + $gap),142)
-        $cloudCard.Size = [System.Drawing.Size]::new([int]$halfWidth,122)
-        $cardsBottom = 264
+        $inset = [int](16 * $layoutScale)
+        $gap = [int](14 * $layoutScale)
+        $buttonGap = [int](8 * $layoutScale)
+        $fullWidth = [Math]::Max([int](760 * $layoutScale),$content.ClientSize.Width - 2 * $inset)
+        $halfWidth = [int][Math]::Floor(($fullWidth - $gap) / 2)
+        $connectionCard.Left = $deviceCard.Left + $halfWidth + $gap
+        $cloudCard.Left = $connectionCard.Left
 
         foreach ($card in @($deviceCard,$connectionCard,$associationCard,$cloudCard)) {
+            $card.Width = $halfWidth
             foreach ($control in $card.Controls) {
                 if ([string]$control.Tag -like 'Value:*') {
-                    $control.Width = [Math]::Max(150,$halfWidth - $control.Left - 14)
+                    $control.Width = [Math]::Max(1,$halfWidth - $control.Left - $gap)
                 }
             }
         }
 
-        $assignmentY = $cardsBottom + 4
-        $assignmentSectionTitle.Location = [System.Drawing.Point]::new(16,$assignmentY)
-        $assignmentPanel.Location = [System.Drawing.Point]::new(14,($assignmentY + 26))
         $assignmentPanel.Width = $fullWidth
-
         $targetTenantRow.Width = $fullWidth
         $assignedNameRow.Width = $fullWidth
-        $btnUpdateName.Left = $fullWidth - 16 - $btnUpdateName.Width
-        $assignedNameInput.Left = $btnUpdateName.Left - 8 - $assignedNameInput.Width
-        $assignedNameDescription.Width = [Math]::Max(100,$assignedNameInput.Left - 28)
-        $btnSignIn.Left = $fullWidth - 16 - $btnSignIn.Width
+        $btnUpdateName.Left = $fullWidth - $inset - $btnUpdateName.Width
+        $assignedNameInput.Left = $btnUpdateName.Left - $buttonGap - $assignedNameInput.Width
+        $assignedNameDescription.Width = $assignedNameInput.Left - 2 * $gap
+        $btnSignIn.Left = $fullWidth - $inset - $btnSignIn.Width
+        $targetValueRight = if ($usesInteractiveUserAuthentication) { $btnSignIn.Left - $buttonGap } else { $fullWidth - $inset }
         if ($showTenantSelector) {
-            $tenantSelector.Left = if ($usesInteractiveUserAuthentication) {
-                $btnSignIn.Left - 8 - $tenantSelector.Width
-            }
-            else {
-                $fullWidth - 16 - $tenantSelector.Width
-            }
+            $tenantSelector.Left = $targetValueRight - $tenantSelector.Width
         }
         else {
-            $targetTenantValue.Left = [Math]::Max(360,$targetTenantDescription.Right + 20)
-            $targetValueRight = if ($usesInteractiveUserAuthentication) { $btnSignIn.Left - 8 } else { $fullWidth - 16 }
-            $targetTenantValue.Width = [Math]::Max(220,$targetValueRight - $targetTenantValue.Left)
+            $targetTenantValue.Left = [Math]::Max([int](360 * $layoutScale),$targetTenantDescription.Right + $gap)
+            $targetTenantValue.Width = [Math]::Max(1,$targetValueRight - $targetTenantValue.Left)
         }
-        $actionsY = $assignmentPanel.Bottom + 4
-        $actionsTitle.Location = [System.Drawing.Point]::new(16,$actionsY)
-        $actionsPanel.Location = [System.Drawing.Point]::new(14,($actionsY + 26))
         $actionsPanel.Width = $fullWidth
-
         $assignmentRow.Width = $fullWidth
-        $btnAssociateHost.Left = $fullWidth - 16 - $btnAssociateHost.Width
-        $btnAssign.Left = $btnAssociateHost.Left - 8 - $btnAssign.Width
-        $assignmentSeparator.Width = [Math]::Max(480,$fullWidth - 28)
+        $btnAssociateHost.Left = $fullWidth - $inset - $btnAssociateHost.Width
+        $btnAssign.Left = $btnAssociateHost.Left - $buttonGap - $btnAssign.Width
+        $assignmentSeparator.Width = $fullWidth - 2 * $gap
 
-        $activityY = $actionsPanel.Bottom + 4
-        $activityTitle.Location = [System.Drawing.Point]::new(16,$activityY)
-
-        # Align Copy and Clear to the same right edge used by the action buttons.
-        # Action buttons sit 16 px inside the right edge of the Actions panel.
-        $clearX = $actionsPanel.Right - 16 - $btnClearActivity.Width
-        $clearY = $activityY
-        $btnClearActivity.Location = [System.Drawing.Point]::new($clearX,$clearY)
-        $copyX = $clearX - 8 - $btnCopyActivity.Width
-        $btnCopyActivity.Location = [System.Drawing.Point]::new($copyX,$clearY)
-
-        $activityCard.Location = [System.Drawing.Point]::new(14,($activityY + 26))
+        $btnClearActivity.Left = $actionsPanel.Right - $inset - $btnClearActivity.Width
+        $btnCopyActivity.Left = $btnClearActivity.Left - $buttonGap - $btnCopyActivity.Width
+        $btnClearActivity.Top = $activityTitle.Top
+        $btnCopyActivity.Top = $activityTitle.Top
         $activityCard.Width = $fullWidth
-        $consoleBox.Width = $fullWidth - 24
+        $consoleBox.Width = $fullWidth - 2 * $consoleBox.Left
 
         # Let Activity consume the remaining client area instead of leaving an
         # unused band below the log on taller WinPE and Windows displays.
         # Keep the full dashboard visible on 768p-class displays while leaving
         # enough room for a useful multi-line activity log.
-        $activityHeight = [Math]::Max(96,$content.ClientSize.Height - $activityCard.Top - 12)
+        $activityTop = $activityCard.Top - $content.AutoScrollPosition.Y
+        $minimumLogHeight = if ($isWinPE) { [int](66 * $layoutScale) } else { 96 }
+        $activityHeight = [Math]::Max($minimumLogHeight,$content.ClientSize.Height - $activityTop - [int](12 * $layoutScale))
         $activityCard.Height = $activityHeight
-        $consoleBox.Height = [Math]::Max(74,$activityHeight - 22)
+        $consoleBox.Height = $activityHeight - [int](22 * $layoutScale)
 
         foreach ($row in @($rowTools,$rowExport,$rowOffboard)) {
             $row.Panel.Width = $fullWidth
 
             $buttons = @($row.Buttons)
-            $right = $fullWidth - 16
+            $right = $fullWidth - $inset
             for ($i = $buttons.Count - 1; $i -ge 0; $i--) {
                 $right -= $buttons[$i].Width
                 $buttons[$i].Left = $right
-                $right -= 7
+                $right -= $buttonGap
             }
 
-            $row.Panel.Controls |
-                Where-Object { $_ -is [System.Windows.Forms.Panel] -and $_.Height -eq 1 } |
-                ForEach-Object { $_.Width = [Math]::Max(480,$fullWidth - 28) }
+            if ($row.Separator) { $row.Separator.Width = $assignmentSeparator.Width }
         }
 
-        $requiredHeight = $activityCard.Bottom + 2
+        $requiredHeight = $activityTop + $activityHeight + 2
         $availableHeight = [Math]::Max(0,$content.ClientSize.Height - 2)
         $scrollTolerance = 10
 

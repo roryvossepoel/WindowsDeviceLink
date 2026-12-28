@@ -199,6 +199,67 @@ foreach ($case in @('empty','match','paged','duplicates','failure','pageFailure'
     Write-Host "PASS: Direct filtered lookup / $case"
 }
 
+class SyntheticGraphLookupException : System.Exception {
+    [object]$Response
+    SyntheticGraphLookupException([int]$status, [string]$detail) : base($detail) {
+        $this.Response = @{ StatusCode = $status }
+    }
+}
+
+# Test sign-in success followed by an Intune lookup failure. Exercise both the
+# paged and single-record paths without calling Graph or changing authentication.
+foreach ($case in @(
+    @{ Method='Interactive'; ById=$false; Status=401; Failure='Request was rejected'; Hint=$true },
+    @{ Method='Interactive'; ById=$true;  Status=403; Failure='Details referring to HTTP 401'; Hint=$false },
+    @{ Method='Interactive'; ById=$false; Failure='HTTP/2.0 401 Unauthorized'; Hint=$true },
+    @{ Method='Interactive'; ById=$true;  Failure='Response status code does not indicate success: 401 (Unauthorized).'; Hint=$true },
+    @{ Method='Interactive'; ById=$false; Failure='HTTP 403 Forbidden'; Hint=$false },
+    @{ Method='Interactive'; ById=$false; Failure='Request ID TEST-401-EXAMPLE is invalid'; Hint=$false },
+    @{ Method='DeviceCode';  ById=$false; Failure='HTTP 401 Unauthorized'; Hint=$false }
+)) {
+    $outcome = & $module {
+        param($Scenario)
+        $counts = @{ Interactive=0; DeviceCode=0; Requests=0 }
+        function Connect-WindowsDeviceLink { $counts.Interactive++ }
+        function Get-MgContext { [pscustomobject]@{ TenantId='tenant-test'; AuthType='Delegated' } }
+        function Get-WindowsDeviceLinkDeviceCodeToken {
+            $counts.DeviceCode++
+            [pscustomobject]@{ TenantId='tenant-test'; AccessToken='synthetic-token' }
+        }
+        function Invoke-MgGraphRequest {
+            $counts.Requests++
+            $detail = "$($Scenario.Failure) Bearer synthetic-token TEST-RESPONSE-BODY"
+            if ($Scenario.ContainsKey('Status')) {
+                throw [SyntheticGraphLookupException]::new($Scenario.Status,$detail)
+            }
+            throw $detail
+        }
+        function Invoke-RestMethod {
+            $counts.Requests++
+            throw "$($Scenario.Failure) Bearer synthetic-token"
+        }
+        $lookup = @{ Method=$Scenario.Method }
+        if ($Scenario.ById) { $lookup.AssociationId='11111111-1111-1111-1111-111111111111' }
+        else { $lookup.SerialNumber='TEST-SERIAL' }
+        $failure = $null
+        try { $null = Get-WindowsDeviceLinkAssociationCore @lookup }
+        catch { $failure = $_.Exception.Message }
+        [pscustomobject]@{ Counts=$counts; Error=$failure }
+    } $case
+
+    Assert-True ($outcome.Counts.Requests -eq 1 -and $outcome.Counts[$case.Method] -eq 1 -and
+        ($outcome.Counts.Interactive + $outcome.Counts.DeviceCode) -eq 1) 'No retry or change of sign-in method is allowed.'
+    Assert-True ($outcome.Error -and $outcome.Error -notmatch 'synthetic-token') 'Lookup errors must fail without exposing credentials.'
+    if ($case.Hint) {
+        Assert-True ($outcome.Error -like '*Intune*HTTP 401*unknown*-Method DeviceCode*Backend*' -and
+            $outcome.Error -notmatch 'TEST-RESPONSE-BODY|WAM') 'Interactive 401 guidance must omit upstream data and avoid guessing the cause.'
+    }
+    else {
+        Assert-True ($outcome.Error.Contains($case.Failure) -and $outcome.Error -notlike '*-Method DeviceCode*') 'Unrelated failures must retain their normal diagnostic.'
+    }
+}
+Write-Host 'PASS: Interactive Intune 401 guidance is scoped, safe and never changes the selected method'
+
 # Removal by serial must use the same filter-only policy and must never delete on
 # an empty, failed or ambiguous lookup. All DELETE calls below are mocked.
 foreach ($case in @('empty','match','duplicates','failure')) {

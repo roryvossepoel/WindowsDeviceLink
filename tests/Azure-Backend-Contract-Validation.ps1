@@ -205,48 +205,55 @@ Assert-True ($reconcileRun.IndexOf('Write-Information $deviceLink',[StringCompar
 Assert-True ($reconcileRun.IndexOf('Write-Host $deviceLink',[StringComparison]::OrdinalIgnoreCase) -lt 0) 'Reconcile Function must not log DeviceLink payload data.'
 
 $arm = Get-Content -LiteralPath $armPath -Raw | ConvertFrom-Json
-Assert-True ($arm.parameters.webhookApiKey.type -eq 'secureString') 'ARM webhookApiKey must be secureString.'
-Assert-True ($arm.parameters.graphCredential.type -eq 'secureString') 'ARM graphCredential must be secureString.'
-Assert-True ($arm.parameters.graphCertificatePassword.type -eq 'secureString') 'ARM graphCertificatePassword must be secureString.'
-
-foreach ($name in @('functionAppName','appServicePlanName','storageAccountName','keyVaultResourceName','applicationInsightsName')) {
-    Assert-True ($arm.parameters.PSObject.Properties.Name -contains $name) "ARM template is missing optional explicit resource-name parameter '$name'."
-    Assert-True ([string]$arm.parameters.$name.defaultValue -eq '') "ARM explicit resource-name parameter '$name' must default to empty so namePrefix fallback remains available."
+foreach ($name in 'webhookApiKey','graphCredential','graphCertificatePassword','backendConfigurationJson') {
+    Assert-True ($arm.parameters.$name.type -eq 'secureString') "$name must be a secure parameter."
+    Assert-True (-not $arm.parameters.$name.defaultValue) "$name must not have a nonempty default."
+}
+foreach ($name in 'functionAppName','appServicePlanName','storageAccountName','keyVaultResourceName','applicationInsightsName','workspaceName') {
+    Assert-True ($arm.parameters.PSObject.Properties.Name -contains $name -and $arm.parameters.$name.defaultValue -eq '') "Missing optional name override '$name'."
 }
 
-$armText = Get-Content -LiteralPath $armPath -Raw
-foreach ($needle in @(
-    'Microsoft.KeyVault/vaults',
-    'Microsoft.Web/sites/functions',
-    'Microsoft.Insights/components',
-    'WINDOWSDEVICELINK_API_KEY',
-    'WINDOWSDEVICELINK_CONFIGURATION_JSON',
-    'WINDOWSDEVICELINK_GRAPH_CREDENTIAL',
-    'Lookup-WindowsDeviceLink',
-    'devicelink/lookup',
-    'Reconcile-WindowsDeviceLink',
-    'devicelink/reconcile',
-    'Get-WindowsDeviceLinkTenants',
-    'devicelink/tenants',
-    'Set-WindowsDeviceLinkDeviceName',
-    'devicelink/name',
-    '4633458b-17de-408a-b874-0445c86b69e6'
-)) {
-    Assert-True ($armText.IndexOf($needle,[StringComparison]::OrdinalIgnoreCase) -ge 0) "ARM template is missing expected resource/configuration '$needle'."
+function Get-SingleResource([string]$Type) {
+    $items = @($arm.resources | Where-Object type -eq $Type)
+    Assert-True ($items.Count -eq 1) "Expected exactly one $Type."
+    $items[0]
 }
 
-Assert-True ($armText.IndexOf('"methods": [\n            "delete"',[StringComparison]::OrdinalIgnoreCase) -lt 0) 'Function ARM template must not expose a standalone DELETE HTTP trigger.'
-
-$bicep = Get-Content -LiteralPath $bicepPath -Raw
-Assert-True ($bicep -match 'loadTextContent') 'Bicep deployment must source the committed Function receiver files.'
-Assert-True ($bicep -match 'PowerShellVersion.*7\.4|powerShellVersion:\s*''7\.4''') 'Bicep deployment must target PowerShell 7.4.'
-Assert-True ($bicep -match 'enableRbacAuthorization:\s*true') 'Key Vault must use Azure RBAC.'
-
-foreach ($name in @('functionAppName','appServicePlanName','storageAccountName','keyVaultResourceName','applicationInsightsName')) {
-    Assert-True ($bicep -match ("param\s+" + [regex]::Escape($name) + "\s+string\s*=\s*''")) "Bicep is missing optional explicit resource-name parameter '$name'."
+$site = Get-SingleResource 'Microsoft.Web/sites'
+$settings = Get-SingleResource 'Microsoft.Web/sites/config'
+$values = $settings.properties
+$vault = Get-SingleResource 'Microsoft.KeyVault/vaults'
+$role = Get-SingleResource 'Microsoft.Authorization/roleAssignments'
+$insights = Get-SingleResource 'Microsoft.Insights/components'
+$storage = Get-SingleResource 'Microsoft.Storage/storageAccounts'
+$plan = Get-SingleResource 'Microsoft.Web/serverfarms'
+Assert-True ($site.identity.type -eq 'SystemAssigned' -and $site.properties.httpsOnly -eq $true) 'Missing app-managed identity or HTTPS enforcement.'
+Assert-True ($site.properties.siteConfig.powerShellVersion -eq '7.6' -and $site.properties.siteConfig.netFrameworkVersion -eq 'v10.0') 'Unexpected Windows PowerShell worker stack.'
+Assert-True ($values.FUNCTIONS_WORKER_RUNTIME_VERSION -eq '7.6' -and $values.FUNCTIONS_WORKER_RUNTIME -eq 'powershell' -and $values.FUNCTIONS_EXTENSION_VERSION -eq '~4') 'Inconsistent PowerShell runtime settings.'
+Assert-True ($plan.sku.name -eq 'Y1' -and $values.WEBSITE_RUN_FROM_PACKAGE -eq '1') 'Windows Consumption must mount the full ZIP.'
+Assert-True ($storage.properties.allowBlobPublicAccess -eq $false -and $values.AzureWebJobsStorage -match 'listKeys' -and $values.WEBSITE_CONTENTAZUREFILECONNECTIONSTRING -eq $values.AzureWebJobsStorage) 'Missing private host or content storage configuration.'
+Assert-True ($insights.properties.WorkspaceResourceId -match 'OperationalInsights/workspaces' -and $values.APPLICATIONINSIGHTS_CONNECTION_STRING -match 'ConnectionString') 'Missing workspace-based Application Insights.'
+Assert-True ($vault.properties.enableRbacAuthorization -eq $true -and $role.scope -match 'Microsoft.KeyVault/vaults' -and $role.properties.principalId -match 'identity.principalId' -and $role.properties.roleDefinitionId -match '4633458b-17de-408a-b874-0445c86b69e6') 'Require Key Vault Secrets User at vault scope for the Function identity.'
+Assert-True (($settings.dependsOn -match 'Microsoft.Authorization/roleAssignments').Count -eq 1) 'Apply settings after the vault role assignment.'
+Assert-True ($arm.variables.keyVaultPrefix -match '@Microsoft\.KeyVault\(VaultName=' -and $values.WINDOWSDEVICELINK_CONFIGURATION_JSON -match 'backendConfigurationJson') 'Missing Key Vault reference or tenant catalog.'
+foreach ($key in 'WINDOWSDEVICELINK_API_KEY','WINDOWSDEVICELINK_GRAPH_CREDENTIAL','WINDOWSDEVICELINK_GRAPH_CERTIFICATE_PASSWORD') {
+    Assert-True ($values.$key -match 'keyVaultPrefix') "Setting $key must reference the vault."
 }
-Assert-True ($bicep -match 'empty\(functionAppName\).*generatedFunctionAppName') 'Function App naming must fall back to the generated prefix-based name.'
-Assert-True ($bicep -match 'empty\(storageAccountName\).*generatedStorageName') 'Storage naming must fall back to the generated prefix-based name.'
+Assert-True (@($arm.resources | Where-Object type -eq 'Microsoft.Web/sites/functions').Count -eq 0) 'Inline functions would conflict with the shared ZIP layout.'
+$routes = @{
+    functionEndpoint='preassociate'; lookupEndpoint='lookup'; reconcileEndpoint='reconcile'
+    tenantCatalogEndpoint='tenants'; offboardEndpoint='offboard'; assignedNameEndpoint='name'
+}
+foreach ($key in $routes.Keys) {
+    $uri = $arm.outputs.$key.value
+    Assert-True ($uri -match 'https://' -and $uri -match '\.defaultHostName' -and $uri.Contains("/api/devicelink/$($routes[$key])'")) "Incorrect output URL for $key."
+}
+foreach ($output in $arm.outputs.PSObject.Properties) {
+    Assert-True ($output.Value.value -notmatch 'listKeys|parameters\(|secretUri|connectionstring') 'ARM output must not expose deployment inputs or secret material.'
+}
+foreach ($file in Get-ChildItem -LiteralPath $functionRoot -Recurse -Filter function.json) {
+    $binding = (Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json).bindings | Where-Object type -eq 'httpTrigger'
+    Assert-True ('delete' -notin $binding.methods) "Unexpected HTTP DELETE trigger in $($file.Directory.Name)."
+}
 
-Write-Host 'PASS: Azure Function backend, lookup/reconcile/name contracts, and deployment template satisfy static security/contract checks.'
-
+Write-Host 'PASS: Azure Function backend, lookup/reconcile/name contracts and deployment settings validated.'

@@ -71,7 +71,11 @@ and [package construction](../docs/RELEASING.md#deployable-function-app-asset).
 
 ## Deployment scope
 
-The supplied Function App and Deploy to Azure template are a reference deployment, not a complete production network/security architecture. Organizations can add Private Endpoints, access restrictions, API Management, VNet integration or other controls according to their own requirements without changing the webhook schema. See [../docs/SECURITY-HARDENING.md](../docs/SECURITY-HARDENING.md).
+Use the [experimental deployment scripts](../infrastructure/function-app/README.md)
+only in an isolated test resource group. They build the entire ZIP from the current
+checkout. Existing production installations should use the released ZIP with manual
+configuration. See [security hardening](../docs/SECURITY-HARDENING.md) for network
+access, monitoring and key rotation.
 
 ## Security behavior
 

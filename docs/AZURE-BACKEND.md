@@ -54,11 +54,11 @@ Keep the existing valid application settings. A module update and a Function cod
 deployment are separate operations. Existing unnamed module operations remain usable
 with an older compatible backend. See [package construction](RELEASING.md#deployable-function-app-asset).
 
-The Bicep and generated ARM files under `infrastructure/function-app` are retained as
-experimental infrastructure code. They are not currently the recommended deployment
-route. A reproducible Deploy to Azure experience, including clean deployment, safe
-redeployment and secret preservation, is tracked in
-[issue #43](https://github.com/roryvossepoel/WindowsDeviceLink/issues/43).
+For [issue #43](https://github.com/roryvossepoel/WindowsDeviceLink/issues/43),
+the [experimental deployment guide](../infrastructure/function-app/README.md)
+separates initial provisioning in an empty test group from subsequent ZIP
+updates. It includes a read-only tenant and lookup check. Live validation is
+still required before a public deployment button can be offered.
 
 ## Authentication
 

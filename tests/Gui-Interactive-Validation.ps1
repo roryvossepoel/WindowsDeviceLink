@@ -66,6 +66,14 @@ function Get-WindowsDeviceLinkStatusCore {
     param($Method,$Online,$TenantId,$Environment,$ClientTimeout)
     if ($Method -ne 'Interactive' -or -not $Online -or $TenantId -ne $context.TenantId) { throw 'Unexpected lookup parameters.' }
     $script:lookups++
+    if (-not $script:WdlGuiSupport.Supported) {
+        return [pscustomobject]@{
+            Supported=$false; SerialNumber='TEST-VM'; CloudChecked=$true
+            AssociationState=$vmState; AssociationPresent=($vmState -eq 'associated')
+            AssociationId=$(if ($vmState -eq 'associated') { 'record' }); TenantId=$TenantId
+            AssociationError=$null
+        }
+    }
     Write-Information 'Retrying once' -Tags WindowsDeviceLinkInteractiveRetry -InformationAction Continue
     if ($failed) {
         return [pscustomobject]@{CloudChecked=$true; AssociationState='Unknown'; AssociationPresent=$null; AssociationError='HTTP 401 after one new Interactive sign-in'}
@@ -106,3 +114,33 @@ foreach ($signIn in @($true,$false)) {
         Write-Host "PASS: $expected"
     }
 }
+
+# The sign-in lookup and the Status button must work equally well on a VM
+# with a BIOS serial and no usable local DeviceLink runtime.
+$script:WdlGuiSupport = @{ Supported=$false; Environment='Windows'; Reason='Runtime unavailable' }
+$script:WdlGuiLocalAssociation = @{ FirmwareState='2/4' }
+$script:WdlGuiCloudStatus = $null
+$script:lookups = 0
+$script:messages = @()
+Clear-GuiSessionAuthentication
+Set-GuiCapabilities
+if ($btnOnline.Enabled) { throw 'FAIL: Direct refresh requires sign-in.' }
+$vmState = 'NotAssociated'
+Invoke-GuiSignIn
+if (-not $btnOnline.Enabled -or $ui.CloudState.Text -ne 'Not associated' -or $script:lookups -ne 1) {
+    throw 'FAIL: A successful signed-in lookup must enable Refresh cloud without a local runtime.'
+}
+foreach ($vmState in @('NotAssociated','associated')) {
+    $previous = $script:lookups
+    Invoke-GuiOnline
+    if (-not $btnOnline.Enabled -or $script:lookups -ne ($previous + 1) -or $script:messages.Count -or
+        $script:WdlGuiCloudStatus.AssociationState -ne $vmState -or $script:statuses[-1] -ne 'Cloud lookup completed') {
+        throw "FAIL: A read-only VM refresh must show the current cloud state ($vmState)."
+    }
+    foreach ($button in @($btnAssign,$btnAssociate,$btnUpdateName,$btnExport,$btnCloudOffboard,$btnLocalOffboard,$btnFullOffboard)) {
+        if ($button.Enabled) { throw 'FAIL: Cloud refresh must not enable runtime-dependent operations.' }
+    }
+}
+Invoke-GuiSignIn
+if ($btnOnline.Enabled -or $script:WdlGuiSessionAuthenticated) { throw 'FAIL: Sign-out must disable Direct refresh.' }
+Write-Host 'PASS: VM sign-in and serial-based cloud refresh without a local runtime, including sign-out and disabled writes'

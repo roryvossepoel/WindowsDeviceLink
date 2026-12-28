@@ -367,7 +367,7 @@ The DLL must come from an administrator-controlled compatible Windows source. Se
 - **Sign in** — establish the target tenant for the current Direct-mode UI session and immediately load the cloud association.
 - **Sign out** — clear the current Direct-mode authentication context; with a tenant catalog, this also unlocks target selection for the next sign-in.
 - **Refresh local** — refresh local DeviceLink identity and firmware information.
-- **Refresh cloud** — refresh tenant-side Device Association state using the selected tenant context.
+- **Refresh cloud** — check the tenant-side Device Association by serial number. In Direct mode, sign in first. Find the button under **Actions** in the **Status** row, beside **Refresh local**. If the local DeviceLink runtime is unavailable, the lookup can use the BIOS serial number. A successful lookup leaves runtime-dependent actions disabled on that device.
 - **Export CSV** — export the Microsoft-generated DeviceLink CSV.
 - **Remove cloud** — remove only the tenant-side Device Association record.
 - **Reset local** — reset only local DeviceLink firmware state.

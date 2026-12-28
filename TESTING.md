@@ -33,9 +33,14 @@ installation check after publication.
 
 ### Manual sign-in checks for 1.1.3
 
-Use the staged module in Windows PowerShell 5.1 on a supported Windows 11
-device. These read-only checks are pending. Keep device codes, tokens and
-account, tenant and device identifiers out of test reports.
+Use the staged module in Windows PowerShell 5.1. A VM with a BIOS serial
+number can exercise the read-only sign-in and refresh checks even when
+`Supported=False`. In that case, verify that **Actions** > **Status** >
+**Refresh cloud** is enabled after sign-in and disabled after sign-out.
+Device changes and CSV export must stay disabled. A successful cloud check
+does not validate the local runtime or a device lifecycle operation.
+Keep device codes, tokens and account, tenant and device identifiers out of
+test reports.
 
 1. Run `Show-WindowsDeviceLink -Method Interactive`. Select **Sign in**, then
    **Refresh cloud**. Close the GUI and compare the results for the same

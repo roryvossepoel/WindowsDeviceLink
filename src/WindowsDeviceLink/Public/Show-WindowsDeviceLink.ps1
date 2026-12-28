@@ -1372,7 +1372,9 @@ function Show-WindowsDeviceLink {
         }
         $btnSignIn.Enabled = $usesInteractiveUserAuthentication -and
             ($script:WdlGuiSessionAuthenticated -or $tenantSelectionReady)
-        $btnOnline.Enabled = $runtimeReady -and ($backendMode -or $directTenantReady)
+        # Like Sign in, a read-only refresh can fall back to the BIOS serial.
+        # The status command checks the serial before sending a lookup.
+        $btnOnline.Enabled = $backendMode -or $directTenantReady
         $btnExport.Enabled = $runtimeReady
         $targetReadyForAssociation = if ($backendMode) {
             -not [string]::IsNullOrWhiteSpace($selectedTenantId)
@@ -1428,6 +1430,7 @@ function Show-WindowsDeviceLink {
             'Sign in once to establish the target tenant and load the cloud association.'
         }
         $toolTip.SetToolTip($btnSignIn, $signInToolTip)
+        $toolTip.SetToolTip($btnOnline, 'Check the cloud association by serial number. The local DeviceLink runtime is optional for this lookup.')
         if ($hasDirectTenantCatalog -and -not $tenantSelectionReady) {
             $toolTip.SetToolTip($btnSignIn, 'Select a target tenant first. Sign-in will be scoped to that tenant.')
             $toolTip.SetToolTip($btnAssign, 'Select a target tenant first. Direct mode applies New or no-op only in that selected tenant.')
@@ -1475,7 +1478,7 @@ function Show-WindowsDeviceLink {
                 [string]$support.Reason
             }
 
-            foreach ($button in @($btnAssign,$btnAssociate,$btnOnline,$btnExport,$btnFullOffboard)) {
+            foreach ($button in @($btnAssign,$btnAssociate,$btnExport,$btnFullOffboard)) {
                 $toolTip.SetToolTip($button,$runtimeReason)
             }
         }

@@ -1,24 +1,26 @@
 # Current validation and polish checklist
 
-Reviewed on 2026-12-28. The latest operator check of an installed Gallery package
-covers 1.1.2. The [validation record](../TESTING.md) separates preview evidence,
-automated tests and published-package checks.
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
 
-## 1.1.3 release preparation
+Reviewed on 2026-12-28. See the [validation record](../TESTING.md) for
+artifacts, hashes, test environments and earlier versions.
 
-- [x] Review the WinPE layout preview on three devices, including the previously affected AMD64 model. The ARM64 check is visual only.
-- [x] Exercise 84 DPI and work-area combinations, resizing and scrolling on the [implementation build](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52300511235).
-- [x] Test the WAM parent-window and Interactive lookup HTTP 401 diagnostics with synthetic failures. Keep [live Interactive validation](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97) open.
-- [x] Prepare the 1.1.3 manifest, Gallery icon, description, tags and [release notes](releases/1.1.3.md).
-- [ ] Import the staged 1.1.3 package on Windows 11 and AMD64 WinPE. Verify the version, GUI startup, controls and scrolling.
-- [ ] Run the [manual sign-in checks](../TESTING.md#manual-sign-in-checks-for-113) on Windows 11. Record Interactive recovery separately from normal lookups and check both device-code prompts.
-- [ ] Verify CI on the exact merged source, the public icon URL and the release package contents.
-- [ ] Publish the GitHub release and Gallery package using the [release procedure](RELEASING.md).
-- [ ] Check the actual Gallery download, install, import, version and GUI startup.
+<a id="113-release-preparation"></a>
 
-No Function App upgrade is required. Existing lifecycle evidence remains
-scoped to the tested versions. Repeat a lifecycle when changes affect it or
-a concrete regression warrants investigation.
+## 1.1.3 publication and verification
+
+- [x] Review the WinPE layout preview on three laptops. The ARM64 check was visual only.
+- [x] Test 84 layout combinations, Interactive recovery and DeviceCode prompt handling in [Module CI](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52328373861).
+- [x] On Windows 11 AMD64, check Interactive sign-in and a separate **Refresh cloud** with the staged module. Both returned `NotAssociated`.
+- [x] Verify the SDK device code appeared and the session reported delegated DeviceCode authentication.
+- [x] Publish [v1.1.3](https://github.com/roryvossepoel/WindowsDeviceLink/releases/tag/v1.1.3) and [the Gallery module](https://www.powershellgallery.com/packages/WindowsDeviceLink/1.1.3) from the same commit.
+- [x] Verify the public Gallery package, icon, Function ZIP and checksum. Install and import the Gallery module in an isolated PowerShell 7 packaging check.
+- [ ] Verify a clean Gallery installation, version and GUI startup in native Windows PowerShell 5.1.
+- [ ] Recheck the published dashboard controls and scrolling in AMD64 WinPE with a compatible runtime.
+- [ ] Record any live 401 recovery separately from normal sign-in and verify an [Interactive name update](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97) on an eligible record.
+
+No Function App upgrade is required. See the [manual sign-in checks](../TESTING.md#manual-sign-in-checks-for-113)
+for how to distinguish SDK and native device code authentication.
 
 ## 1.1.2 preparation and validation
 
@@ -276,4 +278,3 @@ These remain outside the current polish/test checklist:
 - [Optional device preparation policy selection (#47)](https://github.com/roryvossepoel/WindowsDeviceLink/issues/47).
 - [Trusted code signing (#3)](https://github.com/roryvossepoel/WindowsDeviceLink/issues/3), currently dependent on obtaining a trusted signing path.
 - [Official WinPE runtime acquisition (#2)](https://github.com/roryvossepoel/WindowsDeviceLink/issues/2) and [serial lookup performance (#1)](https://github.com/roryvossepoel/WindowsDeviceLink/issues/1).
-

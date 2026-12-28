@@ -1,5 +1,7 @@
 # Microsoft Graph API resilience
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 WindowsDeviceLink uses the Microsoft Graph beta `deviceManagement/tenantAssociatedDevices` API for Device Association lookup, preassociation and removal.
 
 Because this API is beta, WindowsDeviceLink treats transport failures, malformed responses and unknown states conservatively. A failed or indeterminate cloud operation must never be interpreted as confirmed absence of a Device Association.
@@ -15,7 +17,18 @@ Idempotent Microsoft Graph `GET` requests may be retried automatically, up to th
 - HTTP `504 Gateway Timeout`;
 - selected transient network failures such as timeout, connection loss and name-resolution failure.
 
-Authentication, authorization, not-found and conflict responses such as HTTP 401, 403, 404 and 409 are not treated as transient GET failures and are not automatically retried.
+The transport excludes HTTP 401, 403, 404 and 409 from transient retries.
+
+### Interactive lookup recovery
+
+Starting in 1.1.3, a Device Association GET that returns HTTP 401 can trigger
+one new Interactive sign-in per lookup. The module must be able to verify
+the original delegated context and match the account, tenant, client ID
+and environment after sign-in. Only the failed read can be repeated.
+This recovery does not apply to HTTP 403, DeviceCode or write operations.
+
+If the lookup still fails, online status reports `Unknown` and an
+`AssociationError`. See the [operator troubleshooting steps](GUI.md#http-401-after-interactive-sign-in).
 
 ### Retry-After
 

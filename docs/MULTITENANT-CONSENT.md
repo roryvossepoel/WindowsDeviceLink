@@ -1,5 +1,7 @@
 # Onboard another tenant with admin consent
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 Each target tenant must explicitly grant admin consent to the WindowsDeviceLink backend application.
 
 ## Before starting
@@ -95,4 +97,3 @@ To offboard a tenant:
 2. remove/revoke the Enterprise Application or its granted permissions in the target tenant as required by your governance process.
 
 Removing the tenant from the Function allow list immediately prevents new routed requests even before consent is revoked.
-

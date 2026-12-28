@@ -1,17 +1,15 @@
 # Tenant assignment modes
 
-WindowsDeviceLink supports several operator flows through two execution routes:
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
 
-- **Direct** — the device talks directly to Microsoft Graph.
-- **Backend** — the device delegates catalog lookup and tenant assignment to the
-  WindowsDeviceLink Function App.
+Use **Direct** when an operator knows the target tenant. Use **Backend** when
+a device may belong to another managed tenant or a deployment must run unattended.
 
-**Both Direct and Backend support multiple tenants.** Direct operates in one selected
-tenant at a time: use the sign-in context or an explicit `TenantId` in the CLI, or a
-configured tenant selector in the GUI. Backend mode is the recommended route for
-ongoing multitenant management because it checks all configured tenants and supports
-verified tenant moves. Direct remains useful for interactive work across known
-tenants, fixed-purpose media, and environments without the Function App.
+![Direct uses delegated access to one tenant. Backend uses a Function to search its tenant catalog.](images/direct-backend-architecture.svg)
+
+Both modes support multiple tenants. Direct checks one tenant per operation.
+Backend searches the configured tenant catalog and verifies the result of a move.
+The operator or automation still selects the destination.
 
 ## Choose a mode
 

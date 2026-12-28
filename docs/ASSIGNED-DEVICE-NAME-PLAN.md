@@ -1,26 +1,28 @@
 # Individual assigned device names across Direct and Backend routes
 
-Tracking: [issue #84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84).
-Implementation: [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85).
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
 
-**Introduced in 1.1.0.** Individual naming is implemented across the existing
-Direct, Backend and WindowsDeviceLink Webhook routes. Direct DeviceCode CLI and GUI
-workflows passed live tests on 2026-12-10. A focused Backend GUI name update through
-the deployed Function App also passed, with separate read-back and independent Intune
-portal confirmation on runtime candidate `76cb86e`. Version `1.1.0` includes this
-feature; version `1.0.0` does not. The examples below target [1.1.3](releases/1.1.3.md).
-Version [1.1.2](releases/1.1.2.md) added the GUI field prefill and change checks.
-The [live evidence](#live-evidence) records the version used for each test.
+An assigned name is the computer name requested for Windows Autopilot device
+preparation. Verify `AssignedDeviceNameKnown` and `AssignedDeviceName` after
+the change. Check `ManagedDeviceName` separately after enrollment.
+
+[Supported routes](#supported-routes) · [Dashboard steps](GUI.md#assign-a-device-name) · [Live evidence](#live-evidence)
+
+[Version 1.1.0](releases/1.1.0.md) introduced naming in Direct, Backend and
+Webhook workflows. [1.1.2](releases/1.1.2.md) added dashboard prefill and
+change detection. Examples target [1.1.3](releases/1.1.3.md). See
+[issue #84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84)
+and [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85)
+for the implementation history.
 
 Existing module operations remain available on compatible older API 1.0 backends;
 only naming requires the `AssignedDeviceName` capability. When updating the Function
 code, existing fixed application settings are accepted without a migration to JSON.
 See [backend compatibility](BACKEND-CONFIGURATION.md#existing-deployments).
 
-An assigned name is the requested Windows computer name for Device Preparation.
-`AssignedDeviceName` and `AssignedDeviceNameKnown` describe the cloud assignment.
-`ManagedDeviceName` is the separately reported enrolled-device name. A verified
-assignment alone does not prove that Windows has completed OOBE with that name.
+Registration and naming are separate operations. If a name update fails,
+check the existing tenant record before retrying. The [import research](https://github.com/roryvossepoel/WindowsDeviceLink/issues/95)
+found no documented way to guarantee both changes in one operation.
 
 ## Supported routes
 
@@ -249,4 +251,3 @@ The probe checks tenant, association, serial and eligible state before one logic
 PATCH and verifies read-back. It does not import, remove or reset devices. The Graph
 SDK can apply its own transport retry policy. This probe is not a required repeat of
 the completed module and GUI tests.
-

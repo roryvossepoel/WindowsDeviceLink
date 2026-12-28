@@ -1,5 +1,7 @@
 # Authentication and deployment security
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 ## Supported routes
 
 | Route | UI and CLI | Credential handling |

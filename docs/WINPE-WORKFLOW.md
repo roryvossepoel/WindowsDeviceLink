@@ -1,44 +1,25 @@
 # Windows PE workflow and support boundaries
 
-WindowsDeviceLink supports a practical Windows PE workflow for **pre-associating a physical device before Windows 11 is installed**.
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
 
-The important distinction is between:
+Use **AMD64 Windows PE** to prepare a physical device for Intune before
+installing Windows 11. Complete the association in Windows 11. ARM64 WinPE
+remains [unsupported](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74).
 
-1. generating the local TPM-backed DeviceLink identity;
-2. creating the tenant-side pre-association;
-3. completing the device-side association.
-
-In a normal imaging scenario, Windows PE only needs to perform steps 1 and 2. Windows 11 OOBE can complete step 3 automatically after installation.
+[Install the module](INSTALLATION.md#amd64-windows-pe) · [Supply the DLL](#bring-your-own-dll-byo-dll) · [Run the example](#example-pre-associate-from-windows-pe) · [Check capabilities](#support-matrix)
 
 ## Recommended deployment flow
 
-```text
-Windows PE
-    |
-    |  Bring Your Own DLL (BYO-DLL)
-    |  administrator-supplied Windows.Management.Service.dll
-    v
-Generate/read DeviceLink identity
-    |
-    v
-Create Intune Device Association pre-association
-    |
-    v
-Install Windows 11
-    |
-    v
-Windows 11 OOBE + network
-    |
-    v
-Windows automatically completes Device Association
-    |
-    v
-Associated / ready for enrollment
-```
+![The device creates an identity, Intune stores a record and Windows 11 completes the binding](images/device-association-lifecycle.svg)
 
-Microsoft documents that a pre-associated device automatically completes Device Association when it connects to a network during OOBE. A technician can also trigger association manually from the OOBE Autopilot menu.
+| Stage | What to do | Expected result |
+|---|---|---|
+| Boot WinPE | Load PowerShell, the module and a compatible runtime. [Verify support](INSTALLATION.md#verify-winpe-support). | The runtime activates on AMD64. |
+| Prepare the device | Generate the identity and pre-associate it with the intended tenant. | Intune shows a pre-associated record. A local `2/4` alone cannot prove this. |
+| Install Windows 11 | Use [current installation media](#windows-11-oobe-version-requirement) and connect to the network during OOBE. | Windows completes the binding. Check the tenant record and local state. |
 
-For this reason, native association completion inside Windows PE is **not required for the normal preinstallation workflow**.
+A technician can also request completion from the Windows 11 OOBE Autopilot menu.
+Check MDM enrollment separately after setup.
 
 ## Bring Your Own DLL (BYO-DLL)
 
@@ -131,17 +112,7 @@ The exact internal dependency represented by `0x81036C00` is not publicly docume
 
 Native DeviceLink discovery/completion in Windows PE is therefore **experimental and not currently treated as a supported workflow**.
 
-This does not block the normal imaging scenario:
-
-```text
-WinPE pre-association
-        |
-        v
-Install Windows 11
-        |
-        v
-OOBE completes association automatically
-```
+Follow the [recommended deployment flow](#recommended-deployment-flow) for imaging.
 
 Full Windows remains the validated environment for explicitly invoking native DeviceLink discovery and `ConfigureDeviceLinkAsync` from WindowsDeviceLink.
 

@@ -1,11 +1,16 @@
 # WindowsDeviceLink installation guide
 
-This guide covers installation of WindowsDeviceLink from the PowerShell Gallery on AMD64 and ARM64 Windows 11, and on AMD64 Windows PE, including PowerShellGet, PackageManagement, prerelease handling, the WinPE publisher-check workaround, and the separately supplied Windows runtime DLL. For the intended pre-association -> Windows 11 OOBE lifecycle and the WinPE native-completion boundary, see [WINPE-WORKFLOW.md](WINPE-WORKFLOW.md).
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
+Use the [Windows 11 steps](#quick-start---windows-11) on a running PC.
+For boot media, use [AMD64 Windows PE](#amd64-windows-pe) and
+[supply the runtime DLL](#bring-your-own-dll-byo-dll-in-winpe).
+If setup fails, start with [troubleshooting](#troubleshooting).
 
 > [!IMPORTANT]
-> These examples target [WindowsDeviceLink 1.1.3](releases/1.1.3.md) after publication.
-> To try the candidate first, [import the extracted package](#test-a-source-package).
-> Releases are unsigned.
+> [WindowsDeviceLink 1.1.3](https://www.powershellgallery.com/packages/WindowsDeviceLink/1.1.3)
+> is an unsigned release. The examples pin this version so the installed and imported
+> module match. For local builds, [import the extracted package](#test-a-source-package).
 
 The module update does not require a new Function App deployment. Assigned device
 names require a backend with the naming capability introduced in [1.1.0](releases/1.1.0.md).
@@ -30,6 +35,10 @@ Get-Module WindowsDeviceLink |
 
 Test-WindowsDeviceLinkSupport
 ```
+
+Confirm that `Version` is `1.1.3` and `Supported` is `True`. If support fails,
+inspect `Reason` and `DllSource`. Continue with the [first cloud lookup](GUI.md#first-cloud-lookup)
+or the [PowerShell walkthrough](../README.md#powershell-cli).
 
 A normal AMD64 or ARM64 Windows 11 installation does **not** require `Windows.Management.Service.dll` to be supplied separately. WindowsDeviceLink uses the architecture-matching Windows runtime already registered by the operating system. ARM64 support is intentionally limited to this full-Windows registered-runtime route; ARM64 WinPE and direct ARM64 DLL activation are not supported.
 
@@ -439,4 +448,3 @@ For a Gallery smoke test, make sure `Get-Module WindowsDeviceLink` points to the
 - [`ONLINE-METHODS.md`](ONLINE-METHODS.md)
 - [`REMOVE-ASSOCIATION.md`](REMOVE-ASSOCIATION.md)
 - [`../TESTING.md`](../TESTING.md)
-

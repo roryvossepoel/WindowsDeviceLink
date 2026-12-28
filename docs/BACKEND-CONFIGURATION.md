@@ -1,5 +1,7 @@
 # Backend configuration
 
+[WindowsDeviceLink](../README.md) / [Documentation](README.md)
+
 The Function App supports both the original application settings and the structured
 `WINDOWSDEVICELINK_CONFIGURATION_JSON` setting. Existing deployments can keep their
 tenant list, application ID, certificate/secret references and API key when updating
@@ -132,4 +134,3 @@ managed identity needs only `secrets/get` access to the referenced values.
 
 The existing `WINDOWSDEVICELINK_API_KEY` remains independent and protects calls from
 the module or another client to the Function backend.
-

@@ -3,7 +3,30 @@
 Last updated on 2026-12-28. See the [validation checklist](docs/VALIDATION-CHECKLIST.md)
 for release checks. Each result applies to the tested artifact and environment.
 
-## 1.1.3 release preparation
+<a id="113-release-preparation"></a>
+
+## 1.1.3 publication and operator checks
+
+Published on 2026-12-28 from [`16cf054`](https://github.com/roryvossepoel/WindowsDeviceLink/commit/16cf05448326526b844923ccf6803fb20fa2f061).
+See the [release notes](docs/releases/1.1.3.md) for the behavior each check covers.
+
+| Check | Result |
+|---|---|
+| Release source | [Module CI #598](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52328373861) passed the Windows PowerShell 5.1, backend and documentation jobs. |
+| [GitHub release](https://github.com/roryvossepoel/WindowsDeviceLink/releases/tag/v1.1.3) | [Release workflow](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52329156166) succeeded. The public Function ZIP was 97,752 bytes. Its SHA-256 matched the published sidecar. No Function deployment was needed. |
+| [PowerShell Gallery](https://www.powershellgallery.com/packages/WindowsDeviceLink/1.1.3) | [Publication](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52329399747) used the same tag. The feed listed 1.1.3 as the latest stable version. The public 85 × 85 PNG matched the repository icon. |
+| [Gallery download](https://www.powershellgallery.com/api/v2/package/WindowsDeviceLink/1.1.3) | The 155,149-byte package matched the feed SHA-512. All 78 module files matched the merged CI package and the staged test build byte for byte. No runtime DLL was included. |
+| Clean Gallery installation | `Install-PSResource` and a version-pinned import in an isolated Linux PowerShell 7 session returned 1.1.3 and 23 exported commands. This checks packaging only. A fresh Windows Gallery install and dashboard launch remain unverified. |
+
+<details>
+<summary>SHA-256 of the public downloads</summary>
+
+| File | SHA-256 |
+|---|---|
+| `WindowsDeviceLink.1.1.3.nupkg` | `b66cc09c6aba5ca1fe248913ef5e2c3cc64b3e9e040574a821f5a3ba73f5c5d6` |
+| `WindowsDeviceLink-FunctionApp-1.1.3.zip` | `d0a70da4cf4772993d9836177296fad0ab2975e0de700be2f5f4712757973b68` |
+
+</details>
 
 ### WinPE layout checks
 
@@ -19,17 +42,17 @@ validated by these checks. ARM64 Windows PE runtime support remains open in
 
 ### Interactive authentication and automated checks
 
-The [implementation CI run](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52300511235)
-on `b29fe05` passed before the version bump. Windows PowerShell 5.1 exercised the
-packaged layout helpers across 84 simulated DPI and work-area combinations.
-Additional checks covered font units, repeated resizing, scrolling and the
-Interactive lookup error path. The synthetic failures on that build verified
-that credentials stayed out of diagnostics. That run predates the automatic
-[Interactive retry](docs/GUI.md#http-401-after-interactive-sign-in).
+With the [staged module](https://github.com/roryvossepoel/WindowsDeviceLink/pull/99)
+on a supported physical Windows 11 AMD64 device, **Sign in** and a separate
+**Refresh cloud** both returned `NotAssociated`. These were successful reads
+with no matching record. An SDK sign-in with `Connect-WindowsDeviceLink -UseDeviceCode`
+displayed a code and established a delegated `DeviceCode` session.
 
-Run Module CI on the exact release source. Check the staged GUI on Windows 11
-and AMD64 WinPE before publishing. The Gallery package requires a separate
-installation check after publication.
+No live HTTP 401 occurred in these checks. CI covered the bounded Interactive
+retry with simulated failures and exercised 84 dashboard DPI and work-area
+combinations. A live Interactive name change and read-back on an eligible
+record remain open in [issue #97](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97).
+No live device write, tenant move or OOBE rerun is claimed for this release.
 
 ### Manual sign-in checks for 1.1.3
 
@@ -911,4 +934,3 @@ Loading, fixed-tenant naming, tenant switching and sign-out results are recorded
 Earlier app-authentication evidence is retained; exact custom-client JSON combinations
 are not relabeled as a new live pass. WinPE-specific Direct Configuration coverage is deferred as described in the
 current checklist, not marked as passed. Backend catalog behavior must remain unchanged.
-

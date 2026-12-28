@@ -16,8 +16,10 @@ The published 1.1.3 support matrix is unchanged.
 | Restart into the existing Windows 11 installation already in OOBE | Intune showed `Associated`, `Not enrolled` and `Not yet named`. The device preparation policy showed `Not assigned`. |
 | After the operator assigned a device preparation policy to the device | In Windows OOBE (build 26300.10251), `hostname` returned the updated assigned name. |
 
-The operator captured the local hostname after policy assignment only.
-This run did not test enrollment completion or precedence over a naming template.
+The operator confirmed that **Apply device name template** was unset in the
+assigned policy and captured the local hostname only after policy assignment.
+The test did not cover enrollment completion or
+[which name takes precedence when a template is also set](https://github.com/roryvossepoel/WindowsDeviceLink/issues/96).
 See the [OOBE naming FAQ](docs/FAQ.md#why-does-intune-show-associated-but-not-yet-named) for the checks.
 
 <a id="113-release-preparation"></a>

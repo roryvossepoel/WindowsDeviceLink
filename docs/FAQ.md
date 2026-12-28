@@ -212,8 +212,9 @@ during Windows Autopilot device preparation in OOBE.
    run `hostname`. Compare the result with **Assigned device name**.
 
 In the [Surface test](../TESTING.md#arm64-winpe-lab-and-oobe-naming), Intune
-already showed `Associated` before the operator assigned the policy. After
-assignment, `hostname` returned the updated name.
+already showed `Associated` when the operator assigned a device preparation
+policy **without a device name template**. During OOBE, `hostname` then
+returned the updated **Assigned device name**.
 
 <a id="i-already-have-a-preassociation-and-want-to-complete-the-local-association"></a>
 

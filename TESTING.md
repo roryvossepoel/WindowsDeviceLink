@@ -7,7 +7,8 @@ for release checks. Each result applies to the tested artifact and environment.
 
 On 2026-12-29, an operator tested an experimental build on one physical
 Surface Laptop (7th Edition) for [issue #74](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74).
-The published 1.1.3 support matrix is unchanged.
+These results establish the hardware basis for [1.2.0](docs/releases/1.2.0.md).
+The operator did not repeat the hardware run with the final package.
 
 | Stage | Observation |
 |---|---|
@@ -545,7 +546,7 @@ Do not treat the [historical 0.10 test plan](docs/TEST-MATRIX-0.10.0.md) as the 
 authentication matrix. Current Direct authentication is Interactive or DeviceCode;
 certificate/client-secret authentication belongs to the backend's Graph connection.
 
-The primary Windows Autopilot Device Preparation Device Association workflow has been validated on physical AMD64 hardware across Windows 11 and AMD64 Windows PE. The full-Windows workflow has also been validated end to end on physical ARM64 hardware through the registered system runtime. ARM64 WinPE and x64-emulated PowerShell on ARM64 remain unsupported.
+The primary Windows Autopilot Device Preparation Device Association workflow has been validated on physical AMD64 hardware across Windows 11 and AMD64 Windows PE. The full-Windows workflow has also been validated end to end on physical ARM64 hardware through the registered system runtime. See the separate [ARM64 WinPE results](#arm64-winpe-lab-and-oobe-naming). Use native PowerShell on ARM64.
 
 ## Confirmed direct functionality
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="312" viewBox="0 0 1200 312" role="img" aria-labelledby="title description">
   <title id="title">From device identity to tenant association</title>
-  <desc id="description">Windows 11 or AMD64 WinPE generates a local identity. Pre-association creates a record in the selected Intune tenant. Windows 11 binds the device to that tenant during OOBE or explicit completion. Enrollment is separate.</desc>
+  <desc id="description">Windows 11 or native WinPE generates a local identity. Pre-association creates a record in the selected Intune tenant. Windows 11 binds the device to that tenant during OOBE or explicit completion. Enrollment is separate.</desc>
   <rect x="1" y="1" width="1198" height="310" rx="24" fill="#F6F8FB" stroke="#CAD6E2" stroke-width="2"/>
   <g stroke="#CA9937" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <path d="M259 89H539m-13-13 13 13-13 13M659 89H939m-13-13 13 13-13 13"/>

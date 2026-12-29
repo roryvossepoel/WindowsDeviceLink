@@ -3,12 +3,13 @@
 [WindowsDeviceLink](../README.md) / [Documentation](README.md)
 
 Use the [Windows 11 steps](#quick-start---windows-11) on a running PC.
-For boot media, use [AMD64 Windows PE](#amd64-windows-pe) and
+For boot media, choose [AMD64 Windows PE](#amd64-windows-pe) or
+[ARM64 Windows PE](#arm64-windows-pe) and
 [supply the runtime DLL](#bring-your-own-dll-byo-dll-in-winpe).
 If setup fails, start with [troubleshooting](#troubleshooting).
 
 > [!IMPORTANT]
-> [WindowsDeviceLink 1.1.3](https://www.powershellgallery.com/packages/WindowsDeviceLink/1.1.3)
+> [WindowsDeviceLink 1.2.0](https://www.powershellgallery.com/packages/WindowsDeviceLink/1.2.0)
 > is an unsigned release. The examples pin this version so the installed and imported
 > module match. For local builds, [import the extracted package](#test-a-source-package).
 
@@ -25,10 +26,10 @@ Run 64-bit Windows PowerShell 5.1 as administrator:
 
 Install-Module WindowsDeviceLink `
     -Repository PSGallery `
-    -RequiredVersion 1.1.3 `
+    -RequiredVersion 1.2.0 `
     -Force
 
-Import-Module WindowsDeviceLink -RequiredVersion 1.1.3 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.2.0 -Force
 
 Get-Module WindowsDeviceLink |
     Select-Object Name,Version,Path
@@ -36,11 +37,12 @@ Get-Module WindowsDeviceLink |
 Test-WindowsDeviceLinkSupport
 ```
 
-Confirm that `Version` is `1.1.3` and `Supported` is `True`. If support fails,
+Confirm that `Version` is `1.2.0` and `Supported` is `True`. If support fails,
 inspect `Reason` and `DllSource`. Continue with the [first cloud lookup](GUI.md#first-cloud-lookup)
 or the [PowerShell walkthrough](../README.md#powershell-cli).
 
-A normal AMD64 or ARM64 Windows 11 installation does **not** require `Windows.Management.Service.dll` to be supplied separately. WindowsDeviceLink uses the architecture-matching Windows runtime already registered by the operating system. ARM64 support is intentionally limited to this full-Windows registered-runtime route; ARM64 WinPE and direct ARM64 DLL activation are not supported.
+On full Windows 11 (AMD64 or ARM64), use native PowerShell with the system
+runtime registered by Windows. Leave `-WindowsManagementServicePath` unset.
 
 ## Test a source package
 
@@ -49,7 +51,7 @@ module manifest belongs at the root of that directory. Import its exact path in 
 fresh native Windows PowerShell 5.1 session:
 
 ```powershell
-Import-Module 'C:\Temp\WindowsDeviceLink-1.1.3\WindowsDeviceLink.psd1' -Force
+Import-Module 'C:\Temp\WindowsDeviceLink-1.2.0\WindowsDeviceLink.psd1' -Force
 
 Get-Module WindowsDeviceLink | Select-Object Name,Version,Path
 Get-Command Set-WindowsDeviceLinkDeviceName
@@ -92,7 +94,7 @@ This distinction matters when multiple PowerShellGet versions are present. A Pow
 
 ## Stable and prerelease packages
 
-Stable `1.1.3` installs without `-AllowPrerelease`. To deliberately include previews
+Stable `1.2.0` installs without `-AllowPrerelease`. To deliberately include previews
 when selecting a package, add `-AllowPrerelease`:
 
 ```powershell
@@ -148,7 +150,7 @@ Do not add provider-install commands to deployment automation unless the environ
 After installation:
 
 ```powershell
-Import-Module WindowsDeviceLink -RequiredVersion 1.1.3 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.2.0 -Force
 
 Get-Module WindowsDeviceLink |
     Select-Object Name,Version,Path
@@ -158,7 +160,7 @@ Get-Command -Module WindowsDeviceLink |
     Select-Object Name
 ```
 
-For `1.1.3`, verify the exported command set directly:
+For `1.2.0`, verify the exported command set directly:
 
 ```powershell
 Get-Command -Module WindowsDeviceLink |
@@ -173,6 +175,57 @@ Then run:
 ```powershell
 Test-WindowsDeviceLinkSupport | Format-List *
 ```
+
+## ARM64 Windows PE
+
+Prepare native ARM64 boot media with the Windows ADK and WinPE add-on.
+Use [Microsoft's PowerShell setup](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/winpe-adding-powershell-support-to-windows-pe?view=windows-11)
+with `arm64` paths. Add `WinPE-WMI`, `WinPE-NetFX`, `WinPE-Scripting` and
+`WinPE-PowerShell` in that order. Use [matching components](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/winpe-add-packages--optional-components-reference?view=windows-11)
+from the same ADK build and include their language packages.
+
+Once the boot media is ready, use a connected Windows PC to save the Gallery
+module to the USB drive for offline import in WinPE. Adjust `E:` to match the
+drive on each PC.
+
+```powershell
+Save-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.2.0 -Path 'E:\'
+```
+
+Copy an original, compatible ARM64 `Windows.Management.Service.dll` from
+a licensed Windows source to `E:\Runtime` on the USB drive. Keep the saved
+module directory intact. The Gallery package omits the Microsoft DLL.
+
+Boot the physical device into ARM64 WinPE. In a fresh native Windows
+PowerShell 5.1 session, check the exact package and runtime before signing in.
+
+```powershell
+$module = Import-Module 'E:\WindowsDeviceLink\1.2.0\WindowsDeviceLink.psd1' -PassThru -ErrorAction Stop
+$module | Select-Object Version, Path, @{Name='Prerelease'; Expression={$_.PrivateData.PSData.Prerelease}}
+
+$dll = 'E:\Runtime\Windows.Management.Service.dll'
+Test-WindowsDeviceLinkRuntime -DllPath $dll | Format-List *
+Test-WindowsDeviceLinkSupport -WindowsManagementServicePath $dll | Format-List *
+```
+
+Look for version `1.2.0` with a blank `Prerelease` field, `ARM64` for both
+host and DLL, `DirectDll` activation, `Ready = True` and `Supported = True`.
+On failure, check `BlockingReason`, `NativeErrorCode` and `Reason`. The
+activation check runs in a separate PowerShell process that honors the
+execution policy. Check that the complete module is present and its scripts
+can run under your policy. To avoid repeated process launches during a refresh,
+the module reuses a successful check for up to 15 seconds when the local path
+and SHA-256 hash are unchanged.
+
+Once the checks pass, open the dashboard in the same session.
+
+```powershell
+Show-WindowsDeviceLink -Method DeviceCode -WindowsManagementServicePath $dll
+```
+
+Choose **Sign in**, verify the tenant and select **Pre-associate**.
+Use **Refresh cloud** to confirm the record before booting Windows 11.
+See the [ARM64 lab results](WINPE-WORKFLOW.md#arm64-winpe).
 
 ## AMD64 Windows PE
 
@@ -209,7 +262,7 @@ Get-Command Install-Module |
 
 ### Validated WinPE PowerShellGet environment
 
-The Gallery smoke tests were performed in AMD64 WinPE with PowerShellGet `2.2.5` active. Multiple versions were present in the image, including the older inbox `1.0.0.1`, so checking the active command source was important.
+Earlier Gallery smoke tests were performed in AMD64 WinPE with PowerShellGet `2.2.5` active. Multiple versions were present in the image, including the older inbox `1.0.0.1`, so checking the active command source was important.
 
 ### Current WinPE install behavior for unsigned packages
 
@@ -217,14 +270,14 @@ The module remains unsigned. Earlier preview testing in AMD64 WinPE established 
 
 This is documented as a WinPE installation limitation/workaround for the unsigned package, not as a WindowsDeviceLink runtime failure.
 
-### Recommended WinPE installation for 1.1.3
+### Recommended WinPE installation for 1.2.0
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 Install-Module WindowsDeviceLink `
     -Repository PSGallery `
-    -RequiredVersion 1.1.3 `
+    -RequiredVersion 1.2.0 `
     -SkipPublisherCheck `
     -Force
 ```
@@ -243,14 +296,14 @@ New-Item -ItemType Directory -Path X:\Temp -Force | Out-Null
 Save-Module WindowsDeviceLink `
     -Path X:\Temp `
     -Repository PSGallery `
-    -RequiredVersion 1.1.3 `
+    -RequiredVersion 1.2.0 `
     -Force
 ```
 
-Then import the saved version explicitly. For version `1.1.3`, the saved folder is `1.1.3`:
+Then import the saved version explicitly. For version `1.2.0`, the saved folder is `1.2.0`:
 
 ```powershell
-Import-Module 'X:\Temp\WindowsDeviceLink\1.1.3\WindowsDeviceLink.psd1' -Force
+Import-Module 'X:\Temp\WindowsDeviceLink\1.2.0\WindowsDeviceLink.psd1' -Force
 ```
 
 ## Bring Your Own DLL (BYO-DLL) in WinPE
@@ -261,7 +314,7 @@ WindowsDeviceLink calls this WinPE compatibility path **Bring Your Own DLL (BYO-
 
 The same compatible Microsoft binary used by Windows 11 can be activated directly in WinPE. Microsoft has not documented whether or when WinPE will include and register this runtime natively, so the project doesn't characterize BYO-DLL as temporary or permanent.
 
-A compatible AMD64 copy must be supplied by the user for DeviceLink runtime activation in WinPE. Place it in the installed/saved module's Runtime directory:
+Match the DLL to the native WinPE architecture. Use AMD64 for AMD64 media and ARM64 for [ARM64 media](#arm64-windows-pe). Place the file in the corresponding module's Runtime directory:
 
 ```text
 <WindowsDeviceLink module directory>\Runtime\Windows.Management.Service.dll
@@ -270,7 +323,7 @@ A compatible AMD64 copy must be supplied by the user for DeviceLink runtime acti
 For example:
 
 ```text
-X:\Program Files\WindowsPowerShell\Modules\WindowsDeviceLink\1.1.3\Runtime\Windows.Management.Service.dll
+X:\Program Files\WindowsPowerShell\Modules\WindowsDeviceLink\1.2.0\Runtime\Windows.Management.Service.dll
 ```
 
 Or pass the DLL explicitly to commands that expose `-WindowsManagementServicePath`.
@@ -281,7 +334,9 @@ See [`../src/WindowsDeviceLink/Runtime/README.md`](../src/WindowsDeviceLink/Runt
 
 ## Verify WinPE support
 
-Before generating DeviceLink data:
+If the DLL is in the module's `Runtime` folder, run the following check.
+For a separate DLL, pass the same `-WindowsManagementServicePath` to each
+command that needs the runtime.
 
 ```powershell
 Test-WindowsDeviceLinkSupport | Format-List *
@@ -296,7 +351,9 @@ Architecture   : AMD64
 ActivationMode : DirectDll
 ```
 
-After supplying a compatible DLL, the validated result reports support with direct-DLL activation. Identity generation/readout and the WinPE pre-association workflow have been validated on physical AMD64 hardware. Native DeviceLink discovery/completion in WinPE is not currently a supported workflow; see [WINPE-WORKFLOW.md](WINPE-WORKFLOW.md).
+With a compatible DLL, expect `Supported = True` and `ActivationMode = DirectDll`.
+See the [WinPE support matrix](WINPE-WORKFLOW.md#support-matrix) for the tested
+workflows on each architecture. Complete association in Windows 11.
 
 ## Validate status and health
 
@@ -390,12 +447,12 @@ Only install/update the NuGet provider if PackageManagement reports that it is r
 
 ### `InvalidModuleAuthenticodeSignature` in WinPE
 
-For the current unsigned package, use the validated workaround when the tested WinPE/PowerShellGet environment raises this publisher-check error:
+For the unsigned 1.2.0 package in AMD64 WinPE, use this workaround if PowerShellGet reports a publisher-check error.
 
 ```powershell
 Install-Module WindowsDeviceLink `
     -Repository PSGallery `
-    -RequiredVersion 1.1.3 `
+    -RequiredVersion 1.2.0 `
     -SkipPublisherCheck `
     -Force
 ```
@@ -406,7 +463,7 @@ Validated fallback:
 Save-Module WindowsDeviceLink `
     -Path X:\Temp `
     -Repository PSGallery `
-    -RequiredVersion 1.1.3 `
+    -RequiredVersion 1.2.0 `
     -Force
 ```
 

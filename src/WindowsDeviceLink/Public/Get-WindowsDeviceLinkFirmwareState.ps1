@@ -7,7 +7,7 @@ function Get-WindowsDeviceLinkFirmwareState {
     Reads the Windows Autopilot Device Preparation Device Association UEFI variables
     from the local device without returning sensitive raw contents.
 
-    The cmdlet works in full Windows and AMD64 Windows PE when firmware access is
+    The cmdlet works in full Windows and Windows PE when firmware access is
     available. It enables SeSystemEnvironmentPrivilege in the current process and
     returns presence, size, and Win32 error information for each known variable.
 

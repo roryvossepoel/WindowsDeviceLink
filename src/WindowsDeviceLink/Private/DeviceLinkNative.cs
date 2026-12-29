@@ -47,8 +47,25 @@ namespace WinPEDeviceLink.Native
 
         public static ProbeResult Test(string dllPath)
         {
-            IntPtr factory=IntPtr.Zero,instance=IntPtr.Zero,utilities=IntPtr.Zero,className=IntPtr.Zero; bool uninit=false;
-            try { int r=RoInitialize(0); uninit=r>=0; ActivateDirect(dllPath,out factory,out instance,out utilities,out className); return new ProbeResult{Success=true,Message="DeviceLink activation succeeded."}; }
+            return Test(dllPath, false);
+        }
+
+        public static ProbeResult Test(string dllPath, bool requireSta)
+        {
+            IntPtr factory=IntPtr.Zero,instance=IntPtr.Zero,utilities=IntPtr.Zero,className=IntPtr.Zero;
+            bool uninit=false;
+            try {
+                int r=RoInitialize(0);
+                uninit=r>=0;
+                // The isolated WinPE process starts in STA. Existing in-process
+                // callers can already have a different COM apartment.
+                if (requireSta) ThrowIfFailed(r,"RoInitialize");
+                ActivateDirect(dllPath,out factory,out instance,out utilities,out className);
+                return new ProbeResult{Success=true,Message="DeviceLink activation succeeded."};
+            }
+            catch(System.ComponentModel.Win32Exception e) {
+                return new ProbeResult{Success=false,Message=e.Message+" (Win32 "+e.NativeErrorCode+")"};
+            }
             catch(Exception e){ return new ProbeResult{Success=false,Message=e.Message}; }
             finally { Release(utilities);Release(instance);Release(factory);if(className!=IntPtr.Zero)WindowsDeleteString(className);if(uninit)RoUninitialize(); }
         }
@@ -116,7 +133,20 @@ namespace WinPEDeviceLink.Native
 
         private static void ActivateDirect(string dllPath,out IntPtr factory,out IntPtr instance,out IntPtr utilities,out IntPtr className)
         {
-            factory=instance=utilities=className=IntPtr.Zero;IntPtr module=LoadLibraryEx(dllPath,IntPtr.Zero,0x00001100);if(module==IntPtr.Zero)throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"LoadLibraryEx failed");IntPtr ep=GetProcAddress(module,"DllGetActivationFactory");if(ep==IntPtr.Zero)throw new EntryPointNotFoundException("DllGetActivationFactory");ThrowIfFailed(WindowsCreateString(RuntimeClassName,RuntimeClassName.Length,out className),"WindowsCreateString");var gf=Marshal.GetDelegateForFunctionPointer<DllGetActivationFactoryDelegate>(ep);ThrowIfFailed(gf(className,out factory),"DllGetActivationFactory");var activate=GetVtableDelegate<ActivateInstanceDelegate>(factory,6);ThrowIfFailed(activate(factory,out instance),"ActivateInstance");ThrowIfFailed(QueryInterface(instance,IDeviceLinkUtilitiesId,out utilities),"QueryInterface(IDeviceLinkUtilities)");
+            factory=instance=utilities=className=IntPtr.Zero;
+            IntPtr module=LoadLibraryEx(dllPath,IntPtr.Zero,0x00001100);
+            if(module==IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(),"LoadLibraryEx failed");
+            IntPtr ep=GetProcAddress(module,"DllGetActivationFactory");
+            if(ep==IntPtr.Zero) throw new EntryPointNotFoundException("DllGetActivationFactory");
+            ThrowIfFailed(WindowsCreateString(RuntimeClassName,RuntimeClassName.Length,out className),"WindowsCreateString");
+            var gf=Marshal.GetDelegateForFunctionPointer<DllGetActivationFactoryDelegate>(ep);
+            ThrowIfFailed(gf(className,out factory),"DllGetActivationFactory");
+            if(factory==IntPtr.Zero) throw new InvalidOperationException("DllGetActivationFactory returned a null factory.");
+            var activate=GetVtableDelegate<ActivateInstanceDelegate>(factory,6);
+            ThrowIfFailed(activate(factory,out instance),"ActivateInstance");
+            if(instance==IntPtr.Zero) throw new InvalidOperationException("ActivateInstance returned a null instance.");
+            ThrowIfFailed(QueryInterface(instance,IDeviceLinkUtilitiesId,out utilities),"QueryInterface(IDeviceLinkUtilities)");
+            if(utilities==IntPtr.Zero) throw new InvalidOperationException("QueryInterface returned a null IDeviceLinkUtilities pointer.");
         }
         private static int QueryInterface(IntPtr value,Guid iid,out IntPtr result){var q=GetVtableDelegate<QueryInterfaceDelegate>(value,0);return q(value,ref iid,out result);}
         private static T GetVtableDelegate<T>(IntPtr instance,int slot) where T:class{IntPtr table=Marshal.ReadIntPtr(instance);IntPtr method=Marshal.ReadIntPtr(table,slot*IntPtr.Size);return Marshal.GetDelegateForFunctionPointer(method,typeof(T)) as T;}

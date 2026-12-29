@@ -18,16 +18,16 @@ to inspect the device identity, pre-associate it for Windows Autopilot device pr
 assign a computer name and verify the result.
 
 > [!NOTE]
-> [Version 1.1.3](docs/releases/1.1.3.md) improves WinPE scaling, shows the Graph SDK device code promptly and retries a verified Interactive lookup once after HTTP 401. Writes are never replayed. Existing Function Apps can stay in place.
+> [Version 1.2.0](docs/releases/1.2.0.md) adds native ARM64 WinPE pre-association. Use the existing dashboard or PowerShell commands with a matching Microsoft runtime. Existing Function Apps can stay in place.
 
 ## Quick start
 
 On a supported Windows 11 PC, open **native 64-bit Windows PowerShell 5.1 as administrator**.
-For imaging media, start with the [AMD64 WinPE guide](docs/WINPE-WORKFLOW.md).
+For imaging media, start with the [WinPE guide](docs/WINPE-WORKFLOW.md).
 
 ```powershell
-Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.1.3
-Import-Module WindowsDeviceLink -RequiredVersion 1.1.3
+Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.2.0
+Import-Module WindowsDeviceLink -RequiredVersion 1.2.0
 Test-WindowsDeviceLinkSupport
 ```
 
@@ -128,7 +128,9 @@ and [Microsoft requirements](https://learn.microsoft.com/en-us/autopilot/device-
 |---|---|---|---|
 | Windows 11 AMD64 or ARM64 | Registered Windows runtime, native PowerShell | Yes | Yes |
 | AMD64 WinPE | [Supply a compatible Microsoft DLL](docs/INSTALLATION.md#bring-your-own-dll-byo-dll-in-winpe) | Yes | In Windows 11 |
-| ARM64 WinPE | [Unsupported](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74) | No | No |
+| ARM64 WinPE | [Supply a compatible ARM64 DLL](docs/INSTALLATION.md#arm64-windows-pe) | Yes, Direct DeviceCode | In Windows 11 |
+
+Use native PowerShell on ARM64. The [WinPE support matrix](docs/WINPE-WORKFLOW.md#support-matrix) lists the operations tested on each architecture.
 
 ## Common operations
 

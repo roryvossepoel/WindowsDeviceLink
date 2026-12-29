@@ -10,12 +10,16 @@ with a production support agreement or response-time guarantee.
 The current stable release supports:
 
 - physical Windows 11 devices on AMD64 and ARM64;
-- compatible AMD64 Windows PE with an administrator-supplied Microsoft runtime;
+- AMD64 and ARM64 Windows PE with an architecture-matched Microsoft runtime for pre-association;
 - Direct mode with Interactive or DeviceCode authentication;
 - Backend mode through the included Azure Function App API.
 
-ARM64 Windows PE remains unsupported. A [layout preview](TESTING.md#winpe-layout-checks) covered display scaling only. Microsoft Graph
-beta APIs and native DeviceLink interfaces can change independently of this project.
+For ARM64 Windows PE, use the [installation instructions](docs/INSTALLATION.md#arm64-windows-pe).
+Include the module version, WinPE build, native PowerShell architecture, DLL version
+and any activation error when reporting a problem. See the
+[WinPE support matrix](docs/WINPE-WORKFLOW.md#support-matrix) for the tested scope.
+
+Microsoft Graph beta APIs and native DeviceLink interfaces can change independently of this project.
 
 See [README.md](README.md#requirements) for the concise matrix and
 [TESTING.md](TESTING.md) for recorded validation evidence.
@@ -24,7 +28,7 @@ See [README.md](README.md#requirements) for the concise matrix and
 
 Before opening an issue:
 
-1. Install or reproduce with the latest stable WindowsDeviceLink release.
+1. Use the current stable release in a fresh native PowerShell session.
 2. Run `Test-WindowsDeviceLinkSupport` and, where relevant,
    `Test-WindowsDeviceLinkPreflight`.
 3. Check the [FAQ](docs/FAQ.md), [installation guide](docs/INSTALLATION.md) and existing

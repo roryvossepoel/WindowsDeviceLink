@@ -55,7 +55,10 @@ On full Windows, `Interactive` authentication is used by default unless `-Method
 
 On Windows PE, `DeviceCode` is used by default because interactive browser authentication is not available there.
 
-Windows PE also requires the **Bring Your Own DLL (BYO-DLL)** compatibility path unless the environment already provides a usable registered DeviceLink runtime. Supply a compatible `Windows.Management.Service.dll` in the module `Runtime` directory or pass `-WindowsManagementServicePath`. The GUI disables **Associate** in WinPE because normal WinPE usage ends at pre-association; Windows 11 OOBE completes the association. See [WINPE-WORKFLOW.md](WINPE-WORKFLOW.md).
+For AMD64 WinPE or [ARM64 WinPE](INSTALLATION.md#arm64-windows-pe), supply
+an architecture-matched `Windows.Management.Service.dll` in the module `Runtime`
+directory or pass `-WindowsManagementServicePath`. **Associate** is disabled in
+WinPE. Use **Pre-associate** and let Windows 11 OOBE complete the association.
 
 Direct mode opens without authenticating and initially loads only local device and
 firmware state. Choose **Sign in** in the **Target tenant** row first. After
@@ -333,19 +336,20 @@ The recorded live naming tests cover Windows 11 AMD64 with Direct DeviceCode.
 The focused Backend check on **2026-12-10** also verified a GUI name update through
 the deployed application identity, a separate status read-back and confirmation in
 the Intune portal. Other named Backend lifecycle and reference Webhook routes retain
-automated coverage. Separate module Interactive, ARM64 and WinPE live naming tests
-are not claimed. See the [validation record](../TESTING.md#live-backend-naming-validation)
-for the evidence and scope.
+automated coverage. The separate [ARM64 WinPE lab](WINPE-WORKFLOW.md#arm64-winpe)
+verified **Pre-associate** and **Apply name** with Direct DeviceCode.
+Interactive naming remains unverified. See the [Backend validation record](../TESTING.md#live-backend-naming-validation)
+for the scope of the Backend tests.
 
 ## Windows 11 and Windows PE
 
-In AMD64 WinPE, the dashboard measures the available work area and display DPI
+In WinPE, the dashboard measures the available work area and display DPI
 when it opens. Text and controls share a scale factor. The activity log expands
 with the window and the dashboard scrolls vertically when space is limited.
 Windows 11 keeps native DPI scaling. The table covers AMD64 WinPE with a
-compatible runtime. The ARM64 WinPE check covered the layout only.
+compatible runtime. For ARM64 WinPE, use the [WinPE support matrix](WINPE-WORKFLOW.md#support-matrix).
 
-| Capability | Windows 11 | Windows PE |
+| Capability | Windows 11 | AMD64 Windows PE |
 |---|---|---|
 | Local DeviceLink / firmware inspection | Yes | Yes |
 | Tenant-side online lookup | Yes | Yes, when authentication/network prerequisites are available |

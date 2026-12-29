@@ -116,7 +116,8 @@ function Show-WindowsDeviceLink {
     Add-Type -AssemblyName System.Drawing -ErrorAction Stop
     [System.Windows.Forms.Application]::EnableVisualStyles()
 
-    $loadedModule = Get-Module WindowsDeviceLink | Select-Object -First 1
+    # Multiple copies can be loaded. Identify the one that owns this command.
+    $loadedModule = $MyInvocation.MyCommand.Module
     $baseVersion = if ($loadedModule) { $loadedModule.Version.ToString() } else { 'unknown' }
     $prerelease = $null
     if ($loadedModule -and $loadedModule.PrivateData -and $loadedModule.PrivateData.PSData) {
@@ -1565,15 +1566,9 @@ function Show-WindowsDeviceLink {
             $environmentText = [string]$support.Environment
         }
 
-        $processArchitecture = [string]$support.Architecture
-        $operatingSystemArchitecture = $processArchitecture
-        try {
-            $processArchitecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToUpperInvariant()
-            $operatingSystemArchitecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToUpperInvariant()
-            if ($processArchitecture -eq 'X64') { $processArchitecture = 'AMD64' }
-            if ($operatingSystemArchitecture -eq 'X64') { $operatingSystemArchitecture = 'AMD64' }
-        }
-        catch { }
+        $architecture = Get-WindowsDeviceLinkHostArchitecture
+        $processArchitecture = $architecture.ProcessArchitecture
+        $operatingSystemArchitecture = $architecture.OSArchitecture
 
         $environmentDisplayText = if ([string]::IsNullOrWhiteSpace($operatingSystemArchitecture)) {
             $environmentText
@@ -1598,6 +1593,9 @@ function Show-WindowsDeviceLink {
                 $architectureDetails
                 "Activation: $($support.ActivationMode)"
                 "Runtime: $($support.DllVersion)"
+                if ($isWinPE -and $operatingSystemArchitecture -eq 'ARM64' -and $support.Warning) {
+                    [string]$support.Warning
+                }
             ) -join [Environment]::NewLine
         }
         else {

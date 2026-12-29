@@ -25,7 +25,7 @@ Get-Help Show-WindowsDeviceLink -Full
 
 | Command | When to use it |
 | --- | --- |
-| `Show-WindowsDeviceLink` | Open the [operator dashboard](GUI.md) as administrator. Direct sign-in defaults to `Interactive` on Windows 11 and `DeviceCode` in AMD64 WinPE. |
+| `Show-WindowsDeviceLink` | Open the [operator dashboard](GUI.md) as administrator. Direct sign-in defaults to `Interactive` on Windows 11 and `DeviceCode` in WinPE, including [ARM64](INSTALLATION.md#arm64-windows-pe). |
 | `Connect-WindowsDeviceLink` | Sign in to Microsoft Graph with delegated permissions. Use `-UseDeviceCode` for the Graph SDK device-code prompt. |
 | `Get-WindowsDeviceLinkBackendTenant` | List tenants and capabilities from your [Azure Function](AZURE-BACKEND.md) using `-BackendUri` and a `SecureString` key. |
 

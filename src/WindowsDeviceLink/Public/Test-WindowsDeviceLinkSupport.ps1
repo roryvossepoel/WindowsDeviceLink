@@ -7,15 +7,9 @@ function Test-WindowsDeviceLinkSupport {
 
     $isWinPE = Test-Path -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT'
     $environment = if ($isWinPE) { 'WindowsPE' } else { 'Windows' }
-    $processArchitecture = $env:PROCESSOR_ARCHITECTURE
-    $operatingSystemArchitecture = $processArchitecture
-    try {
-        $processArchitecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToUpperInvariant()
-        $operatingSystemArchitecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToUpperInvariant()
-        if ($processArchitecture -eq 'X64') { $processArchitecture = 'AMD64' }
-        if ($operatingSystemArchitecture -eq 'X64') { $operatingSystemArchitecture = 'AMD64' }
-    }
-    catch { }
+    $architecture = Get-WindowsDeviceLinkHostArchitecture
+    $processArchitecture = $architecture.ProcessArchitecture
+    $operatingSystemArchitecture = $architecture.OSArchitecture
 
     if ($PSBoundParameters.ContainsKey('WindowsManagementServicePath')) {
         $candidatePath = $WindowsManagementServicePath
@@ -63,6 +57,29 @@ function Test-WindowsDeviceLinkSupport {
         }
     }
 
+    # Both the module Runtime folder and an explicit path use the same
+    # ARM64 WinPE validation. Never fall through to the AMD64 direct loader.
+    if ($isWinPE -and $operatingSystemArchitecture -eq 'ARM64') {
+        $test = Test-WindowsDeviceLinkRuntime -DllPath $resolvedPath
+        $ready = $test.Ready -and $test.LoadActivationSucceeded -and
+            $test.Environment -eq 'WindowsPE' -and $test.HostArchitecture -eq 'ARM64' -and
+            $test.DllArchitecture -eq 'ARM64' -and $test.ActivationMode -eq 'DirectDll'
+        return [pscustomobject]@{
+            Supported        = [bool]$ready
+            Environment      = $environment
+            Architecture     = $processArchitecture
+            DllSource        = $dllSource
+            ActivationMode   = $activationMode
+            DllPath          = $resolvedPath
+            DllVersion       = $test.FileVersion
+            SignatureStatus  = $test.SignatureStatus
+            MicrosoftSigned  = $test.MicrosoftSigned
+            NativeProbe      = $test.NativeProbe
+            Warning          = $test.SignatureNote
+            Reason           = if (-not $ready) { $test.BlockingReason } else { $null }
+        }
+    }
+
     $signatureStatus = $null
     $isMicrosoftSigned = $false
     $signatureWarning = $null
@@ -80,10 +97,10 @@ function Test-WindowsDeviceLinkSupport {
     }
 
     $isEmulatedAmd64OnArm64 = $processArchitecture -eq 'AMD64' -and $operatingSystemArchitecture -eq 'ARM64'
-    $isAmd64Host = [Environment]::Is64BitProcess -and
+    $isAmd64Host = $architecture.Is64BitProcess -and
         $processArchitecture -eq 'AMD64' -and
-        -not $isEmulatedAmd64OnArm64
-    $isArm64RegisteredWindows = [Environment]::Is64BitProcess -and
+        $operatingSystemArchitecture -eq 'AMD64'
+    $isArm64RegisteredWindows = $architecture.Is64BitProcess -and
         $processArchitecture -eq 'ARM64' -and
         $operatingSystemArchitecture -eq 'ARM64' -and
         -not $isWinPE -and
@@ -114,6 +131,6 @@ function Test-WindowsDeviceLinkSupport {
         MicrosoftSigned  = $isMicrosoftSigned
         NativeProbe      = $nativeProbe.Message
         Warning          = $signatureWarning
-        Reason           = if ($isEmulatedAmd64OnArm64) { 'An emulated AMD64 PowerShell process cannot use the ARM64 Windows DeviceLink runtime. Start native ARM64 Windows PowerShell or PowerShell 7 ARM64.' } elseif (-not $architectureSupported) { 'Supported routes are native 64-bit AMD64 PowerShell, or native 64-bit ARM64 PowerShell on full Windows using the registered system runtime. ARM64 Windows PE and direct ARM64 DLL activation are not supported.' } elseif (-not $nativeProbe.Success) { $nativeProbe.Message } else { $null }
+        Reason           = if ($isEmulatedAmd64OnArm64) { 'An emulated AMD64 PowerShell process cannot use the ARM64 Windows DeviceLink runtime. Start native ARM64 Windows PowerShell or PowerShell 7 ARM64.' } elseif (-not $architectureSupported) { 'Use native 64-bit PowerShell matching the operating system. Full Windows on ARM64 requires the registered system runtime. Omit -WindowsManagementServicePath.' } elseif (-not $nativeProbe.Success) { $nativeProbe.Message } else { $null }
     }
 }

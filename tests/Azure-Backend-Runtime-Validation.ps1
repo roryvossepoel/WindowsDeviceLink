@@ -392,7 +392,8 @@ function Invoke-NamingTest {
     }
 }
 
-$stageRoot = Join-Path ([IO.Path]::GetTempPath()) ('wdl-backend-test-' + [guid]::NewGuid().ToString('N'))
+$testRoot = Join-Path ([IO.Path]::GetTempPath()) ('wdl-backend-test-' + [guid]::NewGuid().ToString('N'))
+$stageRoot = Join-Path $testRoot 'app'
 $savedEnvironment = @{}
 $environmentNames = @(
     'WINDOWSDEVICELINK_API_KEY','WINDOWSDEVICELINK_CONFIGURATION_JSON',
@@ -404,12 +405,9 @@ foreach ($name in $environmentNames) {
 $rsa = $null
 $certificate = $null
 try {
-    $null = New-Item -ItemType Directory -Path $stageRoot
-    Copy-Item -Path (Join-Path $FunctionRoot '*') -Destination $stageRoot -Recurse
-    foreach ($config in Get-ChildItem $stageRoot -Filter function.json -Recurse) {
-        Copy-Item (Join-Path $stageRoot 'shared/BackendAuth.ps1') $config.Directory.FullName -Force
-        Copy-Item (Join-Path $stageRoot 'shared/AssociationOperations.ps1') $config.Directory.FullName -Force
-    }
+    # Execute the deployment ZIP as shipped, with helpers only in the shared directory.
+    $package = & (Join-Path $PSScriptRoot '../tools/New-FunctionAppPackage.ps1') -SourcePath $FunctionRoot -OutputRoot $testRoot
+    [IO.Compression.ZipFile]::ExtractToDirectory($package.PackagePath, $stageRoot)
     $global:wdlBackendTest_lookupScript = Join-Path $stageRoot 'Lookup-WindowsDeviceLink/run.ps1'
     $global:wdlBackendTest_stageRoot = $stageRoot
     foreach ($path in Get-ChildItem $stageRoot -Filter '*.ps1' -Recurse) {
@@ -511,6 +509,31 @@ try {
 
     . (Join-Path $stageRoot 'shared/BackendAuth.ps1')
     . (Join-Path $stageRoot 'shared/AssociationOperations.ps1')
+    $unresolved = '@Microsoft.KeyVault(VaultName=synthetic;SecretName=missing)'
+    $env:WINDOWSDEVICELINK_API_KEY = $unresolved
+    $result = Invoke-LookupTest absent -ApiKey $unresolved
+    Assert-True ($result.StatusCode -eq 401 -and $global:wdlBackendTest_httpCalls.Count -eq 0) 'Unresolved API key must fail closed.'
+    $env:WINDOWSDEVICELINK_API_KEY = 'synthetic-api-key'
+    foreach ($case in @(
+        @{Setting='WINDOWSDEVICELINK_GRAPH_TEST_CERTIFICATE';Tenant=$global:wdlBackendTest_tenantA},
+        @{Setting='WINDOWSDEVICELINK_GRAPH_TEST_CERTIFICATE_PASSWORD';Tenant=$global:wdlBackendTest_tenantA},
+        @{Setting='WINDOWSDEVICELINK_GRAPH_TEST_SECRET';Tenant=$global:wdlBackendTest_tenantB}
+    )) {
+        $original = [Environment]::GetEnvironmentVariable($case.Setting)
+        try {
+            [Environment]::SetEnvironmentVariable($case.Setting, $unresolved)
+            $failure = $null
+            try { $null = Get-WindowsDeviceLinkBackendGraphToken -TenantId $case.Tenant }
+            catch { $failure = $_.Exception.Message }
+            Assert-True ($failure -eq 'A Graph credential could not be resolved from Key Vault.') 'Unresolved Graph credential must produce a safe configuration error.'
+            Assert-True ($global:wdlBackendTest_httpCalls.Count -eq 0) 'Unresolved Graph credential reached the HTTP transport.'
+        }
+        finally {
+            [Environment]::SetEnvironmentVariable($case.Setting, $original)
+        }
+    }
+    Write-Host 'PASS: unresolved Key Vault references are rejected before authentication'
+
     $global:wdlBackendTest_scenario = 'absent'
     $global:wdlBackendTest_httpCalls.Clear()
     $empty = Get-WindowsDeviceLinkTenantAssociation -TenantId $global:wdlBackendTest_tenantA -SerialNumber $global:wdlBackendTest_serial
@@ -717,6 +740,6 @@ finally {
     if ($certificate) { $certificate.Dispose() }
     if ($rsa) { $rsa.Dispose() }
     Remove-Variable -Name wdlBackendTest_* -Scope Global -ErrorAction SilentlyContinue
-    Remove-Item $stageRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item $testRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 

@@ -32,6 +32,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Compile Bicep and compare the committed ARM template
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' \
+            https://github.com/Azure/bicep/releases/download/v0.50.24/bicep-linux-x64 -o bicep
+          echo '34ed5bae619f0f3ed2a131ea8b297a4a7236ca848ff31118a36732b52885a01f  bicep' | sha256sum --check -
+          chmod +x bicep
+          infra="$GITHUB_WORKSPACE/infrastructure/function-app"
+          ./bicep build "$infra/main.bicep" --outfile compiled.json
+          diff -u "$infra/azuredeploy.json" compiled.json
+      - name: Check initial provisioning and code-only redeployment with mocked Azure commands
+        shell: pwsh
+        run: ./tests/Deployment-Bootstrap-Validation.ps1
+      - name: Exercise read-only deployment checks against offline handlers
+        shell: pwsh
+        run: ./tests/Deployment-Smoke-Validation.ps1
       - name: Validate backend runtime with mocked HTTP
         shell: pwsh
         run: ./tests/Azure-Backend-Runtime-Validation.ps1
@@ -386,12 +404,6 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           .\tests\Azure-Backend-Contract-Validation.ps1
-
-      - name: Validate Bicep syntax
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          az bicep build --file .\infrastructure\function-app\main.bicep --stdout | Out-Null
 
       - name: Validate backend tenant and authentication-profile configuration
         shell: powershell

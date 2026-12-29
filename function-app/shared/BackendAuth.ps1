@@ -10,12 +10,30 @@ function Get-WindowsDeviceLinkBackendMetadata {
     }
 }
 
+function Test-WindowsDeviceLinkUnresolvedKeyVaultReference {
+    param([string]$Value)
+
+    # App Service can return the reference text while Key Vault access is unavailable.
+    $Value -match '^\s*@Microsoft\.KeyVault\b'
+}
+
+function Get-WindowsDeviceLinkGraphCredentialSetting {
+    param([Parameter(Mandatory)][string]$Name)
+
+    $value = [Environment]::GetEnvironmentVariable($Name)
+    if (Test-WindowsDeviceLinkUnresolvedKeyVaultReference -Value $value) {
+        throw 'A Graph credential could not be resolved from Key Vault.'
+    }
+    $value
+}
+
 function Test-WindowsDeviceLinkSharedSecret {
     param(
         [Parameter(Mandatory)][string]$Expected,
         [Parameter(Mandatory)][string]$Provided
     )
 
+    if (Test-WindowsDeviceLinkUnresolvedKeyVaultReference -Value $Expected) { return $false }
     $left = [Encoding]::UTF8.GetBytes($Expected)
     $right = [Encoding]::UTF8.GetBytes($Provided)
     if ($left.Length -ne $right.Length) { return $false }
@@ -33,12 +51,12 @@ function Get-BackendCertificate {
         [string]$PasswordSetting
     )
 
-    $pfxBase64 = [Environment]::GetEnvironmentVariable($CredentialSetting)
+    $pfxBase64 = Get-WindowsDeviceLinkGraphCredentialSetting -Name $CredentialSetting
     if ([string]::IsNullOrWhiteSpace($pfxBase64)) { return $null }
+    $password = if ($PasswordSetting) { Get-WindowsDeviceLinkGraphCredentialSetting -Name $PasswordSetting } else { $null }
 
     try {
         $bytes = [Convert]::FromBase64String($pfxBase64)
-        $password = if ($PasswordSetting) { [Environment]::GetEnvironmentVariable($PasswordSetting) } else { $null }
         return [X509Certificate2]::new(
             $bytes,
             $password,
@@ -192,7 +210,12 @@ function Get-WindowsDeviceLinkBackendConfiguration {
     if (-not $settings.Contains('WINDOWSDEVICELINK_CONFIGURATION_JSON')) {
         return Get-WindowsDeviceLinkLegacyBackendConfiguration
     }
-    $raw = [string]$settings['WINDOWSDEVICELINK_CONFIGURATION_JSON']
+    ConvertFrom-WindowsDeviceLinkBackendConfiguration -Raw $settings['WINDOWSDEVICELINK_CONFIGURATION_JSON']
+}
+
+function ConvertFrom-WindowsDeviceLinkBackendConfiguration {
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Raw)
+
     if ([string]::IsNullOrWhiteSpace($raw)) {
         throw 'WINDOWSDEVICELINK_CONFIGURATION_JSON is not configured.'
     }
@@ -323,7 +346,7 @@ function Get-WindowsDeviceLinkBackendGraphToken {
         $certificate = Get-BackendCertificate -CredentialSetting $profile.CredentialSetting -PasswordSetting $profile.CertificatePasswordSetting
     }
     else {
-        $clientSecret = [Environment]::GetEnvironmentVariable($profile.CredentialSetting)
+        $clientSecret = Get-WindowsDeviceLinkGraphCredentialSetting -Name $profile.CredentialSetting
     }
 
     if ($certificate) {

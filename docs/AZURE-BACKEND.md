@@ -186,6 +186,17 @@ If the capability is missing, update the Function code. Named operations
 stop before changing state on an incompatible backend. A configured
 `defaultTenantId` lets a named Webhook registration use the default tenant.
 
+Version 1.2.1 adds standalone [updates after association](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices),
+including on enrolled devices. Deploy the [matching Function ZIP](#deployment-status)
+to enable this feature in Backend mode. Verify both `AssignedDeviceName` and
+`AssociatedDeviceName` in the authenticated catalog. If either is missing,
+the module stops before sending the associated name request.
+
+Use `-ExpectedAssociationState Associated` and `-SerialNumber` for this update.
+The Function writes only the Device Association `displayName` for the next
+enrollment. The current Intune managed-device name and Windows hostname remain
+unchanged. Direct mode needs no Azure deployment.
+
 The Function verifies the requested name separately after registration or Move.
 An unverified name does not delete the created association or repeat the lifecycle.
 Clients inspect the structured success/name result before local completion. See the

@@ -28,6 +28,7 @@ function Get-WindowsDeviceLinkBackendStatus {
     $values.ManagedDeviceName = $null
     $values.AssignedDeviceName = $null
     $values.AssignedDeviceNameKnown = $false
+    $values.CanUpdateAssociatedName = $false
     $values.PreassociationDateTime = $null
     $values.AssociationDateTime = $null
     $values.EnrolledDateTime = $null
@@ -61,6 +62,11 @@ function Get-WindowsDeviceLinkBackendStatus {
                 $values.ManagedDeviceId = [string]$match.managedDeviceId
                 if ($values.ManagedDeviceId -eq [guid]::Empty.ToString()) { $values.ManagedDeviceId=$null }
                 $values.ManagedDeviceName = [string]$match.managedDeviceName
+                $values.EnrolledDateTime = $match.enrolledDateTime
+                $values.CanUpdateAssociatedName = 'AssignedDeviceName' -in @($catalog.capabilities) -and
+                    'AssociatedDeviceName' -in @($catalog.capabilities) -and
+                    $match.canUpdateAssociatedName -is [bool] -and $match.canUpdateAssociatedName -and
+                    (Test-WindowsDeviceLinkNameTargetState -Record $match -ExpectedAssociationState associated)
                 $values.AssignedDeviceNameKnown = $match.assignedDeviceNameKnown -is [bool] -and $match.assignedDeviceNameKnown -eq $true -and ($null -eq $match.assignedDeviceName -or $match.assignedDeviceName -is [string])
                 if ($values.AssignedDeviceNameKnown) { $values.AssignedDeviceName = $match.assignedDeviceName }
                 $values.PreassociationDateTime = $match.preassociationDateTime

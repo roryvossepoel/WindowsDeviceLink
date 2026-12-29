@@ -62,6 +62,7 @@ function New-TestCloud {
         SerialNumber='SYNTHETIC-SERIAL'
         ManagedDeviceId=$null
         ManagedDeviceName=$null
+        EnrolledDateTime=$null
         AssignedDeviceNameKnown=$Known
         AssignedDeviceName=$Name
     }
@@ -152,7 +153,7 @@ Sync-GuiAssignedNameInput -DiscardDraft
 Assert-True ($assignedNameInput.Text -ceq '') 'A cloud name marked unknown was displayed as verified.'
 $script:WdlGuiCloudStatus=New-TestCloud -Name 'ASSOCIATED-PC' -State 'associated'
 Sync-GuiAssignedNameInput -DiscardDraft
-Assert-True ($assignedNameInput.Text -ceq 'ASSOCIATED-PC' -and -not (Get-GuiAssignedNameAvailability).CanApply) 'Associated names should display without enabling Apply.'
+Assert-True ($assignedNameInput.Text -ceq 'ASSOCIATED-PC' -and -not (Get-GuiAssignedNameAvailability).CanApply) 'An unverified associated record must be read-only for Apply.'
 $script:WdlGuiCloudStatus=New-TestCloud -Present:$false -State 'NotAssociated' -Name '' -Known:$false
 Sync-GuiAssignedNameInput -DiscardDraft
 Assert-True ($assignedNameInput.Text -ceq '' -and (Get-GuiAssignedNameAvailability).CanEnter -and -not (Get-GuiAssignedNameAvailability).CanApply) 'Absent cloud state should allow an optional new-registration name, not Apply.'
@@ -171,4 +172,77 @@ Assert-True ($assignedNameInput.Text -ceq 'DIRECT-PC-001' -and (Get-GuiRequested
 Set-OperatorName 'DIRECT-PC-002'
 Assert-True ((Get-GuiRequestedDeviceName) -ceq 'DIRECT-PC-002') 'Direct mode did not accept an edited assigned name.'
 Write-Host 'PASS: Direct-mode authenticated tenant fallback preserves unchanged/name-change semantics'
+
+# An associated record permits a standalone Autopilot assignment regardless
+# of enrollment. Existing device names and assignments remain distinct.
+$script:WdlGuiLocalAssociation.FirmwareState='4/4'
+$script:WdlGuiCloudStatus=New-TestCloud -Name 'DIRECT-PC-003' -State 'associated'
+Sync-GuiAssignedNameInput
+Assert-True ($assignedNameInput.Text -ceq 'DIRECT-PC-003') 'Pre-association draft transferred to an associated record.'
+$cloud=$script:WdlGuiCloudStatus
+Assert-True (-not (Get-GuiAssignedNameAvailability).CanEnter) 'Missing associated eligibility evidence enabled edits.'
+$cloud | Add-Member NoteProperty CanUpdateAssociatedName $false
+foreach ($invalid in @($false,'true',1,$null)) {
+    $cloud.CanUpdateAssociatedName=$invalid
+    Assert-True (-not (Get-GuiAssignedNameAvailability).CanApply) 'Invalid associated eligibility evidence enabled Apply.'
+}
+$cloud.CanUpdateAssociatedName=$true
+Assert-True ((Get-GuiAssignedNameAvailability).CanApply) 'An eligible device awaiting enrollment could not be renamed.'
+$verifiedId=$cloud.AssociationId
+foreach ($invalidId in @('invalid',[guid]::Empty.ToString())) {
+    $cloud.AssociationId=$invalidId
+    Assert-True (-not (Get-GuiAssignedNameAvailability).CanApply) 'Invalid associated identity enabled an update.'
+}
+$cloud.AssociationId=$verifiedId
+$cloud.ManagedDeviceId='44444444-4444-4444-4444-444444444444'
+$cloud.ManagedDeviceName='CURRENT-PC'
+$cloud.EnrolledDateTime='2026-01-01T04:05:06Z'
+$cloud.AssociationError='Lookup failed'
+Assert-True (-not (Get-GuiAssignedNameAvailability).CanEnter) 'An unsuccessful lookup enabled associated edits.'
+$cloud.AssociationError=$null
+$cloud.TenantId=$tenantB
+Assert-True (-not (Get-GuiAssignedNameAvailability).CanApply) 'Direct edit allowed in a different tenant.'
+$cloud.TenantId=$tenantA
+$availability=Get-GuiAssignedNameAvailability
+Assert-True ($availability.CanEnter -and $availability.CanApply -and -not (Test-GuiAssignedNameChanged)) 'Associated edit must wait for a changed name.'
+Assert-True ($availability.Description -like '*Assigned: DIRECT-PC-003*Enrolled: CURRENT-PC*Next enrollment only*') 'The current name and future assignment are unclear.'
+Set-OperatorName 'DIRECT-PC-004'
+Assert-True ((Test-GuiAssignedNameChanged) -and (Get-GuiRequestedDeviceName -ForNameUpdate) -ceq 'DIRECT-PC-004') 'An eligible associated change was rejected.'
+$rejected=$false
+try { $null=Get-GuiRequestedDeviceName } catch { $rejected=$true }
+Assert-True $rejected 'An associated name draft reached a lifecycle operation.'
+Sync-GuiAssignedNameInput
+Assert-True ($assignedNameInput.Text -ceq 'DIRECT-PC-004' -and (Get-GuiAssignedNameAvailability).CanApply) 'Refreshing an enrolled device erased or disabled its assignment draft.'
+$cloud.SerialNumber='REPLACEMENT-SERIAL'
+Sync-GuiAssignedNameInput
+Assert-True ($assignedNameInput.Text -ceq 'DIRECT-PC-003') 'An associated draft moved to another serial number.'
+Write-Host 'PASS: Direct associated naming requires explicit eligibility and cannot carry a draft to another state, operation or device'
+
+$backendMode=$true
+$usesInteractiveUserAuthentication=$false
+$script:NameTestTarget=$tenantA
+Assert-True (-not (Get-GuiAssignedNameAvailability).CanApply) 'A backend with only pre-association support enabled an associated update.'
+$backendCapabilities+='AssociatedDeviceName'
+Assert-True ((Get-GuiAssignedNameAvailability).CanApply) 'An eligible associated record was disabled on the matching backend.'
+Set-OperatorName 'BACKEND-PC-002'
+$script:WdlGuiLocalAssociation.FirmwareState='2/4'
+$availability=Get-GuiAssignedNameAvailability
+Assert-True ($availability.CanEnter -and $availability.CanApply -and $availability.ApplyOnly) 'A local repair suggestion must not block a verified cloud assignment.'
+$rejected=$false
+try { $null=Get-GuiRequestedDeviceName } catch { $rejected=$true }
+Assert-True $rejected 'An existing Apply name draft became a repair request.'
+$script:WdlGuiCloudStatus=New-TestCloud -Present:$false -State 'NotAssociated' -Name '' -Known:$false
+Sync-GuiAssignedNameInput
+Assert-True ($assignedNameInput.Text -ceq '' -and -not $script:WdlGuiNameDraftDirty) 'A disappeared record transferred its draft to a new registration.'
+Write-Host 'PASS: Both Backend capabilities are required and stale repair does not consume an associated name edit'
+
+Set-OperatorName 'FUTURE-PC-002'
+Sync-GuiAssignedNameInput
+Assert-True ($assignedNameInput.Text -ceq 'FUTURE-PC-002') 'An unchanged absent lookup discarded the registration draft.'
+$script:WdlGuiCloudStatus=New-TestCloud -State 'associated' -Name 'CLOUD-PC-001'
+$script:WdlGuiCloudStatus | Add-Member NoteProperty CanUpdateAssociatedName $true
+Sync-GuiAssignedNameInput
+Assert-True ($assignedNameInput.Text -ceq 'CLOUD-PC-001' -and -not $script:WdlGuiNameDraftDirty -and
+    -not (Test-GuiAssignedNameChanged)) 'An existing association inherited the name intended for a new registration.'
+Write-Host 'PASS: discovering an associated device discards a pending new-registration name'
 Write-Host 'PASS: assigned-name GUI prefill and Apply-name decision regression completed without cloud or firmware changes.'

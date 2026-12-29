@@ -49,6 +49,11 @@ existing operations available and disables naming. An explicit CLI name request
 fails before mutation instead of silently ignoring the name or replaying the
 operation. Updating the Function code adds naming while retaining the settings above.
 
+For [updates after association](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices),
+version 1.2.1 also checks for `AssociatedDeviceName` in the authenticated
+catalog. Deploy the matching Function ZIP to enable this operation. An older
+Function with only `AssignedDeviceName` can still update pre-associated devices.
+
 ## Shared multitenant application
 
 This is the simplest multitenant backend model. Every tenant uses the same application

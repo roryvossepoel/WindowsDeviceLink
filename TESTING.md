@@ -3,6 +3,105 @@
 Last updated on 2026-12-29. See the [validation checklist](docs/VALIDATION-CHECKLIST.md)
 for release checks. Each result applies to the tested artifact and environment.
 
+## Assigned name after association
+
+On 2026-12-29, the operator changed **Assigned device name** in Intune for an
+**Associated**, **Not enrolled** Surface Laptop (7th Edition). On Windows 11
+ARM64, the `1.2.0` dashboard used Direct Interactive authentication with WAM.
+**Refresh cloud** returned the new name with `AssignedDeviceNameKnown=True`.
+The association ID stayed the same, cloud state remained `Associated` and
+local firmware remained `4/4`. No enrolled name was reported.
+
+This covers the portal write and the independent module read for
+[#96](https://github.com/roryvossepoel/WindowsDeviceLink/issues/96).
+
+### Individual name and policy template in OOBE
+
+On 2026-12-29, the operator set an individual name and enabled **Apply device
+name template** with a distinct prefix on the device preparation policy.
+The same associated Surface Laptop (7th Edition) ran Windows 11 ARM64 build
+`26300.10251`. The table uses synthetic names.
+
+| Check | Observation |
+| --- | --- |
+| Configuration before reinstallation | Intune held `LAB-INDIV` as the assigned name. The policy template was `LAB-TPL-%RAND:4%`. |
+| Restart of the existing installation already in OOBE | `hostname`, `ActiveComputerName` and `ComputerName` retained the earlier name. |
+| Fresh OOBE after a clean OSDCloud installation, before sign-in | `hostname` returned `LAB-INDIV`. Both registry values also matched `LAB-INDIV`. |
+
+The individual name took precedence in this run. The operator stopped before
+enrollment. The test does not establish the final managed-device name, explain
+why the earlier name persisted or show that reinstallation is required.
+See the [read-only checks](docs/FAQ.md#why-does-oobe-still-show-the-old-name-after-a-restart).
+
+### Intune assigned name field
+
+The operator also tested the **Assigned device name** field on the associated,
+unenrolled Surface. The portal accepted 16 and 63 characters and prevented
+entry of a 64th character. It rejected digits alone and underscores. It
+accepted leading, trailing and standalone hyphens. These are portal input
+checks. They do not establish which edge cases Windows will apply in OOBE.
+
+After the operator cleared the field and saved, the portal showed an empty
+value. **Refresh cloud** in `1.2.0` showed **Assigned: Not assigned** with
+`AssignedDeviceNameKnown=True`. The test did not capture how Intune encoded
+the clear request. Neither a Graph `null` nor an empty string was verified as
+a supported way to clear the name.
+
+### Interactive name update on Windows 11 ARM64
+
+On 2026-12-29, the operator used **Apply name** in the [private naming lab](docs/ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices-in-the-lab)
+on the same Surface Laptop (7th Edition). The following evidence uses synthetic
+names and omits the account, tenant and device identifiers.
+
+| Check | Observation |
+| --- | --- |
+| Artifact and route | `1.2.1-namelab1` on Windows 11 ARM64, Direct GUI via `Show-WindowsDeviceLink -Method Interactive` |
+| Session immediately before PATCH | `AuthType=Delegated`, `TokenCredentialType=InteractiveBrowser`, `WamEnabled=True` |
+| Permission and role | The session included `DeviceManagementServiceConfig.ReadWrite.All`. The operator confirmed that Global Administrator was active through PIM during the write. |
+| Change and verification | The initial lookup returned a known name. Updating `LAB-PC-03` to `LAB-PC-04` returned `Success=True`, `Changed=True`, `Status=Verified` and `AssignedDeviceNameKnown=True`. |
+| Independent checks | The subsequent online status lookup and the Intune Device Association details both showed the requested name. The tenant and association ID stayed the same. |
+| Device state | Cloud and local state remained `Associated`, with firmware `4/4`. Intune still showed **Not enrolled** and **Not yet named** for the enrolled name. |
+
+This confirms a delegated Interactive write on an **Associated** record.
+The run did not isolate the minimum role or scopes, establish how consent was
+granted, or exercise the Backend application identity. It did not test a
+change on an already enrolled device or the next OOBE run.
+
+## Interactive name update on a pre-associated device
+
+The [#97](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97) test
+passed on 2026-12-29 using the private `1.2.1-namelab1` dashboard in Direct
+Interactive mode on a Surface Laptop 3 running Windows 11 AMD64. Names below
+are synthetic. The test used the registered Windows runtime.
+
+| Action | Observed result |
+| --- | --- |
+| Sign in and check the cloud | Graph returned `NotAssociated`. Local firmware contained the base identity (`2/4`). |
+| Pre-associate with `LAB-PC-01` | Registration created a pre-association. The first name PATCH returned a verified result. The dashboard and Intune showed the initial name. |
+| Apply name on the existing record | The second PATCH changed `LAB-PC-01` to `LAB-PC-02` with `Success=True`, `Changed=True` and `Status=Verified`. |
+| Check independently | A separate `Get-WindowsDeviceLinkStatus -Online -Method Interactive` returned `LAB-PC-02` with `AssignedDeviceNameKnown=True`. Intune confirmed the assigned name and still displayed **Not yet named** for the enrolled name. |
+
+The tenant, serial number, association ID and pre-association timestamp stayed
+the same across the name change. The device remained `Pre-associated` with
+firmware `2/4`. No local completion, enrollment or OOBE test was performed.
+
+### Permissions and consent
+
+Both PATCH entries and the independent lookup reported `AuthType=Delegated`,
+`TokenCredentialType=InteractiveBrowser`, `WamEnabled=True` and the
+`DeviceManagementServiceConfig.ReadWrite.All` scope. The log does not identify
+the operator's active role or the consent grant. The PIM role confirmed for
+the [ARM64 run](#interactive-name-update-on-windows-11-arm64) applies to that run only.
+
+Microsoft [requires admin consent](https://learn.microsoft.com/en-us/graph/permissions-reference#devicemanagementserviceconfigreadwriteall)
+for both forms of this permission. In [delegated access](https://learn.microsoft.com/en-us/graph/auth/auth-concepts#access-scenarios),
+the signed-in operator also needs access to the target device. The
+[Backend](docs/AZURE-BACKEND.md) uses the application permission with its own
+identity and consent in each target tenant. See the [separate Backend test](#live-backend-naming-validation).
+The [Intune role requirements](https://learn.microsoft.com/en-us/autopilot/device-preparation/device-association/requirements#required-for-managing-associated-devices)
+describe general management access. These tests do not establish the minimum
+role or permission set for a name change.
+
 ## ARM64 WinPE lab and OOBE naming
 
 On 2026-12-29, an operator tested an experimental build on one physical
@@ -19,8 +118,8 @@ The operator did not repeat the hardware run with the final package.
 
 The operator confirmed that **Apply device name template** was unset in the
 assigned policy and captured the local hostname only after policy assignment.
-The test did not cover enrollment completion or
-[which name takes precedence when a template is also set](https://github.com/roryvossepoel/WindowsDeviceLink/issues/96).
+The [separate comparison with a policy template](#individual-name-and-policy-template-in-oobe)
+also stopped before enrollment.
 See the [OOBE naming FAQ](docs/FAQ.md#why-does-intune-show-associated-but-not-yet-named) for the checks.
 
 <a id="113-release-preparation"></a>
@@ -70,8 +169,7 @@ displayed a code and established a delegated `DeviceCode` session.
 
 No live HTTP 401 occurred in these checks. CI covered the bounded Interactive
 retry with simulated failures and exercised 84 dashboard DPI and work-area
-combinations. A live Interactive name change and read-back on an eligible
-record remain open in [issue #97](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97).
+combinations. The [later Interactive write](#interactive-name-update-on-windows-11-arm64) used a separate private build.
 No live device write, tenant move or OOBE rerun is claimed for this release.
 
 ### Manual sign-in checks for 1.1.3
@@ -120,8 +218,7 @@ Two separate Interactive observations remain relevant. An initial sign-in could
 not obtain a parent window handle. In a separate Graph comparison the profile
 request succeeded, while Intune and Autopilot reads returned HTTP 401 with WAM
 and succeeded using Device Code. These observations do not establish a root
-cause. Live Interactive association and naming verification remains open in
-[issue #97](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97).
+cause. The [later Interactive write](#interactive-name-update-on-windows-11-arm64) succeeded on a different device and build.
 
 ## 1.1.1 release preparation
 
@@ -232,7 +329,7 @@ text-only adjustment did not change the tag or release assets.
 
 | Area | Recorded evidence | Remaining current-run evidence |
 |---|---|---|
-| Direct assigned device names | DeviceCode CLI and GUI naming passed on 2026-12-10. The [ARM64 WinPE lab](#arm64-winpe-lab-and-oobe-naming) verified the updated name in Windows OOBE on 2026-12-29. | Interactive sign-in and naming template precedence remain unverified for this workflow. |
+| Direct assigned device names | DeviceCode CLI and GUI naming passed on 2026-12-10. Interactive updates passed on [pre-associated AMD64](#interactive-name-update-on-a-pre-associated-device) and [associated ARM64](#interactive-name-update-on-windows-11-arm64) devices before enrollment. Windows used the individual name in OOBE [without a template](#arm64-winpe-lab-and-oobe-naming) and [with a different template](#individual-name-and-policy-template-in-oobe). | Changes on already enrolled devices and the name after enrollment in the template comparison remain unverified. |
 | Backend assigned device names (source candidates) | Runtime candidate `76cb86e` passed CI #566 and the focused 2026-12-10 deployment/catalog, GUI name update, separate read-back and Intune portal checks | Other named lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE pass is claimed |
 | Automated regression and publication | Maintenance CI #579, release-candidate CI #580 and exact publication-source CI #581 passed; stable 1.1.1 GitHub/Gallery publication and downloaded artifacts were independently verified ([evidence](#111-publication)) | Actual Windows Gallery-package smoke check remains pending; publication verification is complete |
 | Backend on Windows 11 AMD64 / ARM64 and AMD64 WinPE | Physical-device lifecycle tests recorded below; ARM64 completion uses full Windows | Retest affected paths only after relevant changes; no blanket lifecycle rerun for stable |

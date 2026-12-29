@@ -603,6 +603,23 @@ Write-Host 'PASS: older Backend capabilities preserve existing dashboard control
 $nameHandlerCases = @(
     @{ Name='Backend Apply name routing'; Backend=$true; Action='Apply'; Core=1 },
     @{ Name='Direct Apply name routing'; Action='Apply'; Core=1 },
+    @{ Name='Interactive Apply on an associated device'; Interactive=$true; Associated=$true; Action='Apply'; Core=1 },
+    @{ Name='Backend Apply on an associated device'; Backend=$true; Associated=$true; Action='Apply'; Core=1 },
+    @{ Name='Interactive Apply on an enrolled associated device'; Interactive=$true; Associated=$true; Enrolled=$true; Action='Apply'; Core=1 },
+    @{ Name='Backend Apply on an enrolled associated device'; Backend=$true; Associated=$true; Enrolled=$true; Action='Apply'; Core=1 },
+    @{ Name='DeviceCode Apply on an enrolled associated device'; Associated=$true; Enrolled=$true; Action='Apply'; Core=1 },
+    @{ Name='Older Backend cannot apply an enrolled assignment'; Backend=$true; Older=$true; Associated=$true; Enrolled=$true; Action='Apply'; Core=0; Error=$true },
+    @{ Name='Associated edit cancelled'; Associated=$true; Action='Apply'; Core=0; Cancel=$true },
+    @{ Name='Associated edit rejected by older Backend'; Backend=$true; Older=$true; Associated=$true; Action='Apply'; Core=0; Error=$true },
+    @{ Name='Associated edit cannot start Associate'; Backend=$true; Associated=$true; Action='Associate'; Error=$true },
+    @{ Name='Associated edit cannot start registration'; Backend=$true; Associated=$true; Action='Assign'; Error=$true },
+    @{ Name='Associated read-back rejects changed ID'; Associated=$true; Action='Apply'; Core=1; Error=$true; ChangeField='AssociationId' },
+    @{ Name='Associated read-back rejects changed tenant'; Associated=$true; Action='Apply'; Core=1; Error=$true; ChangeField='TenantId' },
+    @{ Name='Associated read-back rejects changed serial'; Associated=$true; Action='Apply'; Core=1; Error=$true; ChangeField='SerialNumber' },
+    @{ Name='Associated read-back rejects changed state'; Associated=$true; Action='Apply'; Core=1; Error=$true; ChangeField='AssociationState' },
+    @{ Name='Associated read-back allows enrollment'; Associated=$true; Action='Apply'; Core=1; ChangeField='ManagedDeviceId' },
+    @{ Name='Associated read-back rejects missing evidence'; Associated=$true; Action='Apply'; Core=1; Error=$true; ChangeField='CanUpdateAssociatedName' },
+    @{ Name='Associated read-back rejects mismatched name'; Associated=$true; Action='Apply'; Core=1; Error=$true; ChangeField='AssignedDeviceName' },
     @{ Name='Backend Apply cancelled'; Backend=$true; Action='Apply'; Cancel=$true; Core=0 },
     @{ Name='Backend Apply unverified'; Backend=$true; Action='Apply'; NameFailed=$true; Core=1; Error=$true },
     @{ Name='Backend Apply wrong tenant'; Backend=$true; Action='Apply'; OtherTenant=$true; Core=0; Error=$true },
@@ -627,20 +644,29 @@ foreach ($case in $nameHandlerCases) {
         param($case, $nameScript, $nameTenantA, $nameTenantB, $nameAssociationId)
         . $nameScript
         $backendMode=[bool]$case.Backend; $backendCapabilities=if ($case.Legacy) { @('TenantCatalog','MultitenantLookup','Reconcile','Offboarding') } else { @('AssignedDeviceName') }
+        if ($case.Associated -and -not $case.Older) { $backendCapabilities=@('AssignedDeviceName','AssociatedDeviceName') }
         $hasDirectTenantCatalog=$false; $usesInteractiveUserAuthentication=-not $backendMode
-        $Method='DeviceCode'; $isWinPE=[bool]$case.WinPE
+        $Method=if ($case.Interactive) {'Interactive'} else {'DeviceCode'}
+        $isWinPE=[bool]$case.WinPE
         $BackendUri=[uri]'https://backend.example.invalid/api/devicelink'
         $BackendApiKey=ConvertTo-SecureString 'synthetic-key' -AsPlainText -Force
         $TimeoutSeconds=23
         $script:WdlGuiBusy=[bool]$case.Busy
         $script:WdlGuiSessionAuthenticated=$true; $script:WdlGuiSessionTenantId=$nameTenantA
         $script:WdlGuiSupport=[pscustomobject]@{ Supported=$true; Environment=$(if ($isWinPE) {'WindowsPE'} else {'Windows'}) }
-        $script:WdlGuiLocalAssociation=[pscustomobject]@{ FirmwareState='2/4' }
+        $script:WdlGuiLocalAssociation=[pscustomobject]@{ FirmwareState=$(if ($case.Associated) { '4/4' } else { '2/4' }) }
+        $script:WdlGuiSessionAccountName='operator@example.invalid'
         $script:NameCloudFixture=[pscustomobject]@{
-            CloudChecked=$true; AssociationPresent=$true; AssociationState='preassociated'; AssociationId=$nameAssociationId
+            CloudChecked=$true; AssociationPresent=$true; AssociationState=$(if ($case.Associated) {'associated'} else {'preassociated'}); AssociationId=$nameAssociationId
             TenantId=$(if ($case.OtherTenant) {$nameTenantB} else {$nameTenantA}); SerialNumber='SYNTHETIC-SERIAL'
             ManagedDeviceId=$null; AssignedDeviceName='DEVICE-OLD'; AssignedDeviceNameKnown=(-not $case.Legacy)
+            CanUpdateAssociatedName=[bool]$case.Associated; EnrolledDateTime=$null
             ManagedDeviceName=$null; AssociationError=$null
+        }
+        if ($case.Enrolled) {
+            $script:NameCloudFixture.ManagedDeviceId='44444444-4444-4444-4444-444444444444'
+            $script:NameCloudFixture.ManagedDeviceName='CURRENT-PC'
+            $script:NameCloudFixture.EnrolledDateTime='2026-01-01T04:05:06Z'
         }
         $script:WdlGuiCloudStatus=$script:NameCloudFixture
         $script:WdlGuiNameBaseline='DEVICE-OLD'
@@ -657,7 +683,10 @@ foreach ($case in $nameHandlerCases) {
         $script:NameError=$null; $script:NamePrompt=$null
         function Get-SelectedTenantId { $nameTenantA }
         function Get-GuiBackendParameters { @{BackendUri=$BackendUri;BackendApiKey=$BackendApiKey;TimeoutSeconds=$TimeoutSeconds} }
-        function Get-GuiAuthParameters { @{Method='AccessToken';AccessToken=$BackendApiKey;TenantId=$nameTenantA} }
+        function Get-GuiAuthParameters {
+            if ($Method -eq 'Interactive') { return @{Method='Interactive';TenantId=$nameTenantA} }
+            @{Method='AccessToken';AccessToken=$BackendApiKey;TenantId=$nameTenantA}
+        }
         function Get-GuiOperationParameters { @{TimeoutSeconds=$TimeoutSeconds} }
         function Assert-WindowsDeviceLinkDeviceName { param($DeviceName) }
         function Confirm-GuiAction {
@@ -673,10 +702,15 @@ foreach ($case in $nameHandlerCases) {
         function Write-GuiObject { param($InputObject) }
         function Invoke-GuiInformationCommand { param($ScriptBlock) & $ScriptBlock }
         function Refresh-LocalView {}
-        function Refresh-CloudView { param([switch]$WriteCommand) $script:WdlGuiCloudStatus=$script:NameCloudFixture; $script:NameCloudFixture }
+        function Refresh-CloudView {
+            param([switch]$WriteCommand)
+            $script:WdlGuiCloudStatus=$script:NameCloudFixture.PSObject.Copy()
+            if ($case.ChangeField) { $script:WdlGuiCloudStatus.($case.ChangeField)='different' }
+            $script:WdlGuiCloudStatus
+        }
         function Set-WindowsDeviceLinkDeviceNameCore {
             [CmdletBinding(SupportsShouldProcess)]
-            param($BackendUri,$BackendApiKey,$TargetTenantId,$AssociationId,$SerialNumber,$DeviceName,$TimeoutSeconds,$Method,$AccessToken,$TenantId)
+            param($BackendUri,$BackendApiKey,$TargetTenantId,$AssociationId,$SerialNumber,$DeviceName,$TimeoutSeconds,$Method,$AccessToken,$TenantId,$ExpectedAssociationState,$ExpectedAccount)
             $script:NameTrace.Add('Name')
             $script:NameParameters=@{} + $PSBoundParameters
             if (-not $case.NameFailed) {
@@ -715,9 +749,16 @@ foreach ($case in $nameHandlerCases) {
             @($script:NameTrace | Where-Object {$_ -eq 'Completion'}).Count -ne [int]$case.Completion) {
             throw "FAIL: $($case.Name) invoked unexpected operations: $($script:NameTrace -join ',')."
         }
-        if ($case.Action -eq 'Apply' -and $case.Core -eq 1 -and -not $case.NameFailed -and
+        if ($case.Action -eq 'Apply' -and $case.Core -eq 1 -and -not $case.Error -and
             ($assignedNameInput.Text -cne 'DEVICE-NEW' -or $script:WdlGuiNameDraftDirty)) {
             throw 'FAIL: Verified Apply must show the updated name and mark the draft as saved.'
+        }
+        if ($case.Enrolled -and $case.Core -eq 1 -and
+            ($script:WdlGuiCloudStatus.ManagedDeviceId -ne '44444444-4444-4444-4444-444444444444' -or
+             $script:WdlGuiCloudStatus.ManagedDeviceName -cne 'CURRENT-PC' -or
+             $script:WdlGuiCloudStatus.EnrolledDateTime -ne '2026-01-01T04:05:06Z' -or
+             $script:WdlGuiCloudStatus.AssignedDeviceName -cne 'DEVICE-NEW')) {
+            throw 'FAIL: Only the Autopilot assignment should change for an enrolled device.'
         }
         if ($case.Action -eq 'Assign' -and $case.Assignment -eq 1 -and -not $case.NameFailed -and -not $case.EmptyName -and
             ($assignedNameInput.Text -cne 'DEVICE-NEW' -or $script:WdlGuiNameDraftDirty)) {
@@ -729,6 +770,10 @@ foreach ($case in $nameHandlerCases) {
         }
         if ([bool]$script:NameError -ne [bool]$case.Error) { throw "FAIL: $($case.Name) reported an unexpected error outcome: $script:NameError" }
         if ($script:NameParameters) {
+            if ($case.Associated -and ($script:NameParameters.ExpectedAssociationState -ne 'Associated' -or
+                $script:NamePrompt -notlike '*Autopilot*next enrollment*' -or $script:NamePrompt -notlike '*does not rename the current Intune device or PC*')) {
+                throw 'FAIL: Associated edits must be explicit, state-bound and explain their scope.'
+            }
             if ($script:NameParameters.DeviceName -ne 'DEVICE-NEW' -or
                 [string]$script:NameParameters.AssociationId -ne $nameAssociationId -or
                 $script:NameParameters.SerialNumber -ne 'SYNTHETIC-SERIAL') { throw 'FAIL: Apply name did not forward the selected record identity and requested name.' }
@@ -740,6 +785,10 @@ foreach ($case in $nameHandlerCases) {
                     $script:NameParameters.ContainsKey('Method') -or $script:NameParameters.ContainsKey('TenantId')) {
                     throw 'FAIL: Backend Apply name must use only Backend parameters and the selected target tenant.'
                 }
+            } elseif ($case.Interactive) {
+                if ($script:NameParameters.Method -ne 'Interactive' -or $script:NameParameters.TenantId -ne $nameTenantA -or
+                    $script:NameParameters.ExpectedAccount -ne 'operator@example.invalid' -or
+                    $script:NameParameters.ContainsKey('AccessToken')) { throw 'FAIL: Interactive Apply changed authentication method.' }
             } elseif ($script:NameParameters.Method -ne 'AccessToken' -or $script:NameParameters.TenantId -ne $nameTenantA) {
                 throw 'FAIL: Direct Apply name must retain the delegated session parameters.'
             }

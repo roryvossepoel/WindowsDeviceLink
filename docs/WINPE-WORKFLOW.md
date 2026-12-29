@@ -61,7 +61,7 @@ Microsoft requirements: <https://learn.microsoft.com/autopilot/device-preparatio
 
 ## ARM64 WinPE
 
-Follow the [1.2.0 installation steps](INSTALLATION.md#arm64-windows-pe)
+Follow the [ARM64 installation steps](INSTALLATION.md#arm64-windows-pe)
 to check the supplied runtime and open `Show-WindowsDeviceLink`. Use **Sign in**
 with DeviceCode. Verify the target tenant, enter an optional name, select
 **Pre-associate** and check the record with **Refresh cloud**. To revise a
@@ -73,8 +73,10 @@ ARM64 DLL, read the local identity and exported the CSV. Direct DeviceCode
 pre-association and a subsequent name change were confirmed in Intune.
 Restarting into the existing Windows 11 OOBE installation completed association.
 After the operator assigned a device preparation policy without a naming template,
-`hostname` returned the revised name. Enrollment completion, template precedence
-and the ARM64 WinPE Backend and offboarding workflows remain unverified.
+`hostname` returned the revised name. In a [separate fresh OOBE test](../TESTING.md#individual-name-and-policy-template-in-oobe),
+Windows used the individual name with a different policy template configured.
+Neither test covered enrollment completion. The ARM64 WinPE Backend and
+offboarding workflows remain unverified.
 
 ## What has been validated in AMD64 Windows PE
 

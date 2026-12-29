@@ -16,6 +16,24 @@ function Get-WindowsDeviceLinkAssignedNameState {
     }
 }
 
+function Test-WindowsDeviceLinkNameTargetState {
+    param(
+        [Parameter(Mandatory)]$Record,
+        [Parameter(Mandatory)][ValidateSet('preassociated','associated')][string]$ExpectedAssociationState
+    )
+
+    if ($Record.associationState -isnot [string] -or $Record.associationState -ine $ExpectedAssociationState) {
+        return $false
+    }
+    # The assignment belongs to the association, independent of enrollment.
+    # Preserve the existing managed-device guard for pre-association workflows.
+    if ($ExpectedAssociationState -eq 'associated') { return $true }
+    if (-not (Test-WindowsDeviceLinkGraphRecordProperty -Record $Record -Name 'managedDeviceId')) { return $false }
+    $managedId = $Record.managedDeviceId
+    return ($null -eq $managedId -or (($managedId -is [string] -or $managedId -is [guid]) -and
+        [string]$managedId -in @('',[guid]::Empty.ToString())))
+}
+
 function Assert-WindowsDeviceLinkDeviceName {
     param([Parameter(Mandatory)][string]$DeviceName)
     # Conservative subset of computer names. Do not silently truncate, trim or

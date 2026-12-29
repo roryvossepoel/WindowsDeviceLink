@@ -78,7 +78,7 @@ $transport=& $module {
         param($Uri,$Headers,$Body,$Timeout)
         $script:NamePosts++
         $request=$Body | ConvertFrom-Json
-        if ([string]$Uri -ne 'https://example.test/api/devicelink/name' -or $request.requestType -ne 'DeviceLinkAssignedName' -or $request.deviceName -cne 'DEVICE-010' -or $request.requestId -ne $Headers['X-WindowsDeviceLink-RequestId']) { throw 'Incorrect name payload.' }
+        if ($request.PSObject.Properties['expectedAssociationState'] -or [string]$Uri -ne 'https://example.test/api/devicelink/name' -or $request.requestType -ne 'DeviceLinkAssignedName' -or $request.deviceName -cne 'DEVICE-010' -or $request.requestId -ne $Headers['X-WindowsDeviceLink-RequestId']) { throw 'Incorrect name payload.' }
         [pscustomobject]@{success=$true;nameUpdateSucceeded=$true;requestId=$request.requestId;nameUpdateResult=[pscustomobject]@{success=$true;changed=$true;status='Verified';tenantId=$request.targetTenantId;associationId=$request.associationId;serialNumber=$request.serialNumber;requestedDeviceName=$request.deviceName;assignedDeviceName=$request.deviceName;assignedDeviceNameKnown=$true}}
     }
     $failed=Invoke-WindowsDeviceLinkBackendName -BackendUri 'https://example.test/api/devicelink' -BackendApiKey $Key -TargetTenantId $Tenant -AssociationId $Association -SerialNumber 'TEST-SERIAL' -DeviceName 'DEVICE-010' -RequestScript {
@@ -114,6 +114,105 @@ foreach ($scenario in @('Verified','WhatIf','OldBackend')) {
     Assert-True ($threw -eq ($scenario -eq 'OldBackend')) "$scenario capability outcome was incorrect."
 }
 Write-Host 'PASS: public Backend name command and WhatIf/old-backend gates'
+
+# Mock only the HTTP boundary so catalog validation, request serialization and
+# the public command's response verification all run together.
+$module=Import-TestModule
+& $module {
+    param($Tenant,$Association)
+    $script:NameTenant=$Tenant
+    $script:NameAssociation=$Association
+    function script:Get-WindowsDeviceLinkStatus {
+        param($TimeoutSeconds,$WindowsManagementServicePath)
+        [pscustomobject]@{SerialNumber='TEST-SERIAL';CanUpdateAssociatedName=$true}
+    }
+    function script:Invoke-RestMethod {
+        [CmdletBinding()]
+        param($Method,[uri]$Uri,$Headers,$TimeoutSec,$Body,$ContentType)
+        $script:NameCalls += "$Method $($Uri.PathAndQuery)"
+        if ($Method -eq 'GET' -and $Uri.AbsolutePath -eq '/api/devicelink/tenants') {
+            $capabilities=@('TenantCatalog','MultitenantLookup','Reconcile','Offboarding')
+            if ($script:NameScenario -ne 'MissingBase') { $capabilities+='AssignedDeviceName' }
+            if ($script:NameScenario -ne 'Legacy') { $capabilities+='AssociatedDeviceName' }
+            return [pscustomobject]@{
+                success=$true;apiVersion='1.0';minimumModuleVersion='1.0.0';capabilities=$capabilities
+                tenantCount=1;tenants=@([pscustomobject]@{tenantId=$script:NameTenant;name='Test'})
+            }
+        }
+        $record=[pscustomobject]@{
+            tenantId=$script:NameTenant;associationId=$script:NameAssociation;serialNumber='TEST-SERIAL'
+            associationState='associated';canUpdateAssociatedName=$true
+            assignedDeviceName='DEVICE-010';assignedDeviceNameKnown=$true
+        }
+        switch ($script:NameScenario) {
+            MissingState { $record.PSObject.Properties.Remove('associationState') }
+            WrongState   { $record.associationState='preassociated' }
+            MissingFlag  { $record.PSObject.Properties.Remove('canUpdateAssociatedName') }
+            FalseFlag    { $record.canUpdateAssociatedName=$false }
+            StringFlag   { $record.canUpdateAssociatedName='false' }
+        }
+        if ($Method -eq 'POST' -and $Uri.AbsolutePath -eq '/api/devicelink/name') {
+            $script:NameBody=$Body | ConvertFrom-Json
+            $record | Add-Member -NotePropertyMembers @{success=$true;changed=$true;status='Verified';requestedDeviceName='DEVICE-010'}
+            return [pscustomobject]@{success=$true;nameUpdateSucceeded=$true;requestId=$Headers['X-WindowsDeviceLink-RequestId'];nameUpdateResult=$record}
+        }
+        if ($Method -eq 'GET' -and $Uri.PathAndQuery -eq '/api/devicelink/lookup?serialNumber=TEST-SERIAL') {
+            $record | Add-Member -NotePropertyMembers @{managedDeviceId=$null;managedDeviceName=$null;enrolledDateTime=$null}
+            switch ($script:NameScenario) {
+                MissingId   { $record.PSObject.Properties.Remove('managedDeviceId') }
+                MissingDate { $record.PSObject.Properties.Remove('enrolledDateTime') }
+                Enrolled    {
+                    $record.managedDeviceId='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+                    $record.managedDeviceName='ENROLLED-PC'
+                    $record.enrolledDateTime='2026-12-29T09:00:00Z'
+                }
+            }
+            return [pscustomobject]@{
+                success=$true;serialNumber='TEST-SERIAL';searchedTenantCount=1;successfulTenantCount=1;failedTenantCount=0;matchCount=1;tenantErrors=@()
+                tenants=@([pscustomobject]@{tenantId=$script:NameTenant;success=$true;matchCount=1});matches=@($record)
+            }
+        }
+        throw "Unexpected Backend request: $Method $Uri"
+    }
+} $tenant $association
+$associatedParameters=@{
+    BackendUri='https://example.test/api/devicelink';BackendApiKey=$secureKey;TargetTenantId=$tenant
+    AssociationId=$association;SerialNumber='TEST-SERIAL';DeviceName='DEVICE-010';ExpectedAssociationState='Associated'
+}
+foreach ($scenario in @('Verified','Legacy','MissingBase','MissingState','WrongState','MissingFlag','FalseFlag','StringFlag')) {
+    & $module { param($Scenario) $script:NameScenario=$Scenario; $script:NameCalls=@(); $script:NameBody=$null } $scenario
+    $failure=$null; $result=$null
+    try { $result=Set-WindowsDeviceLinkDeviceName @associatedParameters -Confirm:$false } catch { $failure=$_.Exception.Message }
+    $calls=& $module { $script:NameCalls -join ', ' }
+    if ($scenario -in @('Legacy','MissingBase')) {
+        $missing=if ($scenario -eq 'Legacy') { 'AssociatedDeviceName' } else { 'AssignedDeviceName' }
+        Assert-True ($calls -eq 'GET /api/devicelink/tenants' -and $failure -match $missing) "Missing $missing capability must block associated writes."
+        continue
+    }
+    Assert-True (-not $failure -and $calls -eq 'GET /api/devicelink/tenants, POST /api/devicelink/name') "$scenario expected one catalog check and one associated name request. $failure"
+    $request=& $module { $script:NameBody }
+    Assert-True ($request.expectedAssociationState -ceq 'associated' -and $request.targetTenantId -eq $tenant -and $request.associationId -eq $association -and $request.serialNumber -ceq 'TEST-SERIAL' -and $request.deviceName -ceq 'DEVICE-010') "$scenario lost the association opt-in or request identity."
+    if ($scenario -eq 'Verified') {
+        Assert-True ($result.Success -and $result.Status -eq 'Verified' -and $result.AssignedDeviceName -ceq 'DEVICE-010') 'Associated naming must accept verified proof.'
+    } else {
+        Assert-True (-not $result.Success -and -not $result.RetrySafe -and $result.Status -eq 'Unverified') "$scenario must reject ambiguous associated naming proof."
+    }
+}
+Write-Host 'PASS: associated name opt-in, catalog capability and verified Backend proof'
+
+foreach ($scenario in @('Eligible','Legacy','MissingBase','MissingFlag','FalseFlag','StringFlag','MissingId','MissingDate','Enrolled')) {
+    $status=& $module {
+        param($Scenario,$Key)
+        $script:NameScenario=$Scenario
+        Get-WindowsDeviceLinkBackendStatus -BackendUri 'https://example.test/api/devicelink' -BackendApiKey $Key
+    } $scenario $key
+    Assert-True (-not $status.AssociationError -and $status.AssociationState -eq 'associated' -and $status.AssignedDeviceName -ceq 'DEVICE-010') "$scenario must retain the associated lookup. $($status.AssociationError)"
+    Assert-True ($status.CanUpdateAssociatedName -is [bool] -and $status.CanUpdateAssociatedName -eq ($scenario -in @('Eligible','MissingId','MissingDate','Enrolled'))) "$scenario returned incorrect associated name eligibility."
+    if ($scenario -eq 'Enrolled') {
+        Assert-True ($status.EnrolledDateTime -eq '2026-12-29T09:00:00Z' -and $status.ManagedDeviceName -ceq 'ENROLLED-PC' -and $status.ManagedDeviceId -eq 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') 'Backend status must retain the enrollment date, ID and name.'
+    }
+}
+Write-Host 'PASS: Backend status requires explicit eligibility and preserves enrollment information'
 
 foreach ($scenario in @('DefaultTenant','Partial','MissingProof','OldBackend','UnnamedCustom')) {
     $module=Import-TestModule

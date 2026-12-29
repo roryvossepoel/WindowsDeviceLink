@@ -27,7 +27,11 @@ $backendMode = $hasDirectTenantCatalog = $false
 $usesInteractiveUserAuthentication = $true
 $script:WdlGuiSupport = @{ Supported=$true; Environment='Windows' }
 $script:WdlGuiLocalAssociation = @{ FirmwareState='4/4' }
-$context = @{ TenantId='11111111-1111-1111-1111-111111111111'; Account='tester@example.invalid' }
+$context = @{
+    TenantId='11111111-1111-1111-1111-111111111111'; Account='tester@example.invalid'
+    AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; WamEnabled=$true
+    Scopes=@('DeviceManagementServiceConfig.ReadWrite.All','Unrelated.Scope')
+}
 $ui = @{}
 foreach ($field in @('Authentication','Endpoint','TenantScope','CloudState','CloudTenant','CloudId','CloudChecked','CloudAccent')) {
     $ui[$field] = @{}
@@ -44,6 +48,10 @@ function Get-SelectedTenantId { $context.TenantId }
 function Get-SelectedClientId {}
 function Get-TenantDisplayName { param($TenantId) $TenantId }
 function Get-MgContext { $context }
+function Format-WindowsDeviceLinkGraphSession {
+    param($GraphContext)
+    & (Get-Module WindowsDeviceLink) { param($Value) Format-WindowsDeviceLinkGraphSession -GraphContext $Value } $GraphContext
+}
 function Get-GuiOperationParameters { @{} }
 function Update-GuiTargetTenantDisplay {}
 function Sync-GuiAssignedNameInput { param([switch]$DiscardDraft) }
@@ -53,7 +61,10 @@ function Clear-GuiSessionAuthentication {
     $script:WdlGuiSessionAuthenticated = $false
     $script:WdlGuiSessionTenantId = $script:WdlGuiSessionAccountName = $null
 }
-function Write-GuiConsole { param($Message,[switch]$Command,[switch]$Warning) }
+function Write-GuiConsole {
+    param($Message,[switch]$Command,[switch]$Warning)
+    if ($Message -like 'Graph session *') { $script:graphEvidence += $Message }
+}
 function Write-GuiObject { param($InputObject) }
 function Set-GuiBusy {
     param($Busy,$StatusText)
@@ -86,6 +97,7 @@ foreach ($signIn in @($true,$false)) {
         $script:lookups = 0
         $script:statuses = @()
         $script:messages = @()
+        $script:graphEvidence = @()
         if ($signIn) {
             Clear-GuiSessionAuthentication
             Invoke-GuiSignIn
@@ -99,6 +111,11 @@ foreach ($signIn in @($true,$false)) {
             -not $script:WdlGuiSessionAuthenticated -or $script:WdlGuiSessionTenantId -ne $context.TenantId -or
             $script:WdlGuiSessionAccountName -ne $context.Account) {
             throw "FAIL: Expected '$expected' with the original session. Got $script:statuses $script:messages"
+        }
+        if ($failed -and $script:graphEvidence.Count) { throw 'FAIL: Graph evidence must follow a successful lookup.' }
+        if (-not $failed -and ($script:graphEvidence.Count -ne 1 -or
+            $script:graphEvidence[0] -cne 'Graph session | AuthType=Delegated | TokenCredentialType=InteractiveBrowser | WamEnabled=True | DeviceManagementServiceConfig.ReadWrite.All=True')) {
+            throw 'FAIL: Interactive activity must report only the route, WAM status and relevant scope.'
         }
         if ($failed) {
             if ($script:messages.Count -ne 1 -or $script:messages[0] -notlike '*HTTP 401*' -or
@@ -141,6 +158,20 @@ foreach ($vmState in @('NotAssociated','associated')) {
         if ($button.Enabled) { throw 'FAIL: Cloud refresh must not enable runtime-dependent operations.' }
     }
 }
+# A confirmed cloud assignment is independent of the runtime. No local or
+# lifecycle operation should become available when only its name is editable.
+$script:WdlGuiCloudStatus.AssociationId='33333333-3333-3333-3333-333333333333'
+$script:WdlGuiCloudStatus | Add-Member NoteProperty CanUpdateAssociatedName $true
+$script:WdlGuiCloudStatus | Add-Member NoteProperty AssignedDeviceNameKnown $true
+$script:WdlGuiCloudStatus | Add-Member NoteProperty AssignedDeviceName 'DEVICE-OLD'
+$assignedNameInput.Text='DEVICE-NEW'
+Set-GuiCapabilities
+if (-not $assignedNameInput.Enabled -or -not $btnUpdateName.Enabled) {
+    throw 'FAIL: An identified associated device must allow an Autopilot assignment without the local runtime.'
+}
+foreach ($button in @($btnAssign,$btnAssociate,$btnExport,$btnCloudOffboard,$btnLocalOffboard,$btnFullOffboard)) {
+    if ($button.Enabled) { throw 'FAIL: A cloud name edit enabled an unrelated action.' }
+}
 Invoke-GuiSignIn
-if ($btnOnline.Enabled -or $script:WdlGuiSessionAuthenticated) { throw 'FAIL: Sign-out must disable Direct refresh.' }
-Write-Host 'PASS: VM sign-in and serial-based cloud refresh without a local runtime, including sign-out and disabled writes'
+if ($btnOnline.Enabled -or $btnUpdateName.Enabled -or $script:WdlGuiSessionAuthenticated) { throw 'FAIL: Sign-out must disable Direct refresh and name updates.' }
+Write-Host 'PASS: VM sign-in, cloud refresh and verified associated naming without a runtime, with lifecycle operations disabled'

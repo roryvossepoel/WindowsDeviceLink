@@ -105,12 +105,31 @@ function Assert-WindowsDeviceLinkBackendDeviceName {
     }
 }
 
+function Test-WindowsDeviceLinkBackendNameEligibility {
+    param(
+        [Parameter(Mandatory)]$Record,
+        [Parameter(Mandatory)][ValidateSet('preassociated','associated')][string]$ExpectedAssociationState
+    )
+
+    if ($Record.associationState -isnot [string] -or $Record.associationState -ine $ExpectedAssociationState) {
+        return $false
+    }
+    # The explicit associated operation changes only the association's displayName.
+    # Enrollment does not alter that target. Pre-association keeps its original guard.
+    if ($ExpectedAssociationState -eq 'associated') { return $true }
+    if (-not (Test-WindowsDeviceLinkBackendRecordProperty -Record $Record -Name 'managedDeviceId')) { return $false }
+    $managedId = $Record.managedDeviceId
+    return ($null -eq $managedId -or (($managedId -is [string] -or $managedId -is [guid]) -and
+        [string]$managedId -in @('',[guid]::Empty.ToString())))
+}
+
 function Get-WindowsDeviceLinkBackendNameTarget {
     param(
         [Parameter(Mandatory)][guid]$TenantId,
         [Parameter(Mandatory)][guid]$AssociationId,
         [Parameter(Mandatory)][string]$SerialNumber,
-        [Parameter(Mandatory)][string]$AccessToken
+        [Parameter(Mandatory)][string]$AccessToken,
+        [Parameter(Mandatory)][ValidateSet('preassociated','associated')][string]$ExpectedAssociationState
     )
     $uri = "https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/$AssociationId"
     $headers = @{ Authorization = "Bearer $AccessToken" }
@@ -120,13 +139,8 @@ function Get-WindowsDeviceLinkBackendNameTarget {
             [string]$record.id -ine $AssociationId.ToString() -or
             [string]::IsNullOrWhiteSpace([string]$record.serialNumber) -or
             [string]$record.serialNumber -ine $SerialNumber -or
-            [string]$record.associationState -ine 'preassociated' -or
-            -not (Test-WindowsDeviceLinkBackendRecordProperty -Record $record -Name 'managedDeviceId')) {
+            -not (Test-WindowsDeviceLinkBackendNameEligibility -Record $record -ExpectedAssociationState $ExpectedAssociationState)) {
             throw 'The target association identity or eligibility does not match the request.'
-        }
-        $managedId = [string]$record.managedDeviceId
-        if (-not [string]::IsNullOrWhiteSpace($managedId) -and $managedId -ne [guid]::Empty.ToString()) {
-            throw 'Assigned name update requires a pre-associated record without a managed-device link.'
         }
         if ((Test-WindowsDeviceLinkBackendRecordProperty -Record $record -Name 'tenantId') -and
             -not [string]::IsNullOrWhiteSpace([string]$record.tenantId) -and
@@ -143,7 +157,8 @@ function Set-WindowsDeviceLinkBackendAssignedName {
         [Parameter(Mandatory)][guid]$TenantId,
         [Parameter(Mandatory)][guid]$AssociationId,
         [Parameter(Mandatory)][string]$SerialNumber,
-        [Parameter(Mandatory)][string]$DeviceName
+        [Parameter(Mandatory)][string]$DeviceName,
+        [ValidateSet('preassociated','associated')][string]$ExpectedAssociationState='preassociated'
     )
     Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $DeviceName
     if ($TenantId -eq [guid]::Empty -or $AssociationId -eq [guid]::Empty -or [string]::IsNullOrWhiteSpace($SerialNumber)) {
@@ -158,6 +173,8 @@ function Set-WindowsDeviceLinkBackendAssignedName {
         retrySafe = $false
         tenantId = $TenantId.ToString()
         associationId = $AssociationId.ToString()
+        associationState = $null
+        canUpdateAssociatedName = $false
         serialNumber = $SerialNumber
         requestedDeviceName = $DeviceName
         previousAssignedDeviceName = $null
@@ -173,7 +190,7 @@ function Set-WindowsDeviceLinkBackendAssignedName {
         try {
             $token = Get-WindowsDeviceLinkBackendGraphToken -TenantId $TenantId.ToString()
             if ([string]::IsNullOrWhiteSpace($token)) { throw 'No token was returned.' }
-            $read = @{ TenantId=$TenantId; AssociationId=$AssociationId; SerialNumber=$SerialNumber; AccessToken=$token }
+            $read = @{ TenantId=$TenantId; AssociationId=$AssociationId; SerialNumber=$SerialNumber; AccessToken=$token; ExpectedAssociationState=$ExpectedAssociationState }
             $before = Get-WindowsDeviceLinkBackendNameTarget @read
         }
         catch {
@@ -185,6 +202,8 @@ function Set-WindowsDeviceLinkBackendAssignedName {
         $result.assignedDeviceName = $state.Name
         $result.assignedDeviceNameKnown = $state.Known
         if ($state.Known -and [string]::Equals($state.Name,$DeviceName,[StringComparison]::Ordinal)) {
+            $result.associationState=$before.associationState.ToLowerInvariant()
+            $result.canUpdateAssociatedName=$result.associationState -eq 'associated'
             $result.success=$true; $result.status='Verified'; $result.retrySafe=$true
             $result.message='The requested assigned name already matches. No change was made.'
             return [pscustomobject]$result
@@ -200,6 +219,8 @@ function Set-WindowsDeviceLinkBackendAssignedName {
         $result.assignedDeviceName = $state.Name
         $result.assignedDeviceNameKnown = $state.Known
         if ($state.Known -and [string]::Equals($state.Name,$DeviceName,[StringComparison]::Ordinal)) {
+            $result.associationState=$before.associationState.ToLowerInvariant()
+            $result.canUpdateAssociatedName=$result.associationState -eq 'associated'
             $result.success=$true; $result.status='Verified'; $result.retrySafe=$true
             $result.message='The requested assigned name already matches. No change was made.'
             return [pscustomobject]$result
@@ -229,6 +250,8 @@ function Set-WindowsDeviceLinkBackendAssignedName {
             $result.message='PATCH returned, but the exact requested name could not be verified. Do not blindly retry.'
             return [pscustomobject]$result
         }
+        $result.associationState=$after.associationState.ToLowerInvariant()
+        $result.canUpdateAssociatedName=$result.associationState -eq 'associated'
         $result.success=$true; $result.changed=$true; $result.status='Verified'; $result.retrySafe=$true
         $result.message='Assigned device name was updated and verified in Microsoft Graph. OOBE behavior has not been verified by this operation.'
         [pscustomobject]$result

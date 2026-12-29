@@ -8,7 +8,9 @@ The authenticated tenant-catalog response is also the compatibility handshake. B
 API version `1.0` requires WindowsDeviceLink `0.10.0` or newer and advertises
 `TenantCatalog`, `MultitenantLookup`, `Reconcile`, and `Offboarding` capabilities. The
 Function package released with `1.1.0` additionally advertises optional `AssignedDeviceName` support. A client
-requesting a name must verify that capability before a lifecycle mutation. Clients fail closed
+requesting a name must verify that capability before a lifecycle mutation. The
+1.2.1 Function also advertises `AssociatedDeviceName` for explicitly requested
+name updates after association, including on enrolled devices. Clients fail closed
 when the version or required capabilities do not match.
 
 ## Endpoint
@@ -165,7 +167,7 @@ association is absent returns a successful no-change result.
 
 Assigned device names are available in the Function package released with `1.1.0`.
 Existing unnamed operations remain compatible with older supported backends.
-`POST /api/devicelink/name` updates an eligible existing pre-association. It requires
+`POST /api/devicelink/name` updates an eligible existing pre-association by default. It requires
 schema v1 headers, the API key, and this body shape:
 
 ```json
@@ -180,13 +182,27 @@ schema v1 headers, the API key, and this body shape:
 }
 ```
 
-The receiver validates the allowed tenant, exact association and serial, pre-associated
-state and absence of a linked managed device. A fresh read immediately before the
+To change the assigned name on an **associated** device, including one already
+enrolled, use the [1.2.1 Function ZIP](#deployment-package). Verify both
+`AssignedDeviceName` and `AssociatedDeviceName` in the authenticated tenant
+catalog and add `"expectedAssociationState": "associated"`
+to this standalone request. Omitting the field or specifying `"preassociated"`
+keeps the previous behavior, including the managed-device link check.
+Lookup reports `canUpdateAssociatedName` alongside the enrolled device ID,
+name and enrollment date. A verified associated result includes
+`nameUpdateResult.associationState` set to `associated` and
+`nameUpdateResult.canUpdateAssociatedName` set to `true`. Only the assigned
+name on `tenantAssociatedDevices` changes for the next enrollment. The Function
+does not send a rename action to the enrolled device or verify the local hostname.
+
+The receiver validates the allowed tenant, exact association, serial and
+expected state. A fresh read immediately before the
 single `displayName` PATCH rechecks eligibility. An exact read-back is required before
 success is returned. A matching existing name is a verified no-op. Transport or
 read-back failures produce an unverified outcome without a repeated PATCH.
 
 Preassociate and reconcile requests accept the same optional **top-level** `deviceName`.
+Their naming step still requires a pre-associated target.
 The name is validated before any lifecycle mutation and applied after the target
 association is verified. This includes New, same-tenant Update, Move and Repair.
 The Graph import body remains unchanged. Requests without `deviceName` retain their
@@ -200,8 +216,9 @@ combined operations report both `associationSucceeded` and `nameUpdateSucceeded`
 
 Lookup results expose `assignedDeviceName` and `assignedDeviceNameKnown` separately
 from `managedDeviceName`. Missing or malformed assigned-name data remains unknown.
-The literal-name input follows the module's conservative validation; clearing,
-policy-template substitution and post-association rename are not supported.
+The literal-name input follows the module's conservative validation.
+Clearing a name, expanding policy templates and renaming an enrolled device
+are outside this operation's scope.
 
 The automated runtime suite executes these Function routes with simulated HTTP,
 including the certificate and client-secret profiles. On 2026-12-10, runtime candidate

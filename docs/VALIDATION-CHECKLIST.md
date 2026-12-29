@@ -5,6 +5,19 @@
 Reviewed on 2026-12-29. See the [validation record](../TESTING.md) for
 artifacts, hashes, test environments and earlier versions.
 
+## 1.2.1 assigned names
+
+The [release notes](releases/1.2.1.md) cover standalone associated name changes.
+The [Interactive tests](#interactive-naming-in-the-private-lab) used the lab
+build. The separate [OOBE comparison](#optional-naming-comparison) checked the
+effective Windows name before enrollment.
+
+- Verify both pre-associated and associated updates in Direct and Backend mode, including the default state, serial checks and refusal on a stale target.
+- Exercise enrolled records with mocked responses. Verify the only write changes the association's `displayName`.
+- Confirm an older backend still supports existing operations and rejects associated updates without both naming capabilities.
+- Verify that a new registration draft cannot be applied to a newly discovered associated record.
+- Run all Module CI jobs on the candidate and check the module and Function package artifacts before publication.
+
 ## ARM64 WinPE
 
 [Issue #74](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74) tracks
@@ -20,12 +33,20 @@ used a test build. Record the exact package for each subsequent run.
 
 ### Optional naming comparison
 
-[Issue #96](https://github.com/roryvossepoel/WindowsDeviceLink/issues/96) tracks
-which name Windows applies when a device has both an individual name and a
-different policy naming template. On a designated test device, record both
-settings and compare `hostname` during Windows OOBE and after enrollment.
-This is a documentation check. The module verifies the individual name in
-Graph independently of the Windows hostname.
+[Issue #96](https://github.com/roryvossepoel/WindowsDeviceLink/issues/96)
+separates the Graph assignment from the name Windows actually uses.
+
+- [x] Record [Intune input limits and a saved empty assignment](../TESTING.md#intune-assigned-name-field). Check the empty assignment independently with **Refresh cloud**.
+- [x] Compare the previous name after a restart with the [individual name and policy template in fresh OOBE](../TESTING.md#individual-name-and-policy-template-in-oobe). Verify the individual name with `hostname` and both registry values before sign-in.
+
+The operator stopped before enrollment. The resulting managed-device name
+remains unverified. [Issue #104](https://github.com/roryvossepoel/WindowsDeviceLink/issues/104)
+tracks the Graph operation for explicitly clearing a name.
+
+## Interactive naming in the private lab
+
+- [x] Verify [#97](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97) through WAM on a [pre-associated device](../TESTING.md#interactive-name-update-on-a-pre-associated-device). Confirm the replacement name independently in Graph and Intune.
+- [x] Record the [authentication and consent boundaries](../TESTING.md#permissions-and-consent) separately from the [associated device test](../TESTING.md#interactive-name-update-on-windows-11-arm64).
 
 <a id="113-release-preparation"></a>
 
@@ -39,7 +60,7 @@ Graph independently of the Windows hostname.
 - [x] Verify the public Gallery package, icon, Function ZIP and checksum. Install and import the Gallery module in an isolated PowerShell 7 packaging check.
 - [ ] Verify a clean Gallery installation, version and GUI startup in native Windows PowerShell 5.1.
 - [ ] Recheck the published dashboard controls and scrolling in AMD64 WinPE with a compatible runtime.
-- [ ] Record any live 401 recovery separately from normal sign-in and verify an [Interactive name update](https://github.com/roryvossepoel/WindowsDeviceLink/issues/97) on an eligible record.
+- [ ] Record any live 401 recovery separately from normal sign-in.
 
 No Function App upgrade is required. See the [manual sign-in checks](../TESTING.md#manual-sign-in-checks-for-113)
 for how to distinguish SDK and native device code authentication.

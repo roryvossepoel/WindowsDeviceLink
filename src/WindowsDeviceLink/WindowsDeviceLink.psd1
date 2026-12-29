@@ -1,6 +1,6 @@
 @{
     RootModule        = 'WindowsDeviceLink.psm1'
-    ModuleVersion     = '1.2.0'
+    ModuleVersion     = '1.2.1'
     GUID              = '776a2252-d4f4-495d-9445-ac3195ebbf46'
     Author            = 'Rory Vossepoel'
     CompanyName       = 'Community'
@@ -44,13 +44,12 @@
             IconUri    = 'https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/docs/images/windowsdevicelink-gallery.png'
             Prerelease = ''
             ReleaseNotes = @'
-WindowsDeviceLink 1.2.0
-- Use native ARM64 Windows PE for identity readout, CSV export and pre-association.
-- Check an administrator-supplied ARM64 Windows.Management.Service.dll in a separate process.
-- Display the dashboard version from the module that started it.
+WindowsDeviceLink 1.2.1
+- Update an associated device's assigned Autopilot name for its next enrollment, even when already enrolled.
+- Use Apply name or Set-WindowsDeviceLinkDeviceName with -ExpectedAssociationState Associated and -SerialNumber.
+- Keep the current Windows hostname and Intune managed-device name unchanged.
 
-Complete local association in Windows 11. No Function App update is required.
-See https://github.com/roryvossepoel/WindowsDeviceLink/blob/v1.2.0/docs/releases/1.2.0.md
+Direct mode needs only the module. For associated updates in Backend mode, deploy the matching Function App package.
 '@
             RequireLicenseAcceptance = $false
         }

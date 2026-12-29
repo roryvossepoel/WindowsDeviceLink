@@ -129,6 +129,115 @@ foreach ($case in $cases) {
     Write-Host "PASS: $($case.Name)"
 }
 
+# Exercise the exported Interactive path with Graph SDK doubles at the wire boundary.
+# A managed-device link must neither block nor become the target of an assignment.
+$associatedCases = @(
+    @{Name='Enrolled';Reads=3;Patches=1;Status='Verified'}
+    @{Name='NotEnrolled';Reads=3;Patches=1;Status='Verified'}
+    @{Name='EnrollmentMissing';Reads=3;Patches=1;Status='Verified'}
+    @{Name='SameName';Reads=1;Patches=0;Status='Verified'}
+    @{Name='WhatIf';Reads=1;Patches=0;Status='Skipped'}
+    @{Name='Default';Reads=1;Patches=0;Error='requires a pre-associated record'}
+    @{Name='NoSerial';Reads=0;Patches=0;Error='Specify -SerialNumber'}
+    @{Name='WrongTenant';Reads=0;Patches=0;Error='differs from the requested tenant'}
+    @{Name='AccountChanged';Reads=2;Patches=0;Error='signed-in account changed'}
+    @{Name='RecordTenant';Reads=1;Patches=0;Error='different tenant'}
+    @{Name='WrongSerial';Reads=2;Patches=0;Error='mismatched Device Association record'}
+    @{Name='WrongId';Reads=2;Patches=0;Error='mismatched Device Association record'}
+    @{Name='DifferentState';Reads=2;Patches=0;Error='expected Associated state'}
+    @{Name='StateAfterWrite';Reads=3;Patches=1;Status='Unverified'}
+    @{Name='Denied';Reads=2;Patches=1;Status='Unverified'}
+    @{Name='StaleName';Reads=3;Patches=1;Status='Unverified'}
+)
+foreach ($case in $associatedCases) {
+    $outcome = & $module {
+        param($Scenario)
+        $tenant='22222222-2222-2222-2222-222222222222'
+        $association='11111111-1111-1111-1111-111111111111'
+        $other='33333333-3333-3333-3333-333333333333'
+        $expectedUri="https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/$association"
+        $state=@{Reads=0;Patches=0;Unexpected=0;Name='NEXT-001'}
+        if ($Scenario -eq 'SameName') { $state.Name='NEXT-002' }
+        function Connect-WindowsDeviceLink {
+            [CmdletBinding()]param($TenantId,$Environment,$ClientTimeout)
+            if ($TenantId -ne $tenant) { throw 'Incorrect tenant passed for sign-in.' }
+        }
+        function Get-MgContext {
+            [pscustomobject]@{
+                AuthType='Delegated'; TokenCredentialType='InteractiveBrowser'; WamEnabled=$true
+                Scopes=@('DeviceManagementServiceConfig.ReadWrite.All','Unrelated.Scope')
+                Account=if ($Scenario -eq 'AccountChanged' -and $state.Reads -eq 2) { 'other@example.invalid' } else { 'operator@example.invalid' }
+                TenantId=if ($Scenario -eq 'WrongTenant') { $other } else { $tenant }
+            }
+        }
+        function Invoke-MgGraphRequest {
+            [CmdletBinding()]param($Uri,$Method,$Body,$ContentType)
+            if ($Uri -cne $expectedUri -or $Method -notin @('GET','PATCH')) {
+                $state.Unexpected++
+                throw 'Only the exact Device Association endpoint is allowed.'
+            }
+            if ($Method -eq 'PATCH') {
+                $state.Patches++
+                $payload=$Body | ConvertFrom-Json
+                if ($ContentType -ne 'application/json' -or @($payload.PSObject.Properties).Count -ne 1 -or $payload.displayName -cne 'NEXT-002') {
+                    $state.Unexpected++
+                    throw 'PATCH must contain only the assigned displayName.'
+                }
+                if ($Scenario -eq 'Denied') { throw 'HTTP 403' }
+                if ($Scenario -ne 'StaleName') { $state.Name=$payload.displayName }
+                return
+            }
+            $state.Reads++
+            $raw=@{
+                id=$association; tenantId=$tenant; serialNumber='TEST-SERIAL'; associationState='associated'
+                managedDeviceId=$other; managedDeviceName='CURRENT-007'; enrolledDateTime='2026-01-03T08:55:00Z'; displayName=$state.Name
+            }
+            switch ($Scenario) {
+                NotEnrolled { $raw.managedDeviceId=[guid]::Empty.ToString(); $raw.managedDeviceName=$null; $raw.enrolledDateTime=$null }
+                EnrollmentMissing { foreach ($key in 'managedDeviceId','managedDeviceName','enrolledDateTime') { $raw.Remove($key) } }
+                RecordTenant { $raw.tenantId=$other }
+                WrongSerial { if ($state.Reads -eq 2) { $raw.serialNumber='OTHER-SERIAL' } }
+                WrongId { if ($state.Reads -eq 2) { $raw.id=$other } }
+                DifferentState { if ($state.Reads -eq 2) { $raw.associationState='preassociated' } }
+                StateAfterWrite { if ($state.Reads -eq 3) { $raw.associationState='pendingRemoval' } }
+            }
+            $state.LastRecord=$raw
+            $raw
+        }
+        $arguments=@{
+            Method='Interactive'; TenantId=$tenant; AssociationId=$association; SerialNumber='TEST-SERIAL'
+            ExpectedAssociationState='Associated'; DeviceName='NEXT-002'; Confirm=$false
+        }
+        if ($Scenario -eq 'WhatIf') { $arguments.WhatIf=$true }
+        if ($Scenario -eq 'Default') { $arguments.Remove('ExpectedAssociationState') }
+        if ($Scenario -eq 'NoSerial') { $arguments.Remove('SerialNumber') }
+        try {
+            $state.Result=Set-WindowsDeviceLinkDeviceName @arguments -InformationVariable evidence
+            $state.Log=@($evidence | Where-Object { $_.Tags -contains 'WindowsDeviceLinkNamePatch' })
+        }
+        catch { $state.Failure=$_.Exception.Message }
+        if ($Scenario -eq 'Enrolled') { $state.Record=ConvertTo-WindowsDeviceLinkAssociationResult -Record $state.LastRecord }
+        $state
+    } $case.Name
+    Assert-True ($outcome.Unexpected -eq 0 -and $outcome.Reads -eq $case.Reads -and $outcome.Patches -eq $case.Patches) "$($case.Name): unexpected Interactive calls. $($outcome.Failure)"
+    if ($case.Error) {
+        Assert-True ($outcome.Failure -like "*$($case.Error)*") "$($case.Name): unexpected error '$($outcome.Failure)'."
+    } else {
+        $result=$outcome.Result
+        Assert-True (-not $outcome.Failure -and $result.Status -eq $case.Status -and $result.Success -eq ($case.Status -eq 'Verified')) "$($case.Name): incorrect verification."
+        if ($result.Success) {
+            Assert-True ($result.AssignedDeviceNameKnown -and $result.AssignedDeviceName -ceq 'NEXT-002' -and $result.Changed -eq ($case.Patches -eq 1)) "$($case.Name): expected exact name and change result."
+        }
+        if ($case.Status -eq 'Unverified') { Assert-True (-not $result.RetrySafe) 'Do not retry ambiguous writes.' }
+        if ($case.Name -eq 'Enrolled') {
+            Assert-True ($outcome.Log.Count -eq 1 -and $outcome.Log[0].MessageData -ceq 'Name PATCH | AuthType=Delegated | TokenCredentialType=InteractiveBrowser | WamEnabled=True | DeviceManagementServiceConfig.ReadWrite.All=True') 'Record the actual SDK write context with no account, token or unrelated scopes.'
+            $record=$outcome.Record
+            Assert-True ($record.CanUpdateAssociatedName -and $record.AssignedDeviceName -ceq 'NEXT-002' -and $record.ManagedDeviceName -ceq 'CURRENT-007' -and $record.ManagedDeviceId -eq $outcome.LastRecord.managedDeviceId -and $record.EnrolledDateTime -eq $outcome.LastRecord.enrolledDateTime) 'Preserve the current enrollment while changing the assignment.'
+        }
+    }
+}
+Write-Host 'PASS: Interactive assigned names before and after enrollment, identity checks and single-field PATCH'
+
 foreach ($scenario in @('Omitted','Success','Failure')) {
     $outcome=& $module {
         param($Scenario)
@@ -240,5 +349,25 @@ foreach ($scenario in @('Omitted','NewName','ExistingName','Failure','Completion
     Write-Host "PASS: tenant assignment / $scenario"
 }
 
-Write-Host 'Assigned device name regression set completed.'
 
+# A fresh GUI lookup must keep the enrolled name distinct from the assignment.
+$status = & $module {
+    function Test-WindowsDeviceLinkSupport { [pscustomobject]@{Supported=$false} }
+    function Get-WindowsDeviceLinkFirmwareState {}
+    function Get-CimInstance { [pscustomobject]@{SerialNumber='TEST-SERIAL'} }
+    function Connect-WindowsDeviceLink {}
+    function Get-MgContext { [pscustomobject]@{TenantId='22222222-2222-2222-2222-222222222222'; AuthType='Delegated'} }
+    function Invoke-MgGraphRequest {
+        param($Uri,$Method)
+        if ($Method -ne 'GET' -or $Uri -notlike 'https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices?*') { throw 'Unexpected operation.' }
+        @{value=@(@{
+            id='11111111-1111-1111-1111-111111111111'; serialNumber='TEST-SERIAL'; associationState='associated'
+            displayName='NEXT-002'; managedDeviceName='CURRENT-007'; managedDeviceId='33333333-3333-3333-3333-333333333333'
+            enrolledDateTime='2026-01-03T08:55:00Z'
+        })}
+    }
+    Get-WindowsDeviceLinkStatus -Method Interactive -Online
+}
+Assert-True ($status.CanUpdateAssociatedName -and $status.AssociationPresent -and $status.AssignedDeviceNameKnown -and $status.AssignedDeviceName -ceq 'NEXT-002' -and $status.ManagedDeviceName -ceq 'CURRENT-007' -and $status.EnrolledDateTime) "Interactive status lost assignment or enrollment. $($status.AssociationError)"
+Write-Host 'PASS: fresh Interactive status retains enrollment and allows the next assignment.'
+Write-Host 'Assigned device name regression set completed.'

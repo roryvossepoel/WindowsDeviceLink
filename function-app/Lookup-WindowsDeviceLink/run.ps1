@@ -57,6 +57,7 @@ function ConvertTo-LookupMatch {
     )
 
     $assignedName = Get-WindowsDeviceLinkBackendAssignedNameState -Record $Record
+    $canUpdateAssociatedName = Test-WindowsDeviceLinkBackendNameEligibility -Record $Record -ExpectedAssociationState 'associated'
     [ordered]@{
         tenantId = $TenantId
         tenantName = $TenantName
@@ -67,6 +68,8 @@ function ConvertTo-LookupMatch {
         model = [string]$Record.modelName
         managedDeviceId = [string]$Record.managedDeviceId
         managedDeviceName = [string]$Record.managedDeviceName
+        enrolledDateTime = $Record.enrolledDateTime
+        canUpdateAssociatedName = $canUpdateAssociatedName
         assignedDeviceName = $assignedName.Name
         assignedDeviceNameKnown = $assignedName.Known
         preassociationDateTime = $Record.preassociationDateTime

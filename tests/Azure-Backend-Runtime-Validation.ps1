@@ -316,6 +316,10 @@ function Invoke-NamingGraphMock {
         'naming-race-serial' { if ($race) { $copy.serialNumber='ANOTHER-DEVICE' } }
         'naming-race-state' { if ($race) { $copy.associationState='associated' } }
         'naming-race-managed' { if ($race) { $copy.managedDeviceId='99999999-9999-9999-9999-999999999999' } }
+        'naming-race-enrolled' { if ($race) { $copy.enrolledDateTime='2026-01-01T10:00:00Z' } }
+        'naming-race-preassociated' { if ($race) { $copy.associationState='preassociated' } }
+        'naming-postread-enrolled' { if ($global:wdlBackendTest_namingPatchCount) { $copy.enrolledDateTime='2026-01-01T10:00:00Z' } }
+        'naming-postread-preassociated' { if ($global:wdlBackendTest_namingPatchCount) { $copy.associationState='preassociated' } }
         'naming-initial-missing' { if ($global:wdlBackendTest_namingPatchCount -eq 0) { $copy.PSObject.Properties.Remove('displayName') } }
         'naming-postread-mismatch' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.displayName='UNEXPECTED-NAME' } }
         'naming-postread-missing' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.PSObject.Properties.Remove('displayName') } }
@@ -331,6 +335,9 @@ function Invoke-NamingTest {
         [ValidateSet('Absent','Same','Other')][string]$Existing='Same',
         [string]$TargetTenantId=$global:wdlBackendTest_tenantB,
         [AllowNull()]$DeviceName='NAMED-123',
+        [switch]$Associated,
+        [hashtable]$RecordOverrides=@{},
+        [string[]]$OmitRecordFields=@(),
         [switch]$OmitName,
         [switch]$RepairExistingAssociation,
         [string]$ApiKey='synthetic-api-key',
@@ -357,7 +364,17 @@ function Invoke-NamingTest {
     }
     if ($sourceTenant) {
         $initialName=if ($Scenario -eq 'naming-noop') { [string]$DeviceName } else { 'OLD-NAME' }
-        $global:wdlBackendTest_namingState[$sourceTenant]=New-NamingTestRecord -TenantId $sourceTenant -Name $initialName
+        $initialRecord=New-NamingTestRecord -TenantId $sourceTenant -Name $initialName
+        if ($Associated) {
+            $initialRecord.associationState='associated'
+            $initialRecord.managedDeviceName=$null
+            $initialRecord | Add-Member -NotePropertyName enrolledDateTime -NotePropertyValue $null
+        }
+        foreach ($key in $RecordOverrides.Keys) {
+            $initialRecord | Add-Member -NotePropertyName $key -NotePropertyValue $RecordOverrides[$key] -Force
+        }
+        foreach ($key in $OmitRecordFields) { $initialRecord.PSObject.Properties.Remove($key) }
+        $global:wdlBackendTest_namingState[$sourceTenant]=$initialRecord
     }
     $requestId=[guid]::NewGuid().ToString()
     $requestType=switch ($FunctionName) { 'Name' { 'DeviceLinkAssignedName' } 'Register' { 'DeviceLinkPreassociation' } 'Reconcile' { 'DeviceLinkReconcile' } }
@@ -451,6 +468,7 @@ try {
     Assert-True ($global:wdlBackendTest_response.StatusCode -eq 200 -and $tenantBody.success -eq $true -and $tenantBody.tenantCount -eq 2) 'Tenant catalog did not return both allowed tenants.'
     Assert-True ($tenantBody.apiVersion -eq '1.0' -and $tenantBody.minimumModuleVersion -eq '0.10.0') 'Tenant catalog did not return the expected compatibility contract.'
     Assert-True (@($tenantBody.capabilities).Count -ge 5 -and 'Reconcile' -in @($tenantBody.capabilities) -and 'Offboarding' -in @($tenantBody.capabilities) -and 'AssignedDeviceName' -in @($tenantBody.capabilities)) 'Tenant catalog did not advertise required capabilities.'
+    Assert-True ('AssociatedDeviceName' -in @($tenantBody.capabilities)) 'Tenant catalog did not advertise associated name changes.'
     Assert-True (@($tenantBody.tenants | Where-Object name -eq 'Tenant A').Count -eq 1) 'Tenant catalog lost its friendly-name mapping.'
     Assert-True (-not $tenantBody.tenants[0].PSObject.Properties['authenticationProfile']) 'Tenant catalog exposed an internal authentication profile.'
     Assert-True (-not (($tenantLogs | Out-String) + $global:wdlBackendTest_response.Body).Contains('synthetic-api-key')) 'Tenant catalog leaked the API key.'
@@ -596,6 +614,78 @@ try {
     $result=Invoke-NamingTest -Scenario naming-initial-missing
     Assert-True ($result.Body.success -and $result.PatchCount -eq 1 -and $result.Body.assignedDeviceNameKnown) 'An initially omitted displayName must not prevent a verified later assignment.'
     Write-Host 'PASS: app certificate/secret name-only update, revalidation, read-back and no-op'
+
+    $optIn=@{expectedAssociationState='associated'}
+    foreach ($invalid in @($null,'','any','associated ',123,@('associated'))) {
+        $result=Invoke-NamingTest -Associated -BodyOverrides @{expectedAssociationState=$invalid}
+        Assert-True ($result.StatusCode -eq 400 -and $global:wdlBackendTest_httpCalls.Count -eq 0) 'Invalid expectedAssociationState must fail before any outbound call.'
+    }
+    $result=Invoke-NamingTest -Associated
+    Assert-True (-not $result.Body.success -and $result.PatchCount -eq 0) 'Omission of expectedAssociationState must keep the original pre-association boundary.'
+    $result=Invoke-NamingTest -BodyOverrides $optIn
+    Assert-True (-not $result.Body.success -and $result.PatchCount -eq 0) 'Associated intent must not apply to a pre-association.'
+    $result=Invoke-NamingTest -BodyOverrides @{expectedAssociationState='preassociated'}
+    Assert-True ($result.Body.success -and $result.PatchCount -eq 1) 'Explicit pre-association must remain supported.'
+    $result=Invoke-NamingTest -FunctionName Reconcile -Associated -BodyOverrides $optIn
+    Assert-True (-not $result.Body.success -and $result.PatchCount -eq 0 -and $result.ImportCount -eq 0 -and $result.DeleteCount -eq 0) 'Reconciliation must not inherit associated-name permission.'
+    Write-Host 'PASS: associated name updates require explicit state and a standalone request'
+
+    $enrolledFields=@{
+        managedDeviceId='99999999-9999-9999-9999-999999999999'
+        managedDeviceName='ENROLLED-PC'
+        enrolledDateTime='2026-01-01T10:00:00Z'
+    }
+    foreach ($case in @(
+        @{}, @{OmitRecordFields=@('managedDeviceId','managedDeviceName','enrolledDateTime')}, @{RecordOverrides=$enrolledFields}
+    )) {
+        $result=Invoke-NamingTest -FunctionName Lookup -Associated @case
+        $match=@($result.Body.matches)[0]
+        Assert-True ($match.canUpdateAssociatedName -is [bool] -and $match.canUpdateAssociatedName) 'Associated lookup must permit assigned naming regardless of enrollment.'
+        if ($case.RecordOverrides) {
+            # ConvertFrom-Json can materialize UTC timestamps as DateTime objects.
+            $observedDate=[datetimeoffset]$match.enrolledDateTime
+            $expectedDate=[datetimeoffset]::Parse($enrolledFields.enrolledDateTime)
+            Assert-True ($match.managedDeviceId -eq $enrolledFields.managedDeviceId -and $match.managedDeviceName -ceq $enrolledFields.managedDeviceName -and $observedDate.UtcTicks -eq $expectedDate.UtcTicks) 'Lookup must retain existing enrollment details.'
+        }
+        $result=Invoke-NamingTest -Associated -BodyOverrides $optIn @case
+        $verified=$result.Body.nameUpdateResult
+        Assert-True ($result.Body.success -and $verified.status -ceq 'Verified' -and $verified.changed -and $verified.assignedDeviceName -ceq 'NAMED-123') 'Associated name was not verified.'
+        Assert-True ($verified.associationState -ceq 'associated' -and $verified.canUpdateAssociatedName -is [bool] -and $verified.canUpdateAssociatedName) 'Associated name result must prove the verified state.'
+        Assert-True ($result.PatchCount -eq 1 -and $result.NameReadCount -eq 3 -and $result.DeleteCount -eq 0 -and $result.ImportCount -eq 0) 'Associated name update must perform only one PATCH with revalidation and independent read-back.'
+        $after=$global:wdlBackendTest_namingState[$global:wdlBackendTest_tenantB]
+        $associationUri="https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/$($after.id)"
+        $graphCalls=@($global:wdlBackendTest_httpCalls.ToArray() | Where-Object { $_.Uri -like 'https://graph.microsoft.com/*' })
+        Assert-True (($graphCalls.Method -join ',') -eq 'GET,GET,PATCH,GET' -and @($graphCalls | Where-Object Uri -ne $associationUri).Count -eq 0) 'Only read and PATCH the association. Never call managedDevices or a device rename action.'
+        if ($case.RecordOverrides) {
+            Assert-True ($after.displayName -ceq 'NAMED-123' -and $after.managedDeviceId -eq $enrolledFields.managedDeviceId -and $after.managedDeviceName -ceq $enrolledFields.managedDeviceName -and $after.enrolledDateTime -eq $enrolledFields.enrolledDateTime) 'Changing the assigned name must leave enrollment details untouched.'
+        }
+    }
+    $result=Invoke-NamingTest -Associated -Scenario naming-noop -BodyOverrides $optIn -RecordOverrides $enrolledFields
+    Assert-True ($result.Body.success -and $result.Body.nameUpdateResult.canUpdateAssociatedName -and -not $result.Body.changed -and $result.PatchCount -eq 0) 'Matching associated name must remain a verified no-op.'
+    Write-Host 'PASS: associated device naming before and after enrollment, preserved enrollment details and no managed device rename'
+
+    foreach ($case in @(
+        @{OmitRecordFields='associationState'}, @{RecordOverrides=@{associationState='pendingRemoval'}}, @{RecordOverrides=@{associationState=@('associated')}}
+    )) {
+        $result=Invoke-NamingTest -FunctionName Lookup -Associated @case
+        $match=@($result.Body.matches)[0]
+        Assert-True ($match.canUpdateAssociatedName -is [bool] -and -not $match.canUpdateAssociatedName) 'Lookup must not advertise associated naming on missing, mismatched or ambiguous association states.'
+        $result=Invoke-NamingTest -Associated -BodyOverrides $optIn @case
+        Assert-True (-not $result.Body.success -and -not $result.Body.nameUpdateResult.canUpdateAssociatedName -and $result.PatchCount -eq 0) 'A missing, mismatched or ambiguous association state was not blocked.'
+    }
+    foreach ($scenario in @('naming-race-managed','naming-race-enrolled','naming-postread-enrolled')) {
+        $result=Invoke-NamingTest -Associated -BodyOverrides $optIn -Scenario $scenario
+        Assert-True ($result.Body.success -and $result.PatchCount -eq 1 -and $result.Body.nameUpdateResult.canUpdateAssociatedName) "$scenario should not affect an assignment on the same association."
+    }
+    foreach ($scenario in @('naming-wrong-tenant','naming-race-id','naming-race-serial','naming-race-preassociated')) {
+        $result=Invoke-NamingTest -Associated -BodyOverrides $optIn -Scenario $scenario
+        Assert-True (-not $result.Body.success -and $result.PatchCount -eq 0) "$scenario did not block the associated name write."
+    }
+    foreach ($scenario in @('naming-postread-preassociated','naming-postread-mismatch','naming-committed500')) {
+        $result=Invoke-NamingTest -Associated -BodyOverrides $optIn -Scenario $scenario
+        Assert-True (-not $result.Body.success -and $result.Body.nameUpdateResult.status -eq 'Unverified' -and -not $result.Body.nameUpdateResult.canUpdateAssociatedName -and $result.PatchCount -eq 1 -and -not $result.Body.retrySafe) "$scenario repeated or falsely verified an associated name update."
+    }
+    Write-Host 'PASS: enrollment changes and association identity/state checks before and after PATCH'
 
     foreach ($scenario in @('naming-wrong-id','naming-wrong-serial','naming-wrong-tenant','naming-associated','naming-managed','naming-missing-managed','naming-race-id','naming-race-serial','naming-race-state','naming-race-managed','naming-token401')) {
         $result=Invoke-NamingTest -Scenario $scenario

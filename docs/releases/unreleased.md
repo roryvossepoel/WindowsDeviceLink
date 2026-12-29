@@ -5,4 +5,7 @@ The latest stable release is [1.2.0](1.2.0.md). See the
 
 ## Changes after 1.2.0
 
-No additional module or Function App changes are pending on this branch.
+[1.2.1](1.2.1.md) adds standalone assigned-name changes for associated devices
+in the dashboard, PowerShell and the Function App. The existing managed device
+keeps its name. See the [validation checklist](../VALIDATION-CHECKLIST.md#121-assigned-names)
+for the candidate checks.

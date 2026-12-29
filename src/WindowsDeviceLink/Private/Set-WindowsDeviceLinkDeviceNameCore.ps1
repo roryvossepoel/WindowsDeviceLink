@@ -1,3 +1,14 @@
+function Format-WindowsDeviceLinkGraphSession {
+    param([Parameter(Mandatory)]$GraphContext)
+    # Show the selected delegated route and requested scope only.
+    # Never dump the entire SDK context or infer a PIM role from it.
+    $authType = if ([string]$graphContext.AuthType -in @('Delegated','AppOnly')) { [string]$graphContext.AuthType } else { 'Unknown' }
+    $credentialType = if ([string]$graphContext.TokenCredentialType -in @('InteractiveBrowser','DeviceCode')) { [string]$graphContext.TokenCredentialType } else { 'Unknown' }
+    $wam = if ($graphContext.WamEnabled -is [bool]) { $graphContext.WamEnabled } else { 'Unknown' }
+    $hasScope = if ($null -ne $graphContext.Scopes) { 'DeviceManagementServiceConfig.ReadWrite.All' -in @($graphContext.Scopes) } else { 'Unknown' }
+    "AuthType=$authType | TokenCredentialType=$credentialType | WamEnabled=$wam | DeviceManagementServiceConfig.ReadWrite.All=$hasScope"
+}
+
 function Assert-WindowsDeviceLinkNameContext {
     param([Parameter(Mandatory)][guid]$TenantId, [switch]$SdkMode, [AllowNull()][string]$AccessToken)
     if ($TenantId -eq [guid]::Empty) { throw 'An explicit effective tenant is required.' }
@@ -17,18 +28,26 @@ function Assert-WindowsDeviceLinkNameContext {
 
 function Get-WindowsDeviceLinkNameTarget {
     param([Parameter(Mandatory)][guid]$AssociationId, [Parameter(Mandatory)][guid]$TenantId,
-          [AllowNull()][string]$ExpectedSerialNumber, [switch]$SdkMode, [AllowNull()][string]$AccessToken)
+          [AllowNull()][string]$ExpectedSerialNumber, [switch]$SdkMode, [AllowNull()][string]$AccessToken,
+          [Parameter(Mandatory)][ValidateSet('Preassociated','Associated')][string]$ExpectedAssociationState)
     Assert-WindowsDeviceLinkNameContext -TenantId $TenantId -SdkMode:$SdkMode -AccessToken $AccessToken
     $uri = "https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/$AssociationId"
     $record = Invoke-WindowsDeviceLinkGraphGet -Uri $uri -SdkMode:$SdkMode -AccessToken $AccessToken
+    if ($record -is [array]) { throw 'Expected a single Device Association record.' }
     $parameters = @{Record=$record; TenantId=$TenantId.ToString(); ExpectedAssociationId=$AssociationId.ToString()}
     if ($ExpectedSerialNumber) { $parameters.ExpectedSerialNumber = $ExpectedSerialNumber }
     $result = ConvertTo-WindowsDeviceLinkAssociationResult @parameters
     if ([string]::IsNullOrWhiteSpace($result.SerialNumber)) { throw 'Device Association serial number is missing.' }
-    if ($result.AssociationState -ine 'preassociated' -or
-        -not (Test-WindowsDeviceLinkGraphRecordProperty -Record $record -Name 'managedDeviceId') -or
-        $result.ManagedDeviceId) {
-        throw 'Assigned name update requires a pre-associated record with no managed-device link.'
+    if ($record.tenantId -and [string]$record.tenantId -ine $TenantId.ToString()) {
+        throw 'The target association is in a different tenant.'
+    }
+    if ($ExpectedAssociationState -eq 'Associated') {
+        if (-not $result.CanUpdateAssociatedName) {
+            throw 'The record is no longer in the expected Associated state. Refresh cloud state and verify the association in Intune.'
+        }
+    }
+    elseif (-not (Test-WindowsDeviceLinkNameTargetState -Record $record -ExpectedAssociationState Preassociated)) {
+        throw 'Assigned name update requires a pre-associated record with no managed-device link. For an associated device, explicitly specify -ExpectedAssociationState Associated and -SerialNumber.'
     }
     $result
 }
@@ -40,12 +59,17 @@ function Set-WindowsDeviceLinkAssignedNameWithContext {
         [Parameter(Mandatory)][guid]$TenantId,
         [Parameter(Mandatory)][string]$DeviceName,
         [AllowNull()][string]$ExpectedSerialNumber,
+        [AllowNull()][string]$ExpectedAccount,
+        [ValidateSet('Preassociated','Associated')][string]$ExpectedAssociationState='Preassociated',
         [switch]$SdkMode,
         [AllowNull()][string]$AccessToken
     )
     if ($AssociationId -eq [guid]::Empty) { throw 'AssociationId must not be empty.' }
     Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
-    $read = @{ AssociationId=$AssociationId; TenantId=$TenantId; SdkMode=$SdkMode; AccessToken=$AccessToken; ExpectedSerialNumber=$ExpectedSerialNumber }
+    if ($ExpectedAssociationState -eq 'Associated' -and [string]::IsNullOrWhiteSpace($ExpectedSerialNumber)) {
+        throw 'An associated name update requires the expected serial number.'
+    }
+    $read = @{ AssociationId=$AssociationId; TenantId=$TenantId; SdkMode=$SdkMode; AccessToken=$AccessToken; ExpectedSerialNumber=$ExpectedSerialNumber; ExpectedAssociationState=$ExpectedAssociationState }
     $before = Get-WindowsDeviceLinkNameTarget @read
     $read.ExpectedSerialNumber = $before.SerialNumber
     $result = [ordered]@{
@@ -59,7 +83,7 @@ function Set-WindowsDeviceLinkAssignedNameWithContext {
         $result.Success=$true; $result.Status='Verified'; $result.RetrySafe=$true; $result.Message='The requested assigned name already matches. No change was made.'
         return [pscustomobject]$result
     }
-    if (-not $PSCmdlet.ShouldProcess("$($before.SerialNumber) in tenant $TenantId", "Assign device name '$DeviceName'")) {
+    if (-not $PSCmdlet.ShouldProcess("$($before.SerialNumber) ($ExpectedAssociationState) in tenant $TenantId", "Assign Autopilot device name '$DeviceName' for the next enrollment")) {
         $result.Status='Skipped'; $result.RetrySafe=$true; $result.Message='The assigned name was not changed.'
         return [pscustomobject]$result
     }
@@ -74,6 +98,13 @@ function Set-WindowsDeviceLinkAssignedNameWithContext {
     }
     Assert-WindowsDeviceLinkNameContext -TenantId $TenantId -SdkMode:$SdkMode -AccessToken $AccessToken
     $uri = "https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/$AssociationId"
+    if ($SdkMode) {
+        $graphContext = Get-MgContext
+        if ($ExpectedAccount -and $ExpectedAccount -ine [string]$graphContext.Account) {
+            throw 'The signed-in account changed. Refresh cloud state and confirm the account before applying a name.'
+        }
+        Write-Information -Tags WindowsDeviceLinkNamePatch -MessageData ("Name PATCH | " + (Format-WindowsDeviceLinkGraphSession -GraphContext $graphContext))
+    }
     try {
         Invoke-WindowsDeviceLinkGraphAssignedNamePatch -Uri $uri -DeviceName $DeviceName -SdkMode:$SdkMode -AccessToken $AccessToken
     }
@@ -109,22 +140,30 @@ function Set-WindowsDeviceLinkDeviceNameCore {
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$ClientId,
         [Parameter(ParameterSetName='Direct')][Parameter(Mandatory,ParameterSetName='Backend')][ValidateNotNullOrEmpty()][string]$SerialNumber,
         [Parameter(ParameterSetName='Direct')][securestring]$AccessToken,
+        [Parameter(ParameterSetName='Direct')][string]$ExpectedAccount,
         [Parameter(ParameterSetName='Direct')][ValidateNotNullOrEmpty()][string]$Environment='Global',
         [Parameter(ParameterSetName='Direct')][ValidateRange(1,600)][double]$ClientTimeout=100,
         [Parameter(Mandatory,ParameterSetName='Backend')][ValidateNotNull()][uri]$BackendUri,
         [Parameter(Mandatory,ParameterSetName='Backend')][ValidateNotNull()][securestring]$BackendApiKey,
         [Parameter(Mandatory,ParameterSetName='Backend')][guid]$TargetTenantId,
-        [Parameter(ParameterSetName='Backend')][ValidateRange(5,600)][int]$TimeoutSeconds=120
+        [Parameter(ParameterSetName='Backend')][ValidateRange(5,600)][int]$TimeoutSeconds=120,
+        [ValidateSet('Preassociated','Associated')][string]$ExpectedAssociationState='Preassociated'
     )
     Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
     if ($AssociationId -eq [guid]::Empty) { throw 'AssociationId must not be empty.' }
+    if ($ExpectedAssociationState -eq 'Associated' -and [string]::IsNullOrWhiteSpace($SerialNumber)) {
+        throw 'Specify -SerialNumber for an associated device.'
+    }
     if ($PSCmdlet.ParameterSetName -eq 'Backend') {
         $plainKey=$null; $credential=$null
         try {
             $credential=New-Object System.Management.Automation.PSCredential('api-key',$BackendApiKey)
             $plainKey=$credential.GetNetworkCredential().Password
-            $null=Assert-WindowsDeviceLinkBackendNameCapability -BackendUri $BackendUri -BackendApiKey $plainKey -TargetTenantId $TargetTenantId -TimeoutSeconds $TimeoutSeconds
-            if (-not $PSCmdlet.ShouldProcess("$SerialNumber in tenant $TargetTenantId", "Assign device name '$DeviceName' through the Function backend")) {
+            $catalog=Assert-WindowsDeviceLinkBackendNameCapability -BackendUri $BackendUri -BackendApiKey $plainKey -TargetTenantId $TargetTenantId -TimeoutSeconds $TimeoutSeconds
+            if ($ExpectedAssociationState -eq 'Associated' -and 'AssociatedDeviceName' -notin @($catalog.capabilities)) {
+                throw 'Update the Function App to a version that advertises AssociatedDeviceName. No name request was sent.'
+            }
+            if (-not $PSCmdlet.ShouldProcess("$SerialNumber ($ExpectedAssociationState) in tenant $TargetTenantId", "Assign Autopilot device name '$DeviceName' for the next enrollment through the Function backend")) {
                 return [pscustomobject]@{
                     PSTypeName='Windows.DeviceLink.AssignedNameResult'; Success=$false; Changed=$false; Status='Skipped'; RetrySafe=$true
                     TenantId=$TargetTenantId.ToString(); AssociationId=$AssociationId.ToString(); SerialNumber=$SerialNumber
@@ -132,7 +171,7 @@ function Set-WindowsDeviceLinkDeviceNameCore {
                     Message='The assigned name was not changed.'
                 }
             }
-            return Invoke-WindowsDeviceLinkBackendName -BackendUri $BackendUri -BackendApiKey $plainKey -TargetTenantId $TargetTenantId -AssociationId $AssociationId -SerialNumber $SerialNumber -DeviceName $DeviceName -TimeoutSeconds $TimeoutSeconds
+            return Invoke-WindowsDeviceLinkBackendName -BackendUri $BackendUri -BackendApiKey $plainKey -TargetTenantId $TargetTenantId -AssociationId $AssociationId -SerialNumber $SerialNumber -DeviceName $DeviceName -TimeoutSeconds $TimeoutSeconds -ExpectedAssociationState $ExpectedAssociationState
         }
         finally { $plainKey=$null; $credential=$null }
     }
@@ -146,9 +185,14 @@ function Set-WindowsDeviceLinkDeviceNameCore {
                 $connect=@{Environment=$Environment; ClientTimeout=$ClientTimeout}
                 if ($TenantId) { $connect.TenantId=$TenantId }
                 if ($ClientId) { $connect.ClientId=$ClientId }
-                Connect-WindowsDeviceLink @connect | Out-Null
+                Connect-WindowsDeviceLink @connect -ErrorAction Stop | Out-Null
                 Assert-WindowsDeviceLinkDelegatedContext
-                $effectiveTenant=[string](Get-MgContext).TenantId
+                $context=Get-MgContext
+                if ($ExpectedAccount -and $ExpectedAccount -ine [string]$context.Account) {
+                    throw 'The signed-in account changed. Sign in again before applying a name.'
+                }
+                $ExpectedAccount=[string]$context.Account
+                $effectiveTenant=[string]$context.TenantId
                 $sdkMode=$true
             }
             'DeviceCode' {
@@ -172,7 +216,8 @@ function Set-WindowsDeviceLinkDeviceNameCore {
         $effectiveGuid=[guid]::Empty
         if (-not [guid]::TryParse($effectiveTenant,[ref]$effectiveGuid) -or $effectiveGuid -eq [guid]::Empty) { throw 'Unable to resolve an authenticated tenant GUID.' }
         if ($requestedTenant -and $requestedTenant -ine $effectiveTenant) { throw 'Authenticated tenant differs from the requested tenant.' }
-        $update=@{ AssociationId=$AssociationId; TenantId=$effectiveGuid; DeviceName=$DeviceName; ExpectedSerialNumber=$SerialNumber; SdkMode=$sdkMode; AccessToken=$plainToken }
+        $update=@{ AssociationId=$AssociationId; TenantId=$effectiveGuid; DeviceName=$DeviceName; ExpectedSerialNumber=$SerialNumber; ExpectedAssociationState=$ExpectedAssociationState; SdkMode=$sdkMode; AccessToken=$plainToken }
+        if ($sdkMode -and $ExpectedAccount) { $update.ExpectedAccount=$ExpectedAccount }
         foreach ($key in @('Confirm','WhatIf')) { if ($PSBoundParameters.ContainsKey($key)) { $update[$key]=$PSBoundParameters[$key] } }
         Set-WindowsDeviceLinkAssignedNameWithContext @update
     }

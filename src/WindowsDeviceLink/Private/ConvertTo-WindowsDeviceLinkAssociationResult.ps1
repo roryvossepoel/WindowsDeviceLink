@@ -82,6 +82,7 @@ function ConvertTo-WindowsDeviceLinkAssociationResult {
         ManagedDeviceName = $Record.managedDeviceName
         AssignedDeviceName = $assignedName.Name
         AssignedDeviceNameKnown = $assignedName.Known
+        CanUpdateAssociatedName = Test-WindowsDeviceLinkNameTargetState -Record $Record -ExpectedAssociationState Associated
         SerialNumber = $serialNumber
         SmbiosUuid = $Record.smbiosUuid
         Manufacturer = $Record.manufacturerName

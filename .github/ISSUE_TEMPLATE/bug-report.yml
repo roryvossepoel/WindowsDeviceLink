@@ -11,7 +11,7 @@ body:
     attributes:
       label: WindowsDeviceLink version
       description: Give the full version, including any preview label shown in the dashboard title. If import fails, give the version you tried.
-      placeholder: "1.2.0"
+      placeholder: "1.2.1"
     validations:
       required: true
   - type: dropdown

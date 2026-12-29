@@ -18,16 +18,18 @@ to inspect the device identity, pre-associate it for Windows Autopilot device pr
 assign a computer name and verify the result.
 
 > [!NOTE]
-> [Version 1.2.0](docs/releases/1.2.0.md) adds native ARM64 WinPE pre-association. Use the existing dashboard or PowerShell commands with a matching Microsoft runtime. Existing Function Apps can stay in place.
+> [Version 1.2.1](docs/releases/1.2.1.md) lets you update an associated device's assigned name for its next enrollment. The current Windows hostname and Intune managed-device name stay unchanged. Backend updates on associated devices require the matching Function package.
 
 ## Quick start
 
 On a supported Windows 11 PC, open **native 64-bit Windows PowerShell 5.1 as administrator**.
 For imaging media, start with the [WinPE guide](docs/WINPE-WORKFLOW.md).
+For a build awaiting Gallery publication, [import the CI package by path](docs/INSTALLATION.md#test-a-source-package).
+Once the version is available in the Gallery, use the commands below.
 
 ```powershell
-Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.2.0
-Import-Module WindowsDeviceLink -RequiredVersion 1.2.0
+Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.2.1
+Import-Module WindowsDeviceLink -RequiredVersion 1.2.1
 Test-WindowsDeviceLinkSupport
 ```
 
@@ -68,7 +70,7 @@ Get-WindowsDeviceLinkStatus -Online -Method Interactive |
 | `NotAssociated` | No record was found in the queried tenant. Confirm the tenant before creating one. |
 | `Unknown` | The lookup was inconclusive. Resolve `AssociationError` before making changes. |
 | Pre-associated | Check the target and any assigned name before Windows setup. |
-| Associated | Verify enrollment separately in Intune. |
+| Associated | [Update the assigned name for the next enrollment](docs/ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices) or check the current enrollment in Intune. |
 
 <details>
 <summary>View a Windows 11 ARM64 lookup with no matching record</summary>

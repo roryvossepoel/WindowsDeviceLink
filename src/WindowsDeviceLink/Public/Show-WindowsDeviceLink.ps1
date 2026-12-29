@@ -749,12 +749,13 @@ function Show-WindowsDeviceLink {
     $btnUpdateName.UseVisualStyleBackColor = $true
     $btnUpdateName.Enabled = $false
     $assignedNameRow.Controls.Add($btnUpdateName)
-    $toolTip.SetToolTip($btnUpdateName,'Update and verify a changed name on the existing pre-associated device only.')
+    $toolTip.SetToolTip($btnUpdateName,'Update the Autopilot name for the next enrollment. This does not rename the current Intune device or PC.')
 
     # Cloud values and operator drafts are deliberately separate. Never send an
     # already assigned name as an implicit write during Associate/Pre-associate.
     $script:WdlGuiNameFieldUpdating = $false
     $script:WdlGuiNameDraftDirty = $false
+    $script:WdlGuiNameDraftApplyOnly = $false
     $script:WdlGuiNameBaseline = ''
     $script:WdlGuiNameBaselineKnown = $false
     $script:WdlGuiNameContextKey = $null
@@ -773,6 +774,7 @@ function Show-WindowsDeviceLink {
                 [string]$script:WdlGuiNameBaseline,
                 [StringComparison]::Ordinal
             )
+            $script:WdlGuiNameDraftApplyOnly = $script:WdlGuiNameDraftDirty -and (Get-GuiAssignedNameAvailability).ApplyOnly
         }
     }
 
@@ -789,17 +791,20 @@ function Show-WindowsDeviceLink {
             -not [string]::IsNullOrWhiteSpace([string]$cloud.TenantId) -and
             -not [string]::IsNullOrWhiteSpace([string]$cloud.AssociationId)
 
-        $contextKey = if ($identified) { '{0}/{1}' -f $cloud.TenantId,$cloud.AssociationId } else { '' }
+        $contextKey = if ($identified) { '{0}/{1}/{2}/{3}' -f $cloud.TenantId,$cloud.AssociationId,$cloud.SerialNumber,$state } else { '' }
         if ($contextKey) {
-            if ($script:WdlGuiNameContextKey -and -not [string]::Equals(
+            # A registration draft can be retried on its new pre-association,
+            # but must never become an edit to a discovered associated device.
+            if (($script:WdlGuiNameContextKey -or $state -eq 'associated') -and -not [string]::Equals(
                 [string]$script:WdlGuiNameContextKey,$contextKey,[StringComparison]::OrdinalIgnoreCase
             )) {
-                # A different cloud association must never inherit an unsaved draft.
+                # Never carry a draft to a different device, association or lifecycle state.
                 $DiscardDraft = $true
             }
             $script:WdlGuiNameContextKey = $contextKey
         }
         elseif ($readable -and $cloud.AssociationPresent -eq $false) {
+            if ($script:WdlGuiNameContextKey) { $DiscardDraft = $true }
             $script:WdlGuiNameContextKey = $null
         }
 
@@ -820,6 +825,7 @@ function Show-WindowsDeviceLink {
         elseif ([string]::Equals([string]$assignedNameInput.Text,$name,[StringComparison]::Ordinal)) {
             $script:WdlGuiNameDraftDirty = $false
         }
+        if (-not $script:WdlGuiNameDraftDirty) { $script:WdlGuiNameDraftApplyOnly = $false }
     }
 
     function Test-GuiAssignedNameChanged {
@@ -1273,42 +1279,56 @@ function Show-WindowsDeviceLink {
             -not [string]::IsNullOrWhiteSpace([string]$cloud.SerialNumber) -and
             -not [string]::IsNullOrWhiteSpace([string]$cloud.TenantId)
         $sameTenant = $recordIdentified -and [string]$cloud.TenantId -ieq $effectiveTenantId
-        $eligibleExisting = $sameTenant -and $cloudState -eq 'preassociated' -and
+        $eligiblePreassociated = $sameTenant -and $cloudState -eq 'preassociated' -and
             $cloud.PSObject.Properties.Name -contains 'ManagedDeviceId' -and
             [string]::IsNullOrWhiteSpace([string]$cloud.ManagedDeviceId)
-        # Move and Repair create a target pre-association. They may accept a name,
-        # but Apply name must never mutate the source or an already associated record.
+        # Move and Repair can name a replacement pre-association. A standalone
+        # assignment always targets the existing record in the selected tenant.
         $nameAfterMove = $backendMode -and $recordIdentified -and -not $sameTenant -and
             $cloudState -in @('preassociated','associated')
         $nameAfterRepair = $backendMode -and $sameTenant -and $cloudState -eq 'associated' -and
             $local -and [string]$local.FirmwareState -eq '2/4' -and
             [string]$support.Environment -ne 'WindowsPE'
-        $canEnter = $runtimeReady -and $backendNamesSupported -and $tenantReady -and
+        $associatedNamesSupported = -not $backendMode -or 'AssociatedDeviceName' -in @($backendCapabilities)
+        # An enrolled device still has an Autopilot assignment. Changing it
+        # does not target the managed device or require a local repair.
+        $eligibleAssociated = $sameTenant -and $cloudState -eq 'associated' -and $associatedNamesSupported -and
+            ($cloud.AssociationId -as [guid]) -notin @($null,[guid]::Empty) -and
+            ($cloud.TenantId -as [guid]) -notin @($null,[guid]::Empty) -and
+            $cloud.CanUpdateAssociatedName -is [bool] -and $cloud.CanUpdateAssociatedName
+        $eligibleExisting = $eligiblePreassociated -or $eligibleAssociated
+        $namingReady = ($runtimeReady -or $eligibleAssociated) -and $backendNamesSupported -and $tenantReady
+        $canEnter = $namingReady -and
             ($cloudKnownAbsent -or $eligibleExisting -or $nameAfterMove -or $nameAfterRepair)
-        $canApply = $runtimeReady -and $backendNamesSupported -and $tenantReady -and $eligibleExisting
+        $canApply = $namingReady -and $eligibleExisting
         $description = if (-not $backendNamesSupported) {
             'Update the Function App to enable assigned device names.'
-        } elseif (-not $runtimeReady) {
-            'The local DeviceLink runtime must be available before assigning a name.'
         } elseif (-not $tenantReady) {
             if ($backendMode) { 'Select a target tenant before assigning a name.' } else { 'Sign in and check the cloud association.' }
         } elseif (-not $cloudReadable) {
             'Refresh cloud state before assigning a name.'
+        } elseif (-not $runtimeReady -and -not $eligibleAssociated) {
+            'Local runtime unavailable. Check for an existing associated device.'
         } elseif ($cloudKnownAbsent) {
             'No association yet. Optional name will be applied after registration.'
         } elseif ($nameAfterMove) {
             'Optional name will be applied in the selected target tenant after the move.'
-        } elseif ($nameAfterRepair) {
+        } elseif ($nameAfterRepair -and -not $eligibleAssociated) {
             'Optional name will be applied after the stale association is repaired.'
+        } elseif ($sameTenant -and $cloudState -eq 'associated' -and -not $associatedNamesSupported) {
+            'Update the Function App to edit an associated device name.'
+        } elseif ($sameTenant -and -not $eligibleExisting) {
+            'Read-only. Refresh cloud and verify the association in Intune.'
         } elseif ($sameTenant) {
             $assigned = if (-not $cloud.AssignedDeviceNameKnown) { 'Unknown' } elseif ([string]::IsNullOrEmpty([string]$cloud.AssignedDeviceName)) { 'Not assigned' } else { [string]$cloud.AssignedDeviceName }
             $enrolled = if ([string]::IsNullOrEmpty([string]$cloud.ManagedDeviceName)) { 'No name reported' } else { [string]$cloud.ManagedDeviceName }
-            "Assigned: $assigned | Enrolled: $enrolled"
+            "Assigned: $assigned | Enrolled: $enrolled | Next enrollment only"
         } else { 'Cloud name is not verified for the selected tenant.' }
-        [pscustomobject]@{ CanEnter=[bool]$canEnter; CanApply=[bool]$canApply; Description=$description }
+        [pscustomobject]@{ CanEnter=[bool]$canEnter; CanApply=[bool]$canApply; ApplyOnly=[bool]$eligibleAssociated; Description=$description }
     }
 
     function Get-GuiRequestedDeviceName {
+        param([switch]$ForNameUpdate)
         $requestedName = [string]$assignedNameInput.Text
         if ($requestedName.Length -eq 0) { return '' }
 
@@ -1326,6 +1346,9 @@ function Show-WindowsDeviceLink {
         }
         $availability = Get-GuiAssignedNameAvailability
         if (-not $availability.CanEnter) { throw ("The requested name cannot be applied in the current state. " + $availability.Description) }
+        if (-not $ForNameUpdate -and ($availability.ApplyOnly -or $script:WdlGuiNameDraftApplyOnly)) {
+            throw 'Use Apply name to change the existing assignment or discard the edit before another action.'
+        }
         Assert-WindowsDeviceLinkDeviceName -DeviceName $requestedName
         $requestedName
     }
@@ -1814,6 +1837,9 @@ function Show-WindowsDeviceLink {
             if ($graphContext -and -not [string]::IsNullOrWhiteSpace([string]$graphContext.Account)) {
                 $script:WdlGuiSessionAccountName = [string]$graphContext.Account
             }
+            if ($Method -eq 'Interactive' -and $graphContext -and $cloud.CloudChecked -eq $true -and -not $cloud.AssociationError) {
+                Write-GuiConsole -Message ("Graph session | " + (Format-WindowsDeviceLinkGraphSession -GraphContext $graphContext))
+            }
             $ui.Authentication.Text = "$Method - Signed in"
             $ui.Endpoint.Text = if (-not [string]::IsNullOrWhiteSpace([string]$script:WdlGuiSessionAccountName)) { [string]$script:WdlGuiSessionAccountName } else { 'Signed-in account' }
             $toolTip.SetToolTip($ui.Endpoint,$ui.Endpoint.Text)
@@ -1999,27 +2025,40 @@ function Show-WindowsDeviceLink {
     function Invoke-GuiUpdateAssignedName {
         if ($script:WdlGuiBusy -or -not $btnUpdateName.Enabled) { return }
         $cloud = $script:WdlGuiCloudStatus
-        try { $requestedName = Get-GuiRequestedDeviceName }
+        try { $requestedName = Get-GuiRequestedDeviceName -ForNameUpdate }
         catch { Show-GuiError $_.Exception.Message; return }
+        if ([string]::IsNullOrEmpty($requestedName)) { return }
         $effectiveTenant = if (Get-SelectedTenantId) { Get-SelectedTenantId } else { [string]$script:WdlGuiSessionTenantId }
-        if (-not (Get-GuiAssignedNameAvailability).CanApply -or -not $cloud -or $cloud.AssociationPresent -ne $true -or $cloud.AssociationState -ine 'preassociated' -or
+        if (-not (Get-GuiAssignedNameAvailability).CanApply -or -not $cloud -or $cloud.AssociationPresent -ne $true -or
             -not $effectiveTenant -or [string]$cloud.TenantId -ine $effectiveTenant -or
             -not $cloud.AssociationId -or [string]::IsNullOrWhiteSpace([string]$cloud.SerialNumber)) {
             Show-GuiError 'Refresh cloud state for the selected tenant before updating the assigned name.'
             return
         }
-        if (-not (Confirm-GuiAction -Title 'Update assigned device name' -Message "Assign '$requestedName' to the current pre-associated device in tenant ${effectiveTenant}? The existing association will be retained." -DefaultNo)) { return }
+        $expectedState = ([string]$cloud.AssociationState).ToLowerInvariant()
+        $expectedId = [string]$cloud.AssociationId
+        $expectedSerial = [string]$cloud.SerialNumber
+        $stateLabel = if ($expectedState -eq 'associated') { 'associated' } else { 'pre-associated' }
+        $prompt = "Assign '$requestedName' to the $stateLabel device '$expectedSerial' in tenant ${effectiveTenant}?`n`nOnly the Autopilot assigned name for the next enrollment will change. This keeps the association and does not rename the current Intune device or PC."
+        if (-not (Confirm-GuiAction -Title 'Update assigned device name' -Message $prompt -DefaultNo)) { return }
         Set-GuiBusy -Busy $true -StatusText 'Updating assigned device name...'
         try {
             $parameters = if ($backendMode) { Get-GuiBackendParameters } else { Get-GuiAuthParameters }
             if ($backendMode) { $parameters.TargetTenantId = [guid]$effectiveTenant }
             else { $parameters.TenantId = $effectiveTenant }
-            $parameters.AssociationId = [guid]$cloud.AssociationId
-            $parameters.SerialNumber = [string]$cloud.SerialNumber
+            if (-not $backendMode -and $Method -eq 'Interactive' -and $script:WdlGuiSessionAccountName) {
+                $parameters.ExpectedAccount = $script:WdlGuiSessionAccountName
+            }
+            $parameters.AssociationId = [guid]$expectedId
+            $parameters.SerialNumber = $expectedSerial
             $parameters.DeviceName = $requestedName
             $parameters.Confirm = $false
             $commandText = if ($backendMode) { "Set-WindowsDeviceLinkDeviceName -BackendUri <configured> -TargetTenantId $effectiveTenant" } else { "Set-WindowsDeviceLinkDeviceName -Method $Method" }
-            $commandText += " -AssociationId $($cloud.AssociationId) -DeviceName '$requestedName'"
+            $commandText += " -AssociationId $expectedId -DeviceName '$requestedName'"
+            if ($expectedState -eq 'associated') {
+                $parameters.ExpectedAssociationState = 'Associated'
+                $commandText += ' -ExpectedAssociationState Associated -SerialNumber <current device>'
+            }
             Write-GuiConsole -Message $commandText -Command
             $results = @(Invoke-GuiInformationCommand -ScriptBlock { Set-WindowsDeviceLinkDeviceNameCore @parameters })
             $result = $results | Select-Object -Last 1
@@ -2029,7 +2068,13 @@ function Show-WindowsDeviceLink {
             Write-GuiObject $verifiedCloud
             if ($result.Success -ne $true) { throw ([string]$result.Message) }
             Assert-GuiCloudStatus -CloudStatus $verifiedCloud -ExpectedTenantId $effectiveTenant
-            if ($verifiedCloud.AssignedDeviceNameKnown -ne $true -or
+            if ([string]$verifiedCloud.AssociationId -ine $expectedId -or
+                [string]$verifiedCloud.SerialNumber -ine $expectedSerial -or
+                [string]$verifiedCloud.AssociationState -ine $expectedState -or
+                -not (Get-GuiAssignedNameAvailability).CanApply) {
+                throw 'The subsequent cloud lookup did not confirm the same eligible device and association. Verify in Intune before retrying.'
+            }
+            if ($verifiedCloud.AssignedDeviceNameKnown -isnot [bool] -or -not $verifiedCloud.AssignedDeviceNameKnown -or
                 -not [string]::Equals([string]$verifiedCloud.AssignedDeviceName,$requestedName,[StringComparison]::Ordinal)) {
                 throw 'The subsequent cloud lookup did not confirm the requested assigned name.'
             }

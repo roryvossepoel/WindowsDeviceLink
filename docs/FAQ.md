@@ -7,6 +7,7 @@
 | Check a device | [Current state](#what-state-is-the-device-in) · [Common states](#what-are-the-common-states) · [Local tenant](#can-windowsdevicelink-determine-the-tenant-locally) |
 | Get started | [Operator GUI](#is-there-a-gui) · [Backend sign-in](#does-the-backend-gui-always-prompt-for-an-api-key) · [Windows PE](#can-the-module-be-used-in-winpe) · [Export CSV](#how-do-i-get-the-local-identity-or-export-a-csv) |
 | Prepare for OOBE | [Pre-associate](#how-do-i-pre-associate-a-device) · [Device name](#why-does-intune-show-associated-but-not-yet-named) · [Complete in Windows 11](#how-do-i-complete-an-existing-pre-association) · [Do both](#can-i-register-and-complete-in-one-command) · [Autopilot v1](#do-i-need-to-delete-the-autopilot-v1-object-before-transitioning-to-device-preparation) |
+| Device naming | [Individual name or template](#which-name-does-windows-use-when-a-policy-template-is-also-set) · [Old name after restart](#why-does-oobe-still-show-the-old-name-after-a-restart) · [Change after association](#can-i-change-the-assigned-name-after-association) |
 | Transfer or retire | [Offboard](#is-deleting-the-device-association-record-from-intune-enough-to-offboard-the-device) · [Remove a cloud record](#how-do-i-remove-only-the-cloud-record) · [Reset local state](#how-do-i-reset-only-the-local-identity) · [Move tenants](#how-do-i-move-a-device-to-another-tenant) |
 | Investigate | [Diagnostics](#what-should-i-run-before-troubleshooting) · [Timings](#how-long-do-the-common-operations-take) · [Preview a change](#can-i-use--whatif) · [Command effects](#which-command-changes-which-layer) |
 
@@ -130,7 +131,7 @@ with a securely supplied key and an explicit target tenant.
 
 ## Can the module be used in WinPE?
 
-Yes. WindowsDeviceLink 1.2.0 supports pre-association on native
+Yes. WindowsDeviceLink 1.2.0 and later support pre-association on native
 [AMD64](INSTALLATION.md#amd64-windows-pe) and [ARM64](INSTALLATION.md#arm64-windows-pe)
 WinPE. Supply a compatible `Windows.Management.Service.dll` that matches the
 architecture. Place it in the module's `Runtime` folder or pass its local path
@@ -217,6 +218,51 @@ In the [Surface test](../TESTING.md#arm64-winpe-lab-and-oobe-naming), Intune
 already showed `Associated` when the operator assigned a device preparation
 policy **without a device name template**. During OOBE, `hostname` then
 returned the updated **Assigned device name**.
+
+## Which name does Windows use when a policy template is also set?
+
+Windows used the **individual assigned name** in the [Surface Laptop 7 test](../TESTING.md#individual-name-and-policy-template-in-oobe).
+Both the individual name and a different device preparation naming template
+were configured before a clean installation. During OOBE, before sign-in,
+`hostname` and both Windows computer name registry values matched the individual
+name. The test stopped before enrollment.
+
+## Why does OOBE still show the old name after a restart?
+
+An assignment can change in Intune while Windows still uses an earlier name.
+In the same test, restarting an installation already in OOBE left the old
+name in place. A fresh OOBE after reinstallation picked up the new name.
+This observation does not establish that a reinstall is necessary.
+
+Check **Assigned device name** and the assigned **Device preparation policy**
+in Intune. In the OOBE command prompt, compare the active hostname with the
+`ActiveComputerName` and `ComputerName` values.
+
+```cmd
+hostname
+reg query HKLM\SYSTEM\CurrentControlSet\Control\ComputerName /s /v ComputerName
+```
+
+**Refresh cloud** verifies the cloud assignment. It does not rename Windows
+or the existing Intune managed device.
+
+## Can I change the assigned name after association?
+
+In 1.2.1, select **Refresh cloud**, verify the tenant and
+association, edit **Assigned device name** and select **Apply name**.
+The change targets the next enrollment, even if the device is already enrolled.
+The existing Intune managed-device name and Windows hostname stay unchanged.
+Leaving the field blank never clears an assignment. [Issue #104](https://github.com/roryvossepoel/WindowsDeviceLink/issues/104)
+tracks explicit clearing.
+
+The [standalone command](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices)
+requires `-ExpectedAssociationState Associated` and `-SerialNumber` for this
+operation. In Backend mode, the [Function App](AZURE-BACKEND.md#individual-assigned-names)
+must advertise both naming capabilities.
+
+Version `1.2.0` can read an assignment after association. Its **Apply name**
+button is limited to pre-associated records. In the [Surface test](../TESTING.md#assigned-name-after-association),
+Intune saved the change while the device was **Associated** and **Not enrolled**.
 
 <a id="i-already-have-a-preassociation-and-want-to-complete-the-local-association"></a>
 
@@ -530,7 +576,7 @@ identity. Verify the proposed action, device and tenant before applying it.
 | `Get-WindowsDeviceLink` | Windows may create a base identity | Unchanged |
 | `Register-WindowsDeviceLink` | Uses the supplied identity | Creates a pre-association |
 | `Set-WindowsDeviceLinkTenant` | Backend New and Move renew the identity | Can create or retain a record. Backend can also move or repair it. |
-| `Set-WindowsDeviceLinkDeviceName` | Unchanged | Updates an eligible pre-associated record |
+| `Set-WindowsDeviceLinkDeviceName` | Unchanged | Updates the assigned name on a pre-association or [explicitly targeted associated record](#can-i-change-the-assigned-name-after-association). |
 | `Complete-WindowsDeviceLinkAssociation` | Changes `2/4` to `4/4` on success | Expected to become `associated` |
 | `Initialize-WindowsDeviceLink -Associate` | Can complete to `4/4` | Can create and complete a pre-association |
 | `Remove-WindowsDeviceLinkAssociation` | Unchanged | Deletes the record |

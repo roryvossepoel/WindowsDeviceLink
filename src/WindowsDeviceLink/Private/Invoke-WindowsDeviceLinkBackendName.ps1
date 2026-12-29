@@ -53,7 +53,8 @@ function ConvertTo-WindowsDeviceLinkBackendNameResult {
         [Parameter(Mandatory)][guid]$AssociationId,
         [Parameter(Mandatory)][string]$SerialNumber,
         [Parameter(Mandatory)][string]$DeviceName,
-        [AllowNull()][string]$RequestId
+        [AllowNull()][string]$RequestId,
+        [ValidateSet('Preassociated','Associated')][string]$ExpectedAssociationState='Preassociated'
     )
     $result = [ordered]@{
         PSTypeName='Windows.DeviceLink.AssignedNameResult'; Success=$false; Changed=$false
@@ -95,6 +96,13 @@ function ConvertTo-WindowsDeviceLinkBackendNameResult {
         $result.Message='The Function naming response did not match the requested tenant, device or name. Read cloud state before another mutation.'
         return [pscustomobject]$result
     }
+    if ($name.success -and $ExpectedAssociationState -eq 'Associated' -and (
+            $name.associationState -isnot [string] -or $name.associationState -ine 'associated' -or
+            $name.canUpdateAssociatedName -isnot [bool] -or -not $name.canUpdateAssociatedName)) {
+        $result.Message='The Function response did not confirm the expected associated device. Refresh cloud state before another change.'
+        return [pscustomobject]$result
+    }
+    if ($name.success -and $name.associationState -and $name.associationState -ine $ExpectedAssociationState) { return [pscustomobject]$result }
     $result.PreviousAssignedDeviceName = $name.previousAssignedDeviceName
     $known = $name.assignedDeviceNameKnown -is [bool] -and $name.assignedDeviceNameKnown -eq $true -and
         ($null -eq $name.assignedDeviceName -or $name.assignedDeviceName -is [string])
@@ -122,7 +130,8 @@ function Invoke-WindowsDeviceLinkBackendName {
         [Parameter(Mandatory)][string]$SerialNumber,
         [Parameter(Mandatory)][string]$DeviceName,
         [ValidateRange(5,600)][int]$TimeoutSeconds = 120,
-        [scriptblock]$RequestScript
+        [scriptblock]$RequestScript,
+        [ValidateSet('Preassociated','Associated')][string]$ExpectedAssociationState='Preassociated'
     )
     Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
     if ($TargetTenantId -eq [guid]::Empty -or $AssociationId -eq [guid]::Empty -or [string]::IsNullOrWhiteSpace($SerialNumber)) {
@@ -131,17 +140,20 @@ function Invoke-WindowsDeviceLinkBackendName {
     $endpoint = Resolve-WindowsDeviceLinkBackendEndpoint -BackendUri $BackendUri -Route name
     $requestId = [guid]::NewGuid().ToString()
     $headers = @{ 'X-WindowsDeviceLink-Key'=$BackendApiKey; 'X-WindowsDeviceLink-Schema'='1'; 'X-WindowsDeviceLink-RequestId'=$requestId }
-    $body = [ordered]@{
+    $payload = [ordered]@{
         schemaVersion=1; requestType='DeviceLinkAssignedName'; requestId=$requestId
         targetTenantId=$TargetTenantId.ToString(); associationId=$AssociationId.ToString(); serialNumber=$SerialNumber; deviceName=$DeviceName
-    } | ConvertTo-Json -Depth 5 -Compress
+    }
+    # Keep the original payload for all pre-association callers and older servers.
+    if ($ExpectedAssociationState -eq 'Associated') { $payload.expectedAssociationState='associated' }
+    $body = $payload | ConvertTo-Json -Depth 5 -Compress
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $response = if ($RequestScript) { & $RequestScript $endpoint $headers $body $TimeoutSeconds } else {
             Invoke-RestMethod -Method Post -Uri $endpoint -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec $TimeoutSeconds -ErrorAction Stop
         }
         $safe = Protect-WindowsDeviceLinkObject -InputObject $response -SensitiveValue @($BackendApiKey)
-        ConvertTo-WindowsDeviceLinkBackendNameResult -Response $safe -TargetTenantId $TargetTenantId -AssociationId $AssociationId -SerialNumber $SerialNumber -DeviceName $DeviceName -RequestId $requestId
+        ConvertTo-WindowsDeviceLinkBackendNameResult -Response $safe -TargetTenantId $TargetTenantId -AssociationId $AssociationId -SerialNumber $SerialNumber -DeviceName $DeviceName -RequestId $requestId -ExpectedAssociationState $ExpectedAssociationState
     }
     catch {
         $result = ConvertTo-WindowsDeviceLinkBackendNameResult -Response $null -TargetTenantId $TargetTenantId -AssociationId $AssociationId -SerialNumber $SerialNumber -DeviceName $DeviceName -RequestId $requestId

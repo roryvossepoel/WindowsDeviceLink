@@ -1,15 +1,21 @@
 function Set-WindowsDeviceLinkDeviceName {
     <#
     .SYNOPSIS
-    Assigns and verifies an individual name for an existing pre-associated device.
+    Sets and verifies the assigned Autopilot name for the next enrollment.
     .DESCRIPTION
-    Direct and Backend modes update the Device Association displayName, not
-    the enrolled managed-device name. It does not enroll, re-register, remove or
-    reset the device. Supply the intended tenant GUID and association GUID. The
-    serial number is required in Backend mode and adds an optional identity check in Direct mode.
-    Clear and associated-device updates are not supported. Backend requires the AssignedDeviceName capability.
+    Direct and Backend modes update only the Device Association displayName.
+    The current Intune device name and Windows computer name remain unchanged.
+    Supply the intended tenant GUID and association GUID. The
+    serial number is required in Backend mode and for all Associated updates.
+    The operation cannot clear the assignment or trigger enrollment.
+    .PARAMETER ExpectedAssociationState
+    Defaults to Preassociated. Specify Associated explicitly for an associated
+    device, including a device already enrolled in Intune. The Function backend
+    must advertise both AssignedDeviceName and AssociatedDeviceName in that case.
     .EXAMPLE
     Set-WindowsDeviceLinkDeviceName -Method Interactive -TenantId $tenantId -AssociationId $associationId -DeviceName 'EXAMPLE-PC-002' -WhatIf
+    .EXAMPLE
+    Set-WindowsDeviceLinkDeviceName -Method Interactive -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -ExpectedAssociationState Associated -DeviceName 'EXAMPLE-PC-003' -Confirm
     #>
     [CmdletBinding(DefaultParameterSetName='Direct',SupportsShouldProcess,ConfirmImpact='Medium')]
     param(
@@ -24,7 +30,8 @@ function Set-WindowsDeviceLinkDeviceName {
         [Parameter(Mandatory,ParameterSetName='Backend')][ValidateNotNull()][uri]$BackendUri,
         [Parameter(Mandatory,ParameterSetName='Backend')][ValidateNotNull()][securestring]$BackendApiKey,
         [Parameter(Mandatory,ParameterSetName='Backend')][guid]$TargetTenantId,
-        [Parameter(ParameterSetName='Backend')][ValidateRange(5,600)][int]$TimeoutSeconds=120
+        [Parameter(ParameterSetName='Backend')][ValidateRange(5,600)][int]$TimeoutSeconds=120,
+        [ValidateSet('Preassociated','Associated')][string]$ExpectedAssociationState='Preassociated'
     )
     if ($PSCmdlet.ParameterSetName -eq 'Direct' -and $TenantId -eq [guid]::Empty) { throw 'TenantId must not be empty.' }
     Set-WindowsDeviceLinkDeviceNameCore @PSBoundParameters

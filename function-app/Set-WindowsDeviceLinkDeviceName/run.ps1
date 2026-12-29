@@ -54,10 +54,18 @@ try {
     if (-not [guid]::TryParse([string]$body.associationId,[ref]$associationId) -or $associationId -eq [guid]::Empty) { throw 'A nonempty associationId GUID is required.' }
     $serialNumber=([string]$body.serialNumber).Trim()
     if ([string]::IsNullOrWhiteSpace($serialNumber)) { throw 'serialNumber is required.' }
+    # Older clients have only authorized changes to a pre-association.
+    $expectedState='preassociated'
+    if (Test-WindowsDeviceLinkBackendRecordProperty -Record $body -Name 'expectedAssociationState') {
+        if ($body.expectedAssociationState -isnot [string] -or $body.expectedAssociationState -notin @('preassociated','associated')) {
+            throw 'Invalid expectedAssociationState.'
+        }
+        $expectedState=$body.expectedAssociationState
+    }
     Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $body.deviceName
 }
 catch {
-    Write-JsonResponse -StatusCode 400 -Body @{ success=$false; requestId=$requestId; error='InvalidRequest'; message='The assigned-name request is invalid. Supply a matching request ID, target tenant, association, serial number and supported literal name.' }
+    Write-JsonResponse -StatusCode 400 -Body @{ success=$false; requestId=$requestId; error='InvalidRequest'; message='Supply a matching request ID, target tenant, association, serial number and supported literal name. Optional expectedAssociationState must be preassociated or associated.' }
     return
 }
 try { $allowed=@(Get-WindowsDeviceLinkAllowedTenants) }
@@ -70,7 +78,7 @@ if ($tenantId.ToString() -notin $allowed) {
     return
 }
 try {
-    $result=Set-WindowsDeviceLinkBackendAssignedName -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName ([string]$body.deviceName)
+    $result=Set-WindowsDeviceLinkBackendAssignedName -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName ([string]$body.deviceName) -ExpectedAssociationState $expectedState
     Write-JsonResponse -StatusCode 200 -Body @{
         success=[bool]$result.success
         requestId=$requestId

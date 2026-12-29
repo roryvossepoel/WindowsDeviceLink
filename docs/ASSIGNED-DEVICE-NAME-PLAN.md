@@ -6,20 +6,24 @@ An assigned name is the computer name requested for Windows Autopilot device
 preparation. Verify `AssignedDeviceNameKnown` and `AssignedDeviceName` after
 the change. Check `ManagedDeviceName` separately after enrollment. See the
 [OOBE naming FAQ](FAQ.md#why-does-intune-show-associated-but-not-yet-named) to check the
-effective Windows hostname before sign-in.
+effective Windows hostname before sign-in. In the [Surface comparison](../TESTING.md#individual-name-and-policy-template-in-oobe),
+Windows used the individual name during fresh OOBE with a different policy
+template configured. The operator stopped before enrollment.
 
-[Supported routes](#supported-routes) · [Dashboard steps](GUI.md#assign-a-device-name) · [Live evidence](#live-evidence)
+[Supported routes](#supported-routes) · [Dashboard steps](GUI.md#assign-a-device-name) · [Associated devices](#associated-devices) · [Live evidence](#live-evidence)
 
 [Version 1.1.0](releases/1.1.0.md) introduced naming in Direct, Backend and
 Webhook workflows. [1.1.2](releases/1.1.2.md) added dashboard prefill and
-change detection. Examples target [1.2.0](releases/1.2.0.md). See
+change detection. [1.2.0](releases/1.2.0.md) supports updates on pre-associated
+devices. The staged 1.2.1 module adds standalone updates after association. See
 [issue #84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84)
 and [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85)
 for the implementation history.
 
-Existing module operations remain available on compatible older API 1.0 backends;
-only naming requires the `AssignedDeviceName` capability. When updating the Function
-code, existing fixed application settings are accepted without a migration to JSON.
+Existing module operations remain available on compatible older API 1.0 backends.
+Naming requires the `AssignedDeviceName` capability. Updating an associated
+record also requires `AssociatedDeviceName`. Existing fixed application
+settings work without a migration to JSON.
 See [backend compatibility](BACKEND-CONFIGURATION.md#existing-deployments).
 
 Registration and naming are separate operations. If a name update fails,
@@ -46,26 +50,90 @@ leaves local completion to full Windows. The official CSV export format is uncha
 
 The module keeps the existing import body unchanged. Naming is a separate guarded
 `PATCH /beta/deviceManagement/tenantAssociatedDevices/{associationId}` whose body
-contains only `displayName`, followed by an exact GET read-back check. Before writing,
-it requires the expected tenant and association, an optional matching serial number,
-`preassociated` state and no linked managed-device ID. It rechecks eligibility
-immediately before the write.
+contains only `displayName`, followed by an exact GET read-back check. The default
+requires the expected tenant and association, `preassociated` state and no linked
+managed-device ID. Backend requests must include the serial number. Direct verifies
+the serial number when supplied. The module rechecks eligibility immediately before
+the write.
 
 Direct naming commands accept delegated `Interactive` and `DeviceCode` authentication.
 Backend calls authenticate to the Function API, which acquires an application token
 for the selected tenant. The live evidence below covers DeviceCode and the Backend
-GUI name update using the deployment's configured application identity. Separate
-module Interactive naming has no live confirmation in this run.
+GUI name update using the deployment's configured application identity.
 
-## Use version 1.2.0
+<a id="associated-devices-in-the-lab"></a>
 
-Install version `1.2.0` using the [installation guide](INSTALLATION.md). Verify the
-imported version, path and assigned-name command when an older installation is also
-available. Use a canonical tenant GUID for an explicit `-TenantId`; registration
-verifies it against the authenticated tenant before writing.
+## Associated devices
+
+With 1.2.1, **Apply name** and `Set-WindowsDeviceLinkDeviceName` work on an
+`Associated` record, including a device already enrolled in Intune.
+The action changes only the Autopilot **Assigned device name** for the
+next enrollment. It leaves the
+current Intune managed-device record and Windows hostname unchanged. Whether
+Windows applies the requested name during the next OOBE depends on the
+deployment and effective policy.
+
+The standalone command requires `-ExpectedAssociationState Associated` and
+`-SerialNumber` for this case. Omitting the state keeps the `Preassociated`
+default and its managed-device link check. Registration, Move and Repair
+continue to name only a verified pre-association.
+
+Import the staged 1.2.1 manifest by path in a fresh session. Verify the loaded
+module, then preview **one** route using identifiers from your test environment.
 
 ```powershell
-Import-Module WindowsDeviceLink -RequiredVersion 1.2.0 -Force
+# From the repository root after staging the module
+Import-Module .\out\WindowsDeviceLink\WindowsDeviceLink.psd1
+Get-Module WindowsDeviceLink | Select-Object Name,Version,Path
+```
+
+**Direct** uses the signed-in tenant and the specified tenant ID. For WAM on
+Windows 11, use `Interactive`.
+
+```powershell
+Set-WindowsDeviceLinkDeviceName -Method Interactive -TenantId $tenantId `
+    -AssociationId $associationId -SerialNumber $serialNumber `
+    -ExpectedAssociationState Associated -DeviceName 'EXAMPLE-PC-007' -WhatIf
+```
+
+**Backend** requires the [matching Function](#backend-cli-and-upgrade-compatibility).
+Check for both `AssignedDeviceName` and `AssociatedDeviceName` in the catalog.
+
+```powershell
+$apiKey = Read-Host 'WindowsDeviceLink API key' -AsSecureString
+$backendUri = 'https://<app>.azurewebsites.net/api/devicelink'
+Get-WindowsDeviceLinkBackendTenant -BackendUri $backendUri -BackendApiKey $apiKey |
+    Select-Object -ExpandProperty Capabilities -Unique
+Set-WindowsDeviceLinkDeviceName -BackendUri $backendUri -BackendApiKey $apiKey `
+    -TargetTenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber `
+    -ExpectedAssociationState Associated -DeviceName 'EXAMPLE-PC-007' -WhatIf
+```
+
+For an intended write, verify the tenant, association ID, state and serial
+number, then replace `-WhatIf` with `-Confirm`. Check the exact assigned name on
+the same association with a fresh cloud lookup. On enrolled devices, also
+compare the existing managed-device name and `hostname` with the original values.
+Leave the association intact. No enrollment or lifecycle action is required.
+
+An operator [changed the name in Intune and read it back](../TESTING.md#assigned-name-after-association)
+on an unenrolled device with `1.2.0` using WAM. With `1.2.1-namelab1`, the
+operator then [updated the same assignment through Interactive](../TESTING.md#interactive-name-update-on-windows-11-arm64).
+Graph and Intune confirmed the new value. The device was already associated.
+A separate [Windows 11 AMD64 test](../TESTING.md#interactive-name-update-on-a-pre-associated-device)
+verified the initial assignment and an explicit Interactive update while the
+device remained pre-associated. Neither Interactive test included a new enrollment.
+
+<a id="use-version-120"></a>
+
+## Pre-associated devices
+
+The following examples also work with the [published 1.2.0 module](INSTALLATION.md).
+Verify the imported version, path and command before making a change. Use a
+canonical tenant GUID for an explicit `-TenantId`. Registration verifies it
+against the authenticated tenant before writing.
+
+```powershell
+Import-Module WindowsDeviceLink
 Get-Module WindowsDeviceLink | Select-Object Name,Version,Path
 Get-Command Set-WindowsDeviceLinkDeviceName
 
@@ -84,6 +152,11 @@ Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method DeviceCode -TenantId 
 ```
 
 ## Backend CLI and upgrade compatibility
+
+For an associated device, use the [1.2.1 Function App ZIP](AZURE-BACKEND.md#deployment-status)
+and verify that the authenticated catalog advertises both naming capabilities.
+Updating the module alone does not upgrade the Function. Direct mode needs
+no Function deployment.
 
 Use Function App code with naming support before using names through Backend mode.
 Its authenticated `/tenants` response advertises the `AssignedDeviceName` capability.
@@ -139,7 +212,14 @@ name endpoint accepts an explicitly identified target:
 
 Send this to `POST /api/devicelink/name` with the existing API key, schema `1` and
 matching request-ID headers. The backend checks the tenant allow list, identity,
-state and exact read-back. Only an eligible pre-associated record can be updated.
+state and exact read-back. The example uses the default `preassociated` state.
+
+The 1.2.1 Function accepts `"expectedAssociationState": "associated"` on
+this standalone request. Require both `AssignedDeviceName` and
+`AssociatedDeviceName` in the authenticated catalog. For this state, a verified
+result must include `nameUpdateResult.associationState` equal to `associated`
+and `nameUpdateResult.canUpdateAssociatedName` equal to `true`. Preassociate,
+reconcile and Webhook registration keep their existing behavior.
 
 For combined operations, `associationSucceeded=true` records a verified lifecycle
 outcome. `nameUpdateSucceeded` and `nameUpdateResult` report naming separately.
@@ -150,11 +230,15 @@ moved association and inspect it before another mutation. See the
 
 ## Name validation and result handling
 
-The client accepts a conservative literal-name subset: 1–63 ASCII letters, digits
-and internal hyphens, with at least one letter or hyphen rather than an all-numeric
-name. Leading and trailing hyphens are rejected. This is the module's validation
-boundary, not a complete statement of service or Windows naming rules. The module
-does not truncate names or substitute policy-template tokens.
+The client accepts 1–63 ASCII letters, digits and internal hyphens. It rejects
+all-numeric names and leading or trailing hyphens. It does not truncate names
+or substitute policy-template tokens.
+
+The [Intune field test](../TESTING.md#intune-assigned-name-field) showed that
+the portal accepted hyphens at either end and allowed the operator to clear
+an assignment. WindowsDeviceLink keeps its stricter validation. Blank input
+never requests a clear. A known empty assignment in a cloud lookup does not
+identify the Graph operation used to clear it.
 
 Inspect `Success`, `Status`, `RetrySafe` and `AssignedDeviceName` on the standalone
 result. A matching existing name is a verified no-op with `Changed=False`.
@@ -225,8 +309,9 @@ test or full device lifecycle is required. The existing Direct DeviceCode eviden
 remains applicable to its tested route. This run adds no fresh OOBE, Backend Move,
 Repair or Webhook live claim.
 
-Name clearing, post-association device rename, atomic naming in the initial Graph
-import, and policy-template precedence remain outside this naming contract.
+The module verifies the assigned name in Graph. Windows applies naming policy
+in OOBE. The module does not rename managed devices, set a name in the initial
+import or [clear a name](https://github.com/roryvossepoel/WindowsDeviceLink/issues/104).
 The 2026-12-10 tests did not cover Interactive sign-in or naming in ARM64 WinPE.
 The separate [ARM64 WinPE lab](../TESTING.md#arm64-winpe-lab-and-oobe-naming)
 used Direct mode with DeviceCode. Existing DeviceCode GUI responsiveness/log-copy

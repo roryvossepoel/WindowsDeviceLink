@@ -51,6 +51,7 @@
 
 | Version | Highlights |
 |---|---|
+| [1.2.1](releases/1.2.1.md) | Change the assigned name after association for the next enrollment |
 | [1.2.0](releases/1.2.0.md) | Pre-association in native ARM64 WinPE with a supplied ARM64 runtime |
 | [1.1.3](releases/1.1.3.md) | WinPE scaling, Interactive lookup recovery, DeviceCode prompt and Gallery icon |
 | [1.1.2](releases/1.1.2.md) | Assigned name display and editing |

@@ -318,14 +318,36 @@ include this new field behavior.
 separately reported managed-device name. **No name reported** does not establish that
 Windows has completed enrollment or that its current name matches the assignment.
 
-Blank input leaves an existing assignment unchanged and cannot clear a name. **Apply name** requires an
-eligible `preassociated` record without a managed-device link in the selected tenant.
-A matching existing name is a verified no-op. During a Backend Move, the input applies
-to the new target pre-association; **Apply name** cannot write to the source tenant.
+Blank input leaves an existing assignment unchanged. In `1.2.0`, **Apply name**
+requires an eligible `preassociated` record without a managed-device link in the
+selected tenant. During a Backend Move, the input applies to the new target
+pre-association. **Apply name** cannot write to the source tenant.
 
-Backend naming requires the matching Function App with the `AssignedDeviceName`
-capability. An older backend shows an upgrade message and leaves naming disabled.
-Existing unnamed operations remain available.
+In 1.2.1, **Apply name** also works on an
+[associated device](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices), including
+one already enrolled. The dashboard shows **Next enrollment only**. Windows and
+the effective policy determine the name applied then.
+
+1. Choose **Refresh cloud**. Check the tenant, serial number, association ID,
+   state and current names. For an enrolled test device, also note the current
+   Windows hostname.
+2. Edit **Assigned device name** and choose **Apply name**. Confirm the tenant,
+   serial number, association state and new name. The dashboard supplies the
+   expected state and serial number from the cloud lookup.
+3. After the update, choose **Refresh cloud**. Verify that **Assigned** shows
+   the requested value on the same association. **Enrolled**, the managed-device
+   record in Intune and the current Windows hostname should remain unchanged.
+
+For an Interactive test, **Activity** shows **Graph session** after a successful
+lookup and **Name PATCH** just before a write. Both lines report the credential
+type, WAM setting and whether the session includes
+`DeviceManagementServiceConfig.ReadWrite.All`. Check the active operator role separately.
+
+Backend naming requires `AssignedDeviceName` in the Function catalog. Updates
+after association also require `AssociatedDeviceName`. If that capability is
+missing, [upgrade the Function App](AZURE-BACKEND.md#deployment-status) with
+the 1.2.1 ZIP and refresh the catalog. Compatible older backends can still
+name pre-associations with `AssignedDeviceName` alone. Direct mode uses no Function.
 
 Registration and naming have separate outcomes. If registration or Move succeeds but
 the name cannot be verified, the association is retained and the failure is reported.
@@ -338,8 +360,11 @@ the deployed application identity, a separate status read-back and confirmation 
 the Intune portal. Other named Backend lifecycle and reference Webhook routes retain
 automated coverage. The separate [ARM64 WinPE lab](WINPE-WORKFLOW.md#arm64-winpe)
 verified **Pre-associate** and **Apply name** with Direct DeviceCode.
-Interactive naming remains unverified. See the [Backend validation record](../TESTING.md#live-backend-naming-validation)
-for the scope of the Backend tests.
+On Windows 11, the `1.2.1-namelab1` build verified Interactive writes through WAM on a
+[pre-associated AMD64 device](../TESTING.md#interactive-name-update-on-a-pre-associated-device)
+and an [associated ARM64 device](../TESTING.md#interactive-name-update-on-windows-11-arm64)
+before enrollment. See the [Backend validation record](../TESTING.md#live-backend-naming-validation)
+for the separate application-authenticated tests.
 
 ## Windows 11 and Windows PE
 
@@ -387,7 +412,7 @@ The DLL must come from an administrator-controlled compatible Windows source. Se
 
 - **Pre-associate** — ensure the device is pre-associated with the selected target. In Backend mode this can perform a verified New, no-op, Move, or same-tenant Repair as required.
 - **Associate** — first ensure the selected tenant assignment, then explicitly complete and verify the device-side association on supported full Windows. This action is disabled in WinPE.
-- **Apply name** — update and verify the requested name on an eligible Direct or Backend pre-association; see [Assign a device name](#assign-a-device-name).
+- **Apply name** — update and verify the requested name on an [eligible record](#assign-a-device-name) in Direct or Backend mode.
 - **Sign in** — establish the target tenant for the current Direct-mode UI session and immediately load the cloud association.
 - **Sign out** — clear the current Direct-mode authentication context; with a tenant catalog, this also unlocks target selection for the next sign-in.
 - **Refresh local** — refresh local DeviceLink identity and firmware information.

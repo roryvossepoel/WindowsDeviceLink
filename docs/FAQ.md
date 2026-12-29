@@ -97,7 +97,7 @@ pane shows progress.
 Show-WindowsDeviceLink
 ```
 
-Direct mode defaults to `Interactive` on Windows 11 and `DeviceCode` in AMD64
+Direct mode defaults to `Interactive` on Windows 11 and `DeviceCode` in
 Windows PE. To request a device code on Windows 11, run
 `Show-WindowsDeviceLink -Method DeviceCode`.
 
@@ -130,22 +130,23 @@ with a securely supplied key and an explicit target tenant.
 
 ## Can the module be used in WinPE?
 
-Yes, on **AMD64 WinPE** with a compatible `Windows.Management.Service.dll`.
-Supply your own copy in the module's `Runtime` folder or pass the path
-explicitly. The project does not distribute the Microsoft DLL. ARM64 WinPE
-is unsupported.
+Yes. Use **1.1.3** on AMD64 WinPE or the [1.2.0-preview1 source package](INSTALLATION.md#arm64-windows-pe-preview)
+on native ARM64 WinPE. Supply a compatible `Windows.Management.Service.dll`
+matching the architecture in the module's `Runtime` folder or pass its local path
+explicitly. The project does not distribute the Microsoft DLL.
 
 ```powershell
 Show-WindowsDeviceLink -WindowsManagementServicePath 'X:\Runtime\Windows.Management.Service.dll'
 ```
 
 1. Inspect the local identity, verify the intended tenant and choose **Pre-associate**.
-2. Check for a `preassociated` tenant record, then install Windows 11.
+2. Check for a `preassociated` tenant record, then boot or install Windows 11.
 3. Connect to the network during the out-of-box experience (OOBE). Windows completes Device Association.
 
-Lookup, CSV export and offboarding are also available when their prerequisites
-are met. **Associate** is disabled in WinPE. Testing verified runtime activation,
-but native discovery failed at `RequestDiscoveryUrlAsync` with `0x81036C00`.
+[Both WinPE paths](WINPE-WORKFLOW.md#support-matrix) have lab coverage for
+lookup and CSV export. WinPE offboarding was tested on AMD64 only.
+**Associate** is disabled in WinPE. In AMD64 testing, native discovery
+failed at `RequestDiscoveryUrlAsync` with `0x81036C00`.
 Use full Windows 11 for explicit discovery and `ConfigureDeviceLinkAsync`.
 
 See [WinPE setup](WINPE-WORKFLOW.md) and [installation requirements](INSTALLATION.md).

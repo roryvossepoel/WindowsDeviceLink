@@ -4,11 +4,11 @@ function Test-WindowsDeviceLinkRuntime {
     Performs a read-only validation of a Windows.Management.Service.dll candidate.
 
     .DESCRIPTION
-    Intended primarily for Windows PE research and diagnostics. The command never generates
+    Checks a runtime candidate without changing device or tenant state. The command never generates
     a DeviceLink, never creates/removes a tenant association, never resets firmware and never
     invokes ConfigureDeviceLinkAsync.
 
-    The current prototype validates:
+    The command validates:
     - file presence;
     - PE machine architecture;
     - file/product version;
@@ -16,7 +16,8 @@ function Test-WindowsDeviceLinkRuntime {
     - host process architecture;
     - direct DeviceLink runtime activation through the existing native probe.
 
-    Load/activation failures are classified into practical diagnostic states where possible.
+    Native ARM64 Windows PE uses a separate Windows PowerShell process to check
+    the supplied local runtime. Full Windows uses registered WinRT activation.
     #>
     [CmdletBinding()]
     param(
@@ -25,63 +26,10 @@ function Test-WindowsDeviceLinkRuntime {
         [string]$DllPath
     )
 
-    function Get-PeMachine {
-        param([Parameter(Mandatory)][string]$Path)
-
-        $stream = $null
-        $reader = $null
-        try {
-            $stream = [IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
-            $reader = New-Object IO.BinaryReader($stream)
-
-            if ($reader.ReadUInt16() -ne 0x5A4D) {
-                return [pscustomobject]@{ Machine=$null; Architecture='Unknown'; Error='Missing MZ header.' }
-            }
-
-            $stream.Position = 0x3C
-            $peOffset = $reader.ReadInt32()
-            if ($peOffset -lt 0 -or $peOffset -gt ($stream.Length - 6)) {
-                return [pscustomobject]@{ Machine=$null; Architecture='Unknown'; Error='Invalid PE header offset.' }
-            }
-
-            $stream.Position = $peOffset
-            if ($reader.ReadUInt32() -ne 0x00004550) {
-                return [pscustomobject]@{ Machine=$null; Architecture='Unknown'; Error='Missing PE signature.' }
-            }
-
-            $machine = $reader.ReadUInt16()
-            $architecture = switch ($machine) {
-                0x8664 { 'AMD64' }
-                0xAA64 { 'ARM64' }
-                0x014C { 'X86' }
-                default { 'Unknown' }
-            }
-
-            [pscustomobject]@{
-                Machine      = ('0x{0:X4}' -f $machine)
-                Architecture = $architecture
-                Error        = $null
-            }
-        }
-        catch {
-            [pscustomobject]@{ Machine=$null; Architecture='Unknown'; Error=$_.Exception.Message }
-        }
-        finally {
-            if ($reader) { $reader.Dispose() }
-            elseif ($stream) { $stream.Dispose() }
-        }
-    }
-
     $environment = if (Test-Path -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\MiniNT') { 'WindowsPE' } else { 'Windows' }
-    $hostArchitecture = $env:PROCESSOR_ARCHITECTURE
-    $operatingSystemArchitecture = $hostArchitecture
-    try {
-        $hostArchitecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString().ToUpperInvariant()
-        $operatingSystemArchitecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToUpperInvariant()
-        if ($hostArchitecture -eq 'X64') { $hostArchitecture = 'AMD64' }
-        if ($operatingSystemArchitecture -eq 'X64') { $operatingSystemArchitecture = 'AMD64' }
-    }
-    catch { }
+    $architecture = Get-WindowsDeviceLinkHostArchitecture
+    $hostArchitecture = $architecture.ProcessArchitecture
+    $operatingSystemArchitecture = $architecture.OSArchitecture
     $resolvedPath = $null
 
     try {
@@ -111,7 +59,7 @@ function Test-WindowsDeviceLinkRuntime {
     }
 
     $file = Get-Item -LiteralPath $resolvedPath -ErrorAction Stop
-    $pe = Get-PeMachine -Path $resolvedPath
+    $pe = Get-WindowsDeviceLinkPeMachine -Path $resolvedPath
 
     $signatureStatus = $null
     $microsoftSigned = $false
@@ -130,16 +78,12 @@ function Test-WindowsDeviceLinkRuntime {
     }
 
     $isEmulatedAmd64OnArm64 = $hostArchitecture -eq 'AMD64' -and $operatingSystemArchitecture -eq 'ARM64'
-    $isAmd64Host = [Environment]::Is64BitProcess -and
-        $hostArchitecture -eq 'AMD64' -and
-        -not $isEmulatedAmd64OnArm64
-    $isArm64FullWindowsHost = [Environment]::Is64BitProcess -and
-        $hostArchitecture -eq 'ARM64' -and
-        $operatingSystemArchitecture -eq 'ARM64' -and
-        $environment -eq 'Windows'
-    $hostSupported = $isAmd64Host -or $isArm64FullWindowsHost
-    $dllArchCompatible = ($isAmd64Host -and $pe.Architecture -eq 'AMD64') -or
-        ($isArm64FullWindowsHost -and $pe.Architecture -eq 'ARM64')
+    $isAmd64Host = $architecture.Is64BitProcess -and $hostArchitecture -eq 'AMD64' -and
+        $operatingSystemArchitecture -eq 'AMD64'
+    $isArm64Host = $architecture.Is64BitProcess -and $hostArchitecture -eq 'ARM64' -and
+        $operatingSystemArchitecture -eq 'ARM64'
+    $hostSupported = $isAmd64Host -or $isArm64Host
+    $dllArchCompatible = $pe.Architecture -eq $hostArchitecture
 
     if (-not $hostSupported) {
         return [pscustomobject]@{
@@ -160,7 +104,7 @@ function Test-WindowsDeviceLinkRuntime {
             LoadActivationSucceeded = $false
             NativeProbe             = $null
             NativeErrorCode         = $null
-            BlockingReason          = if ($isEmulatedAmd64OnArm64) { 'An emulated AMD64 PowerShell process cannot use the ARM64 Windows DeviceLink runtime. Start native ARM64 Windows PowerShell or PowerShell 7 ARM64.' } else { 'Supported hosts are native 64-bit AMD64 PowerShell, or native 64-bit ARM64 PowerShell on full Windows. ARM64 Windows PE is not supported.' }
+            BlockingReason          = if ($isEmulatedAmd64OnArm64) { 'An emulated AMD64 PowerShell process cannot use the ARM64 Windows DeviceLink runtime. Start native ARM64 Windows PowerShell or PowerShell 7 ARM64.' } else { 'Run native 64-bit PowerShell matching the AMD64 or ARM64 operating system.' }
         }
     }
 
@@ -227,6 +171,34 @@ function Test-WindowsDeviceLinkRuntime {
             }
         }
     }
+    elseif ($isArm64Host) {
+        $activationMode = 'DirectDll'
+        # WinPE may lack the catalog or the Authenticode provider. An explicit
+        # validation failure must never fall back to the in-process loader.
+        $blocked = $null
+        if (-not (Test-WindowsDeviceLinkLocalRuntimeFile -File $file)) {
+            $blocked = 'Select a local, original Windows.Management.Service.dll on the ARM64 WinPE device.'
+        }
+        elseif ($signatureStatus -eq 'Valid') {
+            $microsoftSigned = $signature.SignerCertificate -and
+                $signature.SignerCertificate.Subject -match '(?:^|,\s*)O=Microsoft Corporation(?:,|$)'
+            if (-not $microsoftSigned) { $blocked = 'The ARM64 runtime signature is not from Microsoft.' }
+        }
+        elseif ($signatureStatus -notin @('NotSigned', 'Unavailable', 'UnknownError')) {
+            $blocked = "The ARM64 runtime signature check failed ($signatureStatus)."
+        }
+        else {
+            $signatureNote = "WinPE could not confirm the ARM64 runtime signature ($signatureStatus). Use a trusted Microsoft copy."
+        }
+
+        if ($blocked) {
+            $activationMode = 'NotAttempted'
+            $probe = [pscustomobject]@{ Success = $false; Message = $blocked }
+        }
+        else {
+            $probe = Invoke-WindowsDeviceLinkArm64Probe -Path $resolvedPath
+        }
+    }
     else {
         $probe = [WinPEDeviceLink.Native.DeviceLinkClient]::Test($resolvedPath)
         $activationMode = 'DirectDll'
@@ -238,7 +210,7 @@ function Test-WindowsDeviceLinkRuntime {
     if ($nativeMessage -match '(?i)HRESULT\s+0x([0-9A-F]{8})') {
         $nativeErrorCode = '0x' + $matches[1].ToUpperInvariant()
     }
-    elseif ($nativeMessage -match '(?i)(?:Win32Exception|error)\D+(\d+)') {
+    elseif ($nativeMessage -match '(?i)(?:Win32Exception|Win32\b|error)\D+(\d+)') {
         $nativeErrorCode = [string]$matches[1]
     }
     elseif ($nativeMessage -match '\((\d+)\)') {
@@ -248,6 +220,10 @@ function Test-WindowsDeviceLinkRuntime {
     if ($probe.Success) {
         $state = 'Ready'
         $reason = $null
+    }
+    elseif ($activationMode -eq 'NotAttempted') {
+        $state = 'InvalidRuntime'
+        $reason = $nativeMessage
     }
     elseif ($nativeMessage -match '(?i)LoadLibraryEx failed' -and $nativeMessage -match '(?:\b126\b|module could not be found)') {
         $state = 'DependencyMissing'

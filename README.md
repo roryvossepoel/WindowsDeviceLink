@@ -23,7 +23,7 @@ assign a computer name and verify the result.
 ## Quick start
 
 On a supported Windows 11 PC, open **native 64-bit Windows PowerShell 5.1 as administrator**.
-For imaging media, start with the [AMD64 WinPE guide](docs/WINPE-WORKFLOW.md).
+For imaging media, start with the [WinPE guide](docs/WINPE-WORKFLOW.md).
 
 ```powershell
 Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.1.3
@@ -128,7 +128,10 @@ and [Microsoft requirements](https://learn.microsoft.com/en-us/autopilot/device-
 |---|---|---|---|
 | Windows 11 AMD64 or ARM64 | Registered Windows runtime, native PowerShell | Yes | Yes |
 | AMD64 WinPE | [Supply a compatible Microsoft DLL](docs/INSTALLATION.md#bring-your-own-dll-byo-dll-in-winpe) | Yes | In Windows 11 |
-| ARM64 WinPE | [Unsupported](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74) | No | No |
+| ARM64 WinPE · preview | [Supply a compatible ARM64 DLL](docs/INSTALLATION.md#arm64-windows-pe-preview) | Yes, Direct DeviceCode | In Windows 11 |
+
+ARM64 WinPE requires the **1.2.0-preview1** source package. The published
+1.1.3 module supports ARM64 on full Windows 11 only.
 
 ## Common operations
 

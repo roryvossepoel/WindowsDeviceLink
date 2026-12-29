@@ -2,11 +2,11 @@
 
 [WindowsDeviceLink](../README.md) / [Documentation](README.md)
 
-Use **AMD64 Windows PE** to prepare a physical device for Intune before
-installing Windows 11. Complete the association in Windows 11. ARM64 WinPE
-remains [unsupported](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74).
+Prepare a physical device for Intune in **AMD64 WinPE** or the
+[ARM64 WinPE preview](#arm64-winpe-preview). Complete the association in
+Windows 11. The published 1.1.3 module supports WinPE on AMD64 only.
 
-[Install the module](INSTALLATION.md#amd64-windows-pe) · [Supply the DLL](#bring-your-own-dll-byo-dll) · [Run the example](#example-pre-associate-from-windows-pe) · [Check capabilities](#support-matrix)
+[Install on AMD64](INSTALLATION.md#amd64-windows-pe) · [Install on ARM64](INSTALLATION.md#arm64-windows-pe-preview) · [Supply the DLL](#bring-your-own-dll-byo-dll) · [Run the example](#example-pre-associate-from-windows-pe) · [Check capabilities](#support-matrix)
 
 ## Recommended deployment flow
 
@@ -14,9 +14,9 @@ remains [unsupported](https://github.com/roryvossepoel/WindowsDeviceLink/issues/
 
 | Stage | What to do | Expected result |
 |---|---|---|
-| Boot WinPE | Load PowerShell, the module and a compatible runtime. [Verify support](INSTALLATION.md#verify-winpe-support). | The runtime activates on AMD64. |
+| Boot WinPE | Load PowerShell, the module and a compatible runtime. [Verify support](INSTALLATION.md#verify-winpe-support). | The runtime activates with `DirectDll`. |
 | Prepare the device | Generate the identity and pre-associate it with the intended tenant. | Intune shows a pre-associated record. A local `2/4` alone cannot prove this. |
-| Install Windows 11 | Use [current installation media](#windows-11-oobe-version-requirement) and connect to the network during OOBE. | Windows completes the binding. Check the tenant record and local state. |
+| Boot or install Windows 11 | Use [current installation media](#windows-11-oobe-version-requirement) and connect to the network during OOBE. | Windows completes the binding. Check the tenant record and local state. |
 
 A technician can also request completion from the Windows 11 OOBE Autopilot menu.
 Check MDM enrollment separately after setup.
@@ -27,10 +27,9 @@ Windows PE does not ship `Windows.Management.Service.dll` in the validated stock
 
 WindowsDeviceLink calls the compatibility path for this limitation **Bring Your Own DLL (BYO-DLL)**. The module and PowerShell Gallery package do not include, download or redistribute this Microsoft binary. `BYO-DLL` is used instead of `BYOD` to avoid confusion with the established *Bring Your Own Device* term.
 
-BYO-DLL applies only when the target environment doesn't already provide a usable registered DeviceLink runtime:
-
-- **Full Windows 11:** no BYO-DLL action is needed. Windows provides and registers the runtime.
-- **Validated stock AMD64 WinPE:** the administrator supplies a compatible Microsoft-provided DLL.
+- **Full Windows 11** provides and registers its own runtime.
+- **AMD64 WinPE** requires a compatible AMD64 DLL.
+- **ARM64 WinPE preview** requires a compatible ARM64 DLL on trusted local storage and native ARM64 Windows PowerShell 5.1.
 
 The same compatible Microsoft binary used by Windows 11 can be activated directly in WinPE. Microsoft has not documented whether or when WinPE will include and register the DeviceLink runtime natively. WindowsDeviceLink therefore describes BYO-DLL as the current compatibility route without claiming that it is temporary or permanent. If native WinPE support appears later, the runtime-selection behavior can be reassessed.
 
@@ -60,6 +59,23 @@ These are project validation results, not a claim that `KB5129195` itself is the
 
 Microsoft requirements: <https://learn.microsoft.com/autopilot/device-preparation/requirements>
 
+## ARM64 WinPE preview
+
+Follow the [1.2.0-preview1 installation steps](INSTALLATION.md#arm64-windows-pe-preview)
+to check the supplied runtime and open `Show-WindowsDeviceLink`. Use **Sign in**
+with DeviceCode. Verify the target tenant, enter an optional name, select
+**Pre-associate** and check the record with **Refresh cloud**. To revise a
+name while the record is still pre-associated, use **Apply name**.
+
+In a [lab build for #74](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74)
+on one physical Surface Laptop (7th Edition), the dashboard activated a supplied
+ARM64 DLL, read the local identity and exported the CSV. Direct DeviceCode
+pre-association and a subsequent name change were confirmed in Intune.
+Restarting into the existing Windows 11 OOBE installation completed association.
+After the operator assigned a device preparation policy without a naming template,
+`hostname` returned the revised name. Enrollment completion, template precedence
+and the ARM64 WinPE Backend and offboarding workflows remain unverified.
+
 ## What has been validated in AMD64 Windows PE
 
 Version 1.1.3 adjusts the [dashboard layout](GUI.md#windows-11-and-windows-pe)
@@ -84,7 +100,7 @@ This makes Windows PE suitable for preparing a device before Windows installatio
 
 ## Native discovery and completion in Windows PE
 
-WindowsDeviceLink research also validated that the DeviceLinkManager runtime can be directly activated in Windows PE.
+The following discovery results come from AMD64 WinPE. The DeviceLinkManager runtime activated directly in that environment.
 
 However, native discovery currently stops at:
 
@@ -140,11 +156,11 @@ Local firmware:       2/4
 Tenant association:   preassociated
 ```
 
-At this point the intended Windows PE task is complete. Install a sufficiently current Windows 11 image and allow OOBE to continue the Device Association lifecycle.
+Verify the cloud record, then boot into Windows 11 OOBE or install a current Windows 11 image. Windows completes the association during network-connected OOBE.
 
 ## Cleaning up from Windows PE
 
-Tenant-side and local state remain separate.
+For WinPE, cleanup was tested on AMD64 only. Tenant-side and local state remain separate.
 
 Remove only the tenant-side Device Association:
 
@@ -165,19 +181,23 @@ A local reset changes the device identity lifecycle and should be performed deli
 
 ## Support matrix
 
-| Capability | Full Windows | AMD64 WinPE + supplied runtime |
-|---|---:|---:|
-| Runtime validation | Yes | Yes |
-| Generate/read DeviceLink identity | Yes | Yes |
-| Export DeviceLink CSV | Yes | Yes |
-| Inspect local firmware state | Yes | Yes |
-| Reset local firmware state | Yes | Yes |
-| Query tenant Device Association | Yes | Yes |
-| Create pre-association | Yes | Yes |
-| Remove tenant Device Association | Yes | Yes |
-| Native discovery | Yes | Experimental / currently fails at `RequestDiscoveryUrlAsync` |
-| Native completion / `ConfigureDeviceLinkAsync` | Yes | Not currently supported |
-| Automatic association during Windows 11 OOBE | Yes | Happens after Windows installation |
+Both WinPE columns assume a compatible administrator-supplied runtime.
+The ARM64 column reflects the physical lab run above.
+
+| Capability | Windows 11 | AMD64 WinPE | ARM64 WinPE preview |
+|---|---|---|---|
+| Runtime activation | Yes | Yes | Yes |
+| Generate/read DeviceLink identity | Yes | Yes | Read verified |
+| Export DeviceLink CSV | Yes | Yes | Yes |
+| Inspect local firmware state | Yes | Yes | Base identity observed |
+| Reset local firmware state | Yes | Yes | Untested |
+| Query tenant Device Association | Yes | Yes | Direct DeviceCode |
+| Create pre-association | Yes | Yes | Direct DeviceCode |
+| Change an assigned name before association | Yes | Untested here | Direct DeviceCode |
+| Remove tenant Device Association | Yes | Yes | Untested |
+| Native discovery | Yes | Experimental, fails at `RequestDiscoveryUrlAsync` | Unsupported |
+| Native completion / `ConfigureDeviceLinkAsync` | Yes | Unsupported | Unsupported |
+| Automatic association during Windows 11 OOBE | Yes | Boot Windows 11 | Boot Windows 11 |
 
 ## Why this split is intentional
 

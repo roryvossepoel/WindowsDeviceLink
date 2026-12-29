@@ -9,7 +9,7 @@
 | I want to… | Start with | What to check |
 |---|---|---|
 | Inspect a Windows 11 PC | [Install the module](INSTALLATION.md) and [check support](../README.md#quick-start) | Native PowerShell and the registered Windows runtime |
-| Prepare a device before imaging | [AMD64 Windows PE](WINPE-WORKFLOW.md) | A compatible runtime DLL and current Windows 11 media |
+| Prepare a device before imaging | [Windows PE](WINPE-WORKFLOW.md) · [ARM64 preview](INSTALLATION.md#arm64-windows-pe-preview) | A compatible runtime DLL and current Windows 11 media |
 | Find the right Intune tenant | [Compare Direct and Backend](TENANT-ASSIGNMENT-MODES.md) | Which tenants the lookup can actually reach |
 | Pre-associate a device | [Dashboard actions](GUI.md#actions) or [PowerShell](ONLINE-METHODS.md#manual-pre-association) | Confirm the target and read back the cloud record |
 | Assign a computer name | [Individual device names](ASSIGNED-DEVICE-NAME-PLAN.md) | Check the assigned name separately from the enrolled name |
@@ -51,6 +51,7 @@
 
 | Version | Highlights |
 |---|---|
+| [1.2.0-preview1](releases/1.2.0-preview1.md) · source only | Pre-association in native ARM64 WinPE with a supplied ARM64 runtime |
 | [1.1.3](releases/1.1.3.md) | WinPE scaling, Interactive lookup recovery, DeviceCode prompt and Gallery icon |
 | [1.1.2](releases/1.1.2.md) | Assigned name display and editing |
 | [1.1.1](releases/1.1.1.md) | Maintenance and reliability |

@@ -58,7 +58,17 @@ function Export-WindowsDeviceLinkCsv {
                     $nativePath = [WinPEDeviceLink.Native.DeviceLinkClient]::ExportCsvRegistered($nativeExportFolder, $TimeoutSeconds)
                 }
                 else {
-                    $nativePath = [WinPEDeviceLink.Native.DeviceLinkClient]::ExportCsv($InputObject.DllPath, $nativeExportFolder, $TimeoutSeconds)
+                    $dllPath = [string]$InputObject.DllPath
+                    # A piped identity can outlive the DLL that produced it.
+                    $architecture = Get-WindowsDeviceLinkHostArchitecture
+                    if ($architecture.OSArchitecture -eq 'ARM64' -or $architecture.ProcessArchitecture -eq 'ARM64') {
+                        $support = Test-WindowsDeviceLinkSupport -WindowsManagementServicePath $dllPath
+                        if (-not $support.Supported -or $support.Environment -ne 'WindowsPE' -or $support.ActivationMode -ne 'DirectDll') {
+                            throw "ARM64 runtime validation failed. $($support.Reason)"
+                        }
+                        $dllPath = $support.DllPath
+                    }
+                    $nativePath = [WinPEDeviceLink.Native.DeviceLinkClient]::ExportCsv($dllPath, $nativeExportFolder, $TimeoutSeconds)
                 }
             }
             catch {

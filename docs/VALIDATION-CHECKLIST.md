@@ -2,8 +2,30 @@
 
 [WindowsDeviceLink](../README.md) / [Documentation](README.md)
 
-Reviewed on 2026-12-28. See the [validation record](../TESTING.md) for
+Reviewed on 2026-12-29. See the [validation record](../TESTING.md) for
 artifacts, hashes, test environments and earlier versions.
+
+## ARM64 WinPE preview
+
+[Issue #74](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74) tracks
+the ARM64 WinPE work. The original [Surface lab](WINPE-WORKFLOW.md#arm64-winpe-preview)
+used a test build. Record the exact package for each subsequent run.
+
+- [x] On a physical ARM64 device, verify native PowerShell, direct DLL activation, identity readout and CSV export in the dashboard.
+- [x] Use Direct DeviceCode to pre-associate, refresh the cloud record and change the individual device name. Verify the new name in Intune.
+- [x] Return to the existing Windows 11 OOBE installation. Check association and verify the updated hostname with a device preparation policy without a naming template.
+- [ ] On the [packaged preview](INSTALLATION.md#arm64-windows-pe-preview), record ADK, WinPE and DLL builds. Confirm both runtime checks, **Export CSV** and the disabled **Associate** button on ARM64.
+- [ ] Recheck AMD64 WinPE runtime activation and the registered Windows 11 runtime on each affected architecture.
+- [ ] Track ARM64 WinPE Backend, offboarding and firmware reset coverage separately.
+
+### Optional naming comparison
+
+[Issue #96](https://github.com/roryvossepoel/WindowsDeviceLink/issues/96) tracks
+which name Windows applies when a device has both an individual name and a
+different policy naming template. On a designated test device, record both
+settings and compare `hostname` during Windows OOBE and after enrollment.
+This is a documentation check. The module verifies the individual name in
+Graph independently of the Windows hostname.
 
 <a id="113-release-preparation"></a>
 
@@ -156,7 +178,7 @@ changes or evidence of a regression arise.
 Retest the affected route after changes to the DLL loader, architecture/environment
 detection, WinPE authentication or firmware behavior. The supported WinPE workflow
 uses an administrator-supplied compatible DLL. Native completion belongs to full
-Windows/OOBE; ARM64 WinPE remains unsupported.
+Windows/OOBE. See the separate [ARM64 preview checks](#arm64-winpe-preview).
 
 ## 3. Operator UI review
 

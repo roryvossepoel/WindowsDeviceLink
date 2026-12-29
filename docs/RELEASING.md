@@ -49,7 +49,7 @@ Before publishing a new version:
 1. update `ModuleVersion` and `PrivateData.PSData.Prerelease` in the manifest;
 2. update release-facing documentation where the currently published version is mentioned;
 3. run the Windows 11 smoke tests;
-4. run the AMD64 WinPE smoke tests where applicable;
+4. run the relevant [AMD64 and ARM64 WinPE checks](VALIDATION-CHECKLIST.md#arm64-winpe-preview) when changing runtime support, packaging or the dashboard.
 5. review [recorded evidence](../TESTING.md) and complete the applicable items in the
    [current validation checklist](VALIDATION-CHECKLIST.md), recording artifact version,
    execution date and environment for separate operator and automation paths;

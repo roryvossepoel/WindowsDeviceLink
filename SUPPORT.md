@@ -14,7 +14,12 @@ The current stable release supports:
 - Direct mode with Interactive or DeviceCode authentication;
 - Backend mode through the included Azure Function App API.
 
-ARM64 Windows PE remains unsupported. A [layout preview](TESTING.md#winpe-layout-checks) covered display scaling only. Microsoft Graph
+For ARM64 Windows PE, use the [1.2.0-preview1 instructions](docs/INSTALLATION.md#arm64-windows-pe-preview).
+Include the preview label, WinPE build, native PowerShell architecture, DLL version
+and any activation error when reporting a problem. See the
+[WinPE support matrix](docs/WINPE-WORKFLOW.md#support-matrix) for the tested scope.
+
+Microsoft Graph
 beta APIs and native DeviceLink interfaces can change independently of this project.
 
 See [README.md](README.md#requirements) for the concise matrix and
@@ -24,7 +29,7 @@ See [README.md](README.md#requirements) for the concise matrix and
 
 Before opening an issue:
 
-1. Install or reproduce with the latest stable WindowsDeviceLink release.
+1. Use the current stable release or the ARM64 WinPE preview for that environment.
 2. Run `Test-WindowsDeviceLinkSupport` and, where relevant,
    `Test-WindowsDeviceLinkPreflight`.
 3. Check the [FAQ](docs/FAQ.md), [installation guide](docs/INSTALLATION.md) and existing

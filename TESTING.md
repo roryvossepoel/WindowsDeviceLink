@@ -526,7 +526,7 @@ Do not treat the [historical 0.10 test plan](docs/TEST-MATRIX-0.10.0.md) as the 
 authentication matrix. Current Direct authentication is Interactive or DeviceCode;
 certificate/client-secret authentication belongs to the backend's Graph connection.
 
-The primary Windows Autopilot Device Preparation Device Association workflow has been validated on physical AMD64 hardware across Windows 11 and AMD64 Windows PE. The full-Windows workflow has also been validated end to end on physical ARM64 hardware through the registered system runtime. ARM64 WinPE and x64-emulated PowerShell on ARM64 remain unsupported.
+The primary Windows Autopilot Device Preparation Device Association workflow has been validated on physical AMD64 hardware across Windows 11 and AMD64 Windows PE. The full-Windows workflow has also been validated end to end on physical ARM64 hardware through the registered system runtime. The [ARM64 WinPE preview](docs/WINPE-WORKFLOW.md#arm64-winpe-preview) has separate lab evidence. Use native PowerShell on ARM64.
 
 ## Confirmed direct functionality
 

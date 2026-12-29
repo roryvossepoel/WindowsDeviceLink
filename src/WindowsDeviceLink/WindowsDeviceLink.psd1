@@ -1,6 +1,6 @@
 @{
     RootModule        = 'WindowsDeviceLink.psm1'
-    ModuleVersion     = '1.1.3'
+    ModuleVersion     = '1.2.0'
     GUID              = '776a2252-d4f4-495d-9445-ac3195ebbf46'
     Author            = 'Rory Vossepoel'
     CompanyName       = 'Community'
@@ -42,17 +42,14 @@
             LicenseUri = 'https://github.com/roryvossepoel/WindowsDeviceLink/blob/main/LICENSE'
             ProjectUri = 'https://github.com/roryvossepoel/WindowsDeviceLink'
             IconUri    = 'https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/docs/images/windowsdevicelink-gallery.png'
-            Prerelease = ''
+            Prerelease = 'preview1'
             ReleaseNotes = @'
-WindowsDeviceLink 1.1.3
-- Scale the Windows PE dashboard to fit the available screen space and DPI.
-- Explain WAM sign-in window errors.
-- On HTTP 401, reconnect a verified Interactive Graph session and retry only the failed Device Association GET once per lookup.
-- Show the Graph SDK prompt immediately with Connect-WindowsDeviceLink -UseDeviceCode.
-- Refresh the PowerShell Gallery description, search tags and icon.
+WindowsDeviceLink 1.2.0-preview1
+- Use native ARM64 Windows PE for identity readout, CSV export and pre-association.
+- Check an administrator-supplied ARM64 Windows.Management.Service.dll in a separate process.
+- Display the dashboard version from the module that started it.
 
-The existing Function App remains compatible. No backend update is required.
-See https://github.com/roryvossepoel/WindowsDeviceLink/blob/v1.1.3/docs/releases/1.1.3.md
+Complete local association in Windows 11. No Function App update is required.
 '@
             RequireLicenseAcceptance = $false
         }

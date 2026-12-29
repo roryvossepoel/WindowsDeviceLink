@@ -368,11 +368,20 @@ for the separate application-authenticated tests.
 
 ## Windows 11 and Windows PE
 
-In WinPE, the dashboard measures the available work area and display DPI
-when it opens. Text and controls share a scale factor. The activity log expands
-with the window and the dashboard scrolls vertically when space is limited.
-Windows 11 keeps native DPI scaling. The table covers AMD64 WinPE with a
-compatible runtime. For ARM64 WinPE, use the [WinPE support matrix](WINPE-WORKFLOW.md#support-matrix).
+On Windows 11 (AMD64 and ARM64) and in WinPE, the dashboard measures the
+available work area and display DPI at startup. Windows 11 uses the DPI of
+the window on its opening monitor. Text and controls use the same
+scale. The activity log grows with the window. On short screens the
+dashboard scrolls while the status bar stays visible. Its text uses the
+same font as the row descriptions. The progress indicator shares the bar
+during an operation. Reopen the dashboard after changing the display scale.
+
+If the Windows host reports a different DPI than expected, add
+`-ScalePercent 150` to `Show-WindowsDeviceLink` to request 150% for this
+window only. A narrow work area can limit the scale. WinPE keeps its own
+automatic sizing. The option leaves Windows display settings unchanged.
+
+The table covers AMD64 WinPE with a compatible runtime. For ARM64 WinPE, use the [WinPE support matrix](WINPE-WORKFLOW.md#support-matrix).
 
 | Capability | Windows 11 | AMD64 Windows PE |
 |---|---|---|

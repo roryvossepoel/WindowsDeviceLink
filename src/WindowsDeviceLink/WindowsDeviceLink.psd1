@@ -1,6 +1,6 @@
 @{
     RootModule        = 'WindowsDeviceLink.psm1'
-    ModuleVersion     = '1.2.1'
+    ModuleVersion     = '1.2.2'
     GUID              = '776a2252-d4f4-495d-9445-ac3195ebbf46'
     Author            = 'Rory Vossepoel'
     CompanyName       = 'Community'
@@ -42,14 +42,15 @@
             LicenseUri = 'https://github.com/roryvossepoel/WindowsDeviceLink/blob/main/LICENSE'
             ProjectUri = 'https://github.com/roryvossepoel/WindowsDeviceLink'
             IconUri    = 'https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/docs/images/windowsdevicelink-gallery.png'
-            Prerelease = ''
+            Prerelease = 'dpilab4'
             ReleaseNotes = @'
-WindowsDeviceLink 1.2.1
-- Update an associated device's assigned Autopilot name for its next enrollment, even when already enrolled.
-- Use Apply name or Set-WindowsDeviceLinkDeviceName with -ExpectedAssociationState Associated and -SerialNumber.
-- Keep the current Windows hostname and Intune managed-device name unchanged.
-
-Direct mode needs only the module. For associated updates in Backend mode, deploy the matching Function App package.
+WindowsDeviceLink 1.2.2-dpilab4 (private preview)
+- Match the status bar to the row text and reserve space for progress without changing the footer height.
+- Fit the six row headings to their measured height while preserving the description baseline.
+- Scale the dashboard, text and controls together on Windows 11 AMD64 and ARM64.
+- Measure DPI on the window and support an optional Windows-only -ScalePercent override.
+- Fit action labels and allow vertical scrolling on short displays.
+- Uses the existing backend. No Function App update required.
 '@
             RequireLicenseAcceptance = $false
         }

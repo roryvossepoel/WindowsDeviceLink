@@ -25,6 +25,11 @@ function Show-WindowsDeviceLink {
     one view. Pre-associate performs the complete guarded assignment workflow; diagnostic,
     export, recovery, and offboarding actions remain available below it.
 
+    .PARAMETER ScalePercent
+    Optional dashboard scale on Windows 11 (100-300). The default follows the
+    window DPI. The layout may reduce this scale to fit a narrow work area.
+    This parameter has no effect on WinPE or the Windows display settings.
+
     .EXAMPLE
     Show-WindowsDeviceLink
 
@@ -62,7 +67,9 @@ function Show-WindowsDeviceLink {
         [ValidateSet('Simple','Advanced')]
         [string]$ViewMode = 'Simple',
         [ValidateRange(5,600)]
-        [int]$TimeoutSeconds = 120
+        [int]$TimeoutSeconds = 120,
+        [ValidateRange(100,300)]
+        [int]$ScalePercent
     )
 
     # Stop before configuration retrieval, firmware access, or dashboard startup.
@@ -134,26 +141,88 @@ function Show-WindowsDeviceLink {
         [Math]::Max(1.0, [Math]::Min($Dpi / 96.0, $fit))
     }
 
-    $workingArea = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    $layoutScale = 1.0
-    $targetWidth = [Math]::Max(820,[Math]::Min(1080,$workingArea.Width - 32))
-    $targetHeight = [Math]::Max(620,[Math]::Min(760,$workingArea.Height - 40))
+    function Get-GuiDesktopSizing {
+        param([double]$Dpi, [int]$Width, [int]$Height)
+
+        # Both dimensions and DPI must be in the coordinate space exposed to
+        # this PowerShell host. A DPI-virtualized process already reports 96.
+        # Fit the minimum window width. Short screens can scroll vertically.
+        $factor = [Math]::Max(1.0, [Math]::Min($Dpi / 96.0, ($Width - 32) / 820.0))
+        [pscustomobject]@{
+            Scale = $factor
+            Width = [Math]::Min([int](1080 * $factor), $Width - 32)
+            Height = [Math]::Min([int](820 * $factor), $Height - 40)
+        }
+    }
+
+    function Get-GuiWindowDpi {
+        param([IntPtr]$WindowHandle)
+        # Isolate this type from the existing native DeviceLink types. An older
+        # module may already have loaded those in the same PowerShell session.
+        $windowDpi = 0
+        $systemDpi = 0
+        try {
+            if (-not ('WindowsDeviceLink.Display.NativeDpi' -as [type])) {
+                Add-Type -Namespace WindowsDeviceLink.Display -Name NativeDpi -ErrorAction Stop -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+public static extern uint GetDpiForWindow(System.IntPtr hwnd);
+[System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+public static extern uint GetDpiForSystem();
+'@
+            }
+            $windowDpi = [int][WindowsDeviceLink.Display.NativeDpi]::GetDpiForWindow($WindowHandle)
+            if ($windowDpi -le 0) {
+                $systemDpi = [int][WindowsDeviceLink.Display.NativeDpi]::GetDpiForSystem()
+            }
+        }
+        catch {
+            # Dynamic compilation or the Windows API may be unavailable.
+            Write-Verbose ('Window DPI unavailable. ' + $_.Exception.Message)
+        }
+        [pscustomobject]@{ Window=$windowDpi; System=$systemDpi }
+    }
+
+    function Resolve-GuiDpi {
+        param([int]$WindowDpi, [int]$SystemDpi, [double]$GraphicsDpi, [int]$ScalePercent)
+        # A valid 96 from GetDpiForWindow can mean DPI virtualization. Never
+        # take the maximum of unrelated sources or apply a second multiplier.
+        if ($WindowDpi -gt 0) { $dpi = $WindowDpi; $source = 'GetDpiForWindow' }
+        elseif ($SystemDpi -gt 0) { $dpi = $SystemDpi; $source = 'GetDpiForSystem' }
+        elseif ($GraphicsDpi -gt 0) { $dpi = $GraphicsDpi; $source = 'Graphics' }
+        else { $dpi = 96; $source = 'Default' }
+        $effectiveDpi = if ($ScalePercent) { 96.0 * $ScalePercent / 100.0 } else { $dpi }
+        [pscustomobject]@{ Detected=$dpi; Source=$source; Effective=$effectiveDpi }
+    }
 
     $form = New-Object System.Windows.Forms.Form
     $form.Text = if ([string]::IsNullOrWhiteSpace($prerelease)) { "WindowsDeviceLink $displayVersion" } else { "WindowsDeviceLink $displayVersion (Preview)" }
-    $form.StartPosition = 'CenterScreen'
+    # Keep sizing local to this form. Never change the PowerShell host DPI mode.
+    $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None
+    $graphics = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
+    try { $graphicsDpi = [double]$graphics.DpiX }
+    finally { $graphics.Dispose() }
     if ($isWinPE) {
-        # WinPE can report a high system DPI even with a low-resolution display driver.
-        # Use one scale for the fonts and the pixel-based layout, independent of the host.
-        $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None
-        $graphics = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
-        try { $layoutScale = Get-GuiWinPeScale -Dpi $graphics.DpiX -Width $workingArea.Width -Height $workingArea.Height }
-        finally { $graphics.Dispose() }
+        $workingArea = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+        $form.StartPosition = 'CenterScreen'
+        $displayDpi = $graphicsDpi
+        $layoutScale = Get-GuiWinPeScale -Dpi $displayDpi -Width $workingArea.Width -Height $workingArea.Height
         $targetWidth = [Math]::Min([int](1080 * $layoutScale),$workingArea.Width - 24)
         $targetHeight = [Math]::Min([int](800 * $layoutScale),$workingArea.Height - 12)
-    }
-    else {
-        $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
+    } else {
+        $workingArea = [System.Windows.Forms.Screen]::FromPoint([System.Windows.Forms.Cursor]::Position).WorkingArea
+        $form.StartPosition = 'Manual'
+        # Create the handle on the intended monitor before reading its DPI.
+        $centerX = $workingArea.Left + [int]($workingArea.Width / 2)
+        $centerY = $workingArea.Top + [int]($workingArea.Height / 2)
+        $form.Location = [System.Drawing.Point]::new(($centerX - [int]($form.Width / 2)),($centerY - [int]($form.Height / 2)))
+        $nativeDpi = Get-GuiWindowDpi -WindowHandle $form.Handle
+        $dpiInfo = Resolve-GuiDpi -WindowDpi $nativeDpi.Window -SystemDpi $nativeDpi.System -GraphicsDpi $graphicsDpi -ScalePercent $ScalePercent
+        $displayDpi = $dpiInfo.Effective
+        $sizing = Get-GuiDesktopSizing -Dpi $displayDpi -Width $workingArea.Width -Height $workingArea.Height
+        $layoutScale = $sizing.Scale
+        $targetWidth = $sizing.Width
+        $targetHeight = $sizing.Height
+        $form.Location = [System.Drawing.Point]::new(($centerX - [int]($targetWidth / 2)),($centerY - [int]($targetHeight / 2)))
     }
     $form.Size = [System.Drawing.Size]::new($targetWidth,$targetHeight)
     $form.MinimumSize = [System.Drawing.Size]::new(
@@ -209,13 +278,8 @@ function Show-WindowsDeviceLink {
             'Segoe UI'
         }
 
-        if ($isWinPE) {
-            $pixelSize = [single]($Size * (96.0 / 72.0) * $layoutScale)
-            return [System.Drawing.Font]::new($resolvedFamily,$pixelSize,$Style,[System.Drawing.GraphicsUnit]::Pixel)
-        }
-        return [System.Drawing.Font]::new(
-            $resolvedFamily,$Size,$Style,[System.Drawing.GraphicsUnit]::Point
-        )
+        $pixelSize = [single]($Size * (96.0 / 72.0) * $layoutScale)
+        return [System.Drawing.Font]::new($resolvedFamily,$pixelSize,$Style,[System.Drawing.GraphicsUnit]::Pixel)
     }
 
     function New-Card {
@@ -239,7 +303,8 @@ function Show-WindowsDeviceLink {
             $label.Text = $Title
             $label.Font = New-GuiFont -Size 10 -Style Bold
             $label.Location = [System.Drawing.Point]::new(14,9)
-            $label.AutoSize = $true
+            # A fixed single-line band leaves a gap before the first value.
+            $label.Size = [System.Drawing.Size]::new(280,23)
             $panel.Controls.Add($label)
         }
 
@@ -269,7 +334,7 @@ function Show-WindowsDeviceLink {
         $valueLabel.Text = '-'
         $valueLabel.Font = New-GuiFont -Size 9 -Style Bold
         $valueLabel.Location = [System.Drawing.Point]::new(($X + $CaptionWidth + 6),($Y - 1))
-        $valueLabel.Size = [System.Drawing.Size]::new($ValueWidth,22)
+        $valueLabel.Size = [System.Drawing.Size]::new($ValueWidth,20)
         $valueLabel.AutoEllipsis = $true
         $valueLabel.Tag = "Value:$Caption"
         $Parent.Controls.Add($valueLabel)
@@ -296,7 +361,7 @@ function Show-WindowsDeviceLink {
         $titleLabel.Text = $Title
         $titleLabel.Font = New-GuiFont -Size 8.3 -Style Bold
         $titleLabel.Location = [System.Drawing.Point]::new(14,5)
-        $titleLabel.AutoSize = $true
+        $titleLabel.Size = [System.Drawing.Size]::new(300,17)
         $row.Controls.Add($titleLabel)
 
         $descriptionLabel = New-Object System.Windows.Forms.Label
@@ -304,7 +369,8 @@ function Show-WindowsDeviceLink {
         $descriptionLabel.Font = New-GuiFont -Size 8.2 -Style Regular
         $descriptionLabel.ForeColor = [System.Drawing.Color]::FromArgb(108,108,108)
         $descriptionLabel.Location = [System.Drawing.Point]::new(14,23)
-        $descriptionLabel.AutoSize = $true
+        $descriptionLabel.Height = 20
+        $descriptionLabel.AutoEllipsis = $true
         $row.Controls.Add($descriptionLabel)
 
         $buttonList = New-Object System.Collections.Generic.List[object]
@@ -336,6 +402,7 @@ function Show-WindowsDeviceLink {
         [pscustomobject]@{
             Panel = $row
             Buttons = $buttonList.ToArray()
+            Title = $titleLabel
             Description = $descriptionLabel
             Separator = $separator
         }
@@ -647,7 +714,7 @@ function Show-WindowsDeviceLink {
     $targetTenantTitle.Text = 'Target tenant'
     $targetTenantTitle.Font = New-GuiFont -Size 8.5 -Style Bold
     $targetTenantTitle.Location = [System.Drawing.Point]::new(14,5)
-    $targetTenantTitle.AutoSize = $true
+    $targetTenantTitle.Size = [System.Drawing.Size]::new(300,17)
     $targetTenantRow.Controls.Add($targetTenantTitle)
 
     $targetTenantDescription = New-Object System.Windows.Forms.Label
@@ -672,14 +739,15 @@ function Show-WindowsDeviceLink {
     $targetTenantDescription.Font = New-GuiFont -Size 8.2 -Style Regular
     $targetTenantDescription.ForeColor = [System.Drawing.Color]::FromArgb(108,108,108)
     $targetTenantDescription.Location = [System.Drawing.Point]::new(14,23)
-    $targetTenantDescription.AutoSize = $true
+    $targetTenantDescription.Height = 20
+    $targetTenantDescription.AutoEllipsis = $true
     $targetTenantRow.Controls.Add($targetTenantDescription)
 
     $tenantSelector = New-Object System.Windows.Forms.ComboBox
     $tenantSelector.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
     $tenantSelector.Font = New-GuiFont -Size 8.5 -Style Regular
     $tenantSelector.Location = [System.Drawing.Point]::new(660,9)
-    $tenantSelector.ItemHeight = 22
+    $tenantSelector.ItemHeight = [int](22 * $layoutScale)
     $tenantSelector.Size = [System.Drawing.Size]::new(220,28)
     foreach ($choice in $tenantChoices) {
         [void]$tenantSelector.Items.Add($choice)
@@ -720,7 +788,7 @@ function Show-WindowsDeviceLink {
     $assignedNameTitle.Text = 'Assigned device name (optional)'
     $assignedNameTitle.Font = New-GuiFont -Size 8.5 -Style Bold
     $assignedNameTitle.Location = [System.Drawing.Point]::new(14,5)
-    $assignedNameTitle.AutoSize = $true
+    $assignedNameTitle.Size = [System.Drawing.Size]::new(300,17)
     $assignedNameRow.Controls.Add($assignedNameTitle)
 
     $assignedNameDescription = New-Object System.Windows.Forms.Label
@@ -927,7 +995,7 @@ function Show-WindowsDeviceLink {
     $assignmentTitle.Text = 'Device association'
     $assignmentTitle.Font = New-GuiFont -Size 8.5 -Style Bold
     $assignmentTitle.Location = [System.Drawing.Point]::new(14,5)
-    $assignmentTitle.AutoSize = $true
+    $assignmentTitle.Size = [System.Drawing.Size]::new(300,17)
     $assignmentRow.Controls.Add($assignmentTitle)
 
     $assignmentDescription = New-Object System.Windows.Forms.Label
@@ -935,7 +1003,8 @@ function Show-WindowsDeviceLink {
     $assignmentDescription.Font = New-GuiFont -Size 8.2 -Style Regular
     $assignmentDescription.ForeColor = [System.Drawing.Color]::FromArgb(108,108,108)
     $assignmentDescription.Location = [System.Drawing.Point]::new(14,23)
-    $assignmentDescription.AutoSize = $true
+    $assignmentDescription.Height = 20
+    $assignmentDescription.AutoEllipsis = $true
     $assignmentRow.Controls.Add($assignmentDescription)
 
     $btnAssign = New-Object System.Windows.Forms.Button
@@ -1053,24 +1122,41 @@ function Show-WindowsDeviceLink {
     $consoleBox.BorderStyle = [System.Windows.Forms.BorderStyle]::None
     $activityCard.Controls.Add($consoleBox)
 
-    $statusStrip = New-Object System.Windows.Forms.StatusStrip
-    $statusStrip.Dock = [System.Windows.Forms.DockStyle]::Bottom
-    if ($isWinPE) { $statusStrip.Font = New-GuiFont -Size 9 }
+    # Keep the footer outside the scrollable content. Use the same Label
+    # renderer and pixel font as the row descriptions, including at high DPI.
+    $statusDivider = New-Object System.Windows.Forms.Panel
+    $statusDivider.Dock = [System.Windows.Forms.DockStyle]::Bottom
+    $statusDivider.Height = 1
+    $statusDivider.BackColor = [System.Drawing.Color]::FromArgb(218,218,218)
+    $form.Controls.Add($statusDivider)
 
-    $statusLabel = New-Object System.Windows.Forms.ToolStripStatusLabel
+    $statusBar = New-Object System.Windows.Forms.Panel
+    $statusBar.Dock = [System.Windows.Forms.DockStyle]::Bottom
+    $statusInset = [int](16 * $layoutScale)
+    $statusPadding = [int](4 * $layoutScale)
+    $statusBar.Padding = [System.Windows.Forms.Padding]::new($statusInset,$statusPadding,$statusInset,$statusPadding)
+
+    $statusLabel = New-Object System.Windows.Forms.Label
+    $statusLabel.Font = $targetTenantDescription.Font
+    $statusLabel.Dock = [System.Windows.Forms.DockStyle]::Fill
+    $statusLabel.Padding = [System.Windows.Forms.Padding]::new(0,0,[int](8 * $layoutScale),0)
+    $statusLabel.AutoSize = $false
+    $statusLabel.AutoEllipsis = $true
+    $statusLabel.UseMnemonic = $false
     $statusLabel.Text = 'Ready'
-    $statusLabel.Spring = $true
     $statusLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
 
-    $statusProgress = New-Object System.Windows.Forms.ToolStripProgressBar
+    $statusProgress = New-Object System.Windows.Forms.ProgressBar
+    $statusProgress.Dock = [System.Windows.Forms.DockStyle]::Right
     $statusProgress.Style = [System.Windows.Forms.ProgressBarStyle]::Marquee
     $statusProgress.MarqueeAnimationSpeed = 30
-    $statusProgress.Size = [System.Drawing.Size]::new((220 * $layoutScale),(16 * $layoutScale))
+    $statusProgress.Width = [int](220 * $layoutScale)
     $statusProgress.Visible = $false
 
-    [void]$statusStrip.Items.Add($statusLabel)
-    [void]$statusStrip.Items.Add($statusProgress)
-    $form.Controls.Add($statusStrip)
+    # Dock processes controls in reverse order. Reserve progress space first.
+    $statusBar.Controls.Add($statusLabel)
+    $statusBar.Controls.Add($statusProgress)
+    $form.Controls.Add($statusBar)
 
     function Set-GuiStatus {
         param([string]$Text)
@@ -2710,9 +2796,14 @@ function Show-WindowsDeviceLink {
         $content.Scale([System.Drawing.SizeF]::new($layoutScale,$layoutScale))
         $form.PerformLayout()
     }
-    if ($isWinPE) {
-        # WinPE images can substitute fonts with wider glyphs than Tahoma.
-        foreach ($button in $allActionButtons) {
+    function Set-GuiControlMetrics {
+        # Reserve one line in both idle and busy states. The footer is a
+        # sibling of the scaled content and gets its padding only once.
+        $statusBar.Height = [Math]::Max([int](16 * $layoutScale),$statusLabel.PreferredSize.Height) + $statusBar.Padding.Vertical
+
+        # WinPE may substitute fonts. Desktop text metrics also round differently
+        # at fractional DPI. Keep every action legible, including both Remove buttons.
+        foreach ($button in ($allActionButtons + @($btnCopyActivity,$btnClearActivity))) {
             $button.Width = [Math]::Max($button.Width,$button.PreferredSize.Width)
         }
         $btnAssociateHost.Width = $btnAssociate.Width
@@ -2728,13 +2819,52 @@ function Show-WindowsDeviceLink {
                 if ([string]$label.Tag -like 'Value:*') { $label.Left = $captionWidth + [int](20 * $layoutScale) }
             }
         }
+        # A scaled 17 px heading can be shorter than the font's line height.
+        # Use the top padding for extra height, keeping the description and
+        # separator in place. Anchor to the scaled bounds on every Load.
+        $textRows = @(
+            @{ Title=$targetTenantTitle; Description=$targetTenantDescription }
+            @{ Title=$assignedNameTitle; Description=$assignedNameDescription }
+            @{ Title=$assignmentTitle; Description=$assignmentDescription }
+            $rowTools
+            $rowExport
+            $rowOffboard
+        )
+        $lineGap = [Math]::Max(1,[int]$layoutScale)
+        foreach ($row in $textRows) {
+            $heading = $row.Title
+            $bottom = $row.Description.Top - $lineGap
+            $height = [Math]::Max($heading.Height,$heading.PreferredSize.Height)
+            $heading.Top = [Math]::Max(0,[Math]::Min($heading.Top,$bottom - $height))
+            $heading.Height = [Math]::Min($height,$bottom)
+        }
+
+        # Single-line edit controls use the native preferred height, which can
+        # differ from the scaled design height. Centre them in their own rows.
+        $tenantSelector.Top = [int](($targetTenantRow.Height - $tenantSelector.Height) / 2)
+        $assignedNameInput.Top = [int](($assignedNameRow.Height - $assignedNameInput.Height) / 2)
     }
 
     function Resize-GuiLayout {
         $inset = [int](16 * $layoutScale)
         $gap = [int](14 * $layoutScale)
         $buttonGap = [int](8 * $layoutScale)
-        $fullWidth = [Math]::Max([int](760 * $layoutScale),$content.ClientSize.Width - 2 * $inset)
+        if ($content.ClientSize.Width -le 0 -or $content.ClientSize.Height -le 0) { return }
+        $activityTop = $activityCard.Top - $content.AutoScrollPosition.Y
+        $minimumLogHeight = if ($isWinPE) { [int](66 * $layoutScale) } else { [int](96 * $layoutScale) }
+        $requiredHeight = $activityTop + $minimumLogHeight + 2
+        # Decide whether to scroll before measuring the usable row width. A
+        # vertical scrollbar consumes client width even when the form did not resize.
+        if ($requiredHeight -gt $content.ClientSize.Height) {
+            $content.AutoScroll = $true
+            $content.AutoScrollMinSize = [System.Drawing.Size]::new(1,$requiredHeight)
+        }
+        else {
+            $content.AutoScrollMinSize = [System.Drawing.Size]::Empty
+            $content.AutoScroll = $false
+            $content.VerticalScroll.Value = 0
+        }
+        $fullWidth = [Math]::Max(1,$content.ClientSize.Width - 2 * $inset)
         $halfWidth = [int][Math]::Floor(($fullWidth - $gap) / 2)
         $connectionCard.Left = $deviceCard.Left + $halfWidth + $gap
         $cloudCard.Left = $connectionCard.Left
@@ -2753,20 +2883,26 @@ function Show-WindowsDeviceLink {
         $assignedNameRow.Width = $fullWidth
         $btnUpdateName.Left = $fullWidth - $inset - $btnUpdateName.Width
         $assignedNameInput.Left = $btnUpdateName.Left - $buttonGap - $assignedNameInput.Width
-        $assignedNameDescription.Width = $assignedNameInput.Left - 2 * $gap
+        $assignedNameDescription.Width = [Math]::Max(1,$assignedNameInput.Left - 2 * $gap)
+        $assignedNameTitle.Width = $assignedNameDescription.Width
         $btnSignIn.Left = $fullWidth - $inset - $btnSignIn.Width
         $targetValueRight = if ($usesInteractiveUserAuthentication) { $btnSignIn.Left - $buttonGap } else { $fullWidth - $inset }
         if ($showTenantSelector) {
             $tenantSelector.Left = $targetValueRight - $tenantSelector.Width
+            $targetTenantDescription.Width = [Math]::Max(1,$tenantSelector.Left - 2 * $gap)
         }
         else {
-            $targetTenantValue.Left = [Math]::Max([int](360 * $layoutScale),$targetTenantDescription.Right + $gap)
+            $targetTenantValue.Left = [int](360 * $layoutScale)
+            $targetTenantDescription.Width = $targetTenantValue.Left - 2 * $gap
             $targetTenantValue.Width = [Math]::Max(1,$targetValueRight - $targetTenantValue.Left)
         }
+        $targetTenantTitle.Width = $targetTenantDescription.Width
         $actionsPanel.Width = $fullWidth
         $assignmentRow.Width = $fullWidth
         $btnAssociateHost.Left = $fullWidth - $inset - $btnAssociateHost.Width
         $btnAssign.Left = $btnAssociateHost.Left - $buttonGap - $btnAssign.Width
+        $assignmentDescription.Width = [Math]::Max(1,$btnAssign.Left - 2 * $gap)
+        $assignmentTitle.Width = $assignmentDescription.Width
         $assignmentSeparator.Width = $fullWidth - 2 * $gap
 
         $btnClearActivity.Left = $actionsPanel.Right - $inset - $btnClearActivity.Width
@@ -2778,10 +2914,6 @@ function Show-WindowsDeviceLink {
 
         # Let Activity consume the remaining client area instead of leaving an
         # unused band below the log on taller WinPE and Windows displays.
-        # Keep the full dashboard visible on 768p-class displays while leaving
-        # enough room for a useful multi-line activity log.
-        $activityTop = $activityCard.Top - $content.AutoScrollPosition.Y
-        $minimumLogHeight = if ($isWinPE) { [int](66 * $layoutScale) } else { 96 }
         $activityHeight = [Math]::Max($minimumLogHeight,$content.ClientSize.Height - $activityTop - [int](12 * $layoutScale))
         $activityCard.Height = $activityHeight
         $consoleBox.Height = $activityHeight - [int](22 * $layoutScale)
@@ -2797,27 +2929,20 @@ function Show-WindowsDeviceLink {
                 $right -= $buttonGap
             }
 
+            $row.Description.Width = [Math]::Max(1,$buttons[0].Left - 2 * $gap)
+            $row.Title.Width = $row.Description.Width
             if ($row.Separator) { $row.Separator.Width = $assignmentSeparator.Width }
-        }
-
-        $requiredHeight = $activityTop + $activityHeight + 2
-        $availableHeight = [Math]::Max(0,$content.ClientSize.Height - 2)
-        $scrollTolerance = 10
-
-        if ($requiredHeight -gt ($availableHeight + $scrollTolerance)) {
-            $content.AutoScroll = $true
-            $content.HorizontalScroll.Enabled = $false
-            $content.HorizontalScroll.Visible = $false
-            $content.AutoScrollMinSize = [System.Drawing.Size]::new(1,$requiredHeight)
-        }
-        else {
-            $content.AutoScrollMinSize = [System.Drawing.Size]::Empty
-            $content.AutoScroll = $false
-            $content.VerticalScroll.Value = 0
         }
     }
 
+    Set-GuiControlMetrics
     $form.Add_Resize({ Resize-GuiLayout })
+    # Recheck the real viewport after Windows has created the native handles,
+    # including the status bar and any vertical scrollbar.
+    $form.Add_Load({
+        Set-GuiControlMetrics
+        Resize-GuiLayout
+    })
 
     try {
         Resize-GuiLayout

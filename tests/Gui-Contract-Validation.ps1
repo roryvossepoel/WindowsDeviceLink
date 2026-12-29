@@ -179,7 +179,20 @@ foreach ($required in @(
     '$targetTenantRow.Controls.Add($btnSignIn)',
     '$interactiveTenantReady',
     '-not ($usesInteractiveUserAuthentication -and $script:WdlGuiSessionAuthenticated)',
-    '$form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi',
+    'Get-GuiWindowDpi -WindowHandle $form.Handle',
+    '::GetDpiForWindow($WindowHandle)',
+    'Resolve-GuiDpi -WindowDpi $nativeDpi.Window',
+    'Get-GuiDesktopSizing -Dpi $displayDpi',
+    '$statusBar.Dock = [System.Windows.Forms.DockStyle]::Bottom',
+    '$statusLabel = New-Object System.Windows.Forms.Label',
+    '$statusLabel.Font = $targetTenantDescription.Font',
+    '$statusLabel.AutoEllipsis = $true',
+    '$statusLabel.UseMnemonic = $false',
+    '$statusLabel.Dock = [System.Windows.Forms.DockStyle]::Fill',
+    '$statusProgress.Dock = [System.Windows.Forms.DockStyle]::Right',
+    '$statusProgress.Visible = $Busy',
+    'Set-GuiControlMetrics',
+    '[System.Drawing.GraphicsUnit]::Pixel',
     '$form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None',
     '$content.Scale([System.Drawing.SizeF]::new($layoutScale,$layoutScale))',
     '$pathForm.Scale([System.Drawing.SizeF]::new($layoutScale,$layoutScale))',
@@ -195,6 +208,11 @@ foreach ($required in @(
     if ($source -notmatch [regex]::Escape($required)) {
         throw "FAIL: Show-WindowsDeviceLink is missing expected GUI/delegation contract '$required'."
     }
+}
+
+if ($source -match 'AutoScaleMode\]::Dpi|GraphicsUnit\]::Point' -or
+    [regex]::Matches($source, '\$content\.Scale\(').Count -ne 1) {
+    throw 'FAIL: The GUI must scale text and control bounds exactly once.'
 }
 
 # Exercise the packaged sizing and resize helpers with synthetic work areas.
@@ -284,7 +302,7 @@ foreach ($layoutContract in @(
     '$assignmentPanel = New-Card -Title '''' -X 14 -Y 294 -Width 1030 -Height 46',
     '$btnSignIn.Size = [System.Drawing.Size]::new(118,28)',
     '$assignmentRow.Size = [System.Drawing.Size]::new(1030,46)',
-    '$tenantSelector.ItemHeight = 22',
+    '$tenantSelector.ItemHeight = [int](22 * $layoutScale)',
     '$tenantSelector.Size = [System.Drawing.Size]::new(220,28)',
     '$actionsPanel.Height = 184'
 )) {

@@ -42,14 +42,15 @@
             LicenseUri = 'https://github.com/roryvossepoel/WindowsDeviceLink/blob/main/LICENSE'
             ProjectUri = 'https://github.com/roryvossepoel/WindowsDeviceLink'
             IconUri    = 'https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/docs/images/windowsdevicelink-gallery.png'
-            Prerelease = 'preview1'
+            Prerelease = ''
             ReleaseNotes = @'
-WindowsDeviceLink 1.2.0-preview1
+WindowsDeviceLink 1.2.0
 - Use native ARM64 Windows PE for identity readout, CSV export and pre-association.
 - Check an administrator-supplied ARM64 Windows.Management.Service.dll in a separate process.
 - Display the dashboard version from the module that started it.
 
 Complete local association in Windows 11. No Function App update is required.
+See https://github.com/roryvossepoel/WindowsDeviceLink/blob/v1.2.0/docs/releases/1.2.0.md
 '@
             RequireLicenseAcceptance = $false
         }

@@ -4,13 +4,15 @@
 
 An assigned name is the computer name requested for Windows Autopilot device
 preparation. Verify `AssignedDeviceNameKnown` and `AssignedDeviceName` after
-the change. Check `ManagedDeviceName` separately after enrollment.
+the change. Check `ManagedDeviceName` separately after enrollment. See the
+[OOBE naming FAQ](FAQ.md#why-does-intune-show-associated-but-not-yet-named) to check the
+effective Windows hostname before sign-in.
 
 [Supported routes](#supported-routes) · [Dashboard steps](GUI.md#assign-a-device-name) · [Live evidence](#live-evidence)
 
 [Version 1.1.0](releases/1.1.0.md) introduced naming in Direct, Backend and
 Webhook workflows. [1.1.2](releases/1.1.2.md) added dashboard prefill and
-change detection. Examples target [1.1.3](releases/1.1.3.md). See
+change detection. Examples target [1.2.0](releases/1.2.0.md). See
 [issue #84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84)
 and [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85)
 for the implementation history.
@@ -55,15 +57,15 @@ for the selected tenant. The live evidence below covers DeviceCode and the Backe
 GUI name update using the deployment's configured application identity. Separate
 module Interactive naming has no live confirmation in this run.
 
-## Use version 1.1.3
+## Use version 1.2.0
 
-Install version `1.1.3` using the [installation guide](INSTALLATION.md). Verify the
+Install version `1.2.0` using the [installation guide](INSTALLATION.md). Verify the
 imported version, path and assigned-name command when an older installation is also
 available. Use a canonical tenant GUID for an explicit `-TenantId`; registration
 verifies it against the authenticated tenant before writing.
 
 ```powershell
-Import-Module WindowsDeviceLink -RequiredVersion 1.1.3 -Force
+Import-Module WindowsDeviceLink -RequiredVersion 1.2.0 -Force
 Get-Module WindowsDeviceLink | Select-Object Name,Version,Path
 Get-Command Set-WindowsDeviceLinkDeviceName
 
@@ -224,9 +226,11 @@ remains applicable to its tested route. This run adds no fresh OOBE, Backend Mov
 Repair or Webhook live claim.
 
 Name clearing, post-association device rename, atomic naming in the initial Graph
-import, and policy-template precedence remain outside this naming contract. Separate
-live module Interactive, ARM64 and WinPE naming coverage is not claimed. Existing
-DeviceCode GUI responsiveness/log-copy behavior during authentication is unchanged.
+import, and policy-template precedence remain outside this naming contract.
+The 2026-12-10 tests did not cover Interactive sign-in or naming in ARM64 WinPE.
+The separate [ARM64 WinPE lab](../TESTING.md#arm64-winpe-lab-and-oobe-naming)
+used Direct mode with DeviceCode. Existing DeviceCode GUI responsiveness/log-copy
+behavior during authentication is unchanged.
 
 ## Standalone contract probe
 

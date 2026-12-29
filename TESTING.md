@@ -1,7 +1,27 @@
 # WindowsDeviceLink validation matrix
 
-Last updated on 2026-12-28. See the [validation checklist](docs/VALIDATION-CHECKLIST.md)
+Last updated on 2026-12-29. See the [validation checklist](docs/VALIDATION-CHECKLIST.md)
 for release checks. Each result applies to the tested artifact and environment.
+
+## ARM64 WinPE lab and OOBE naming
+
+On 2026-12-29, an operator tested an experimental build on one physical
+Surface Laptop (7th Edition) for [issue #74](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74).
+These results establish the hardware basis for [1.2.0](docs/releases/1.2.0.md).
+The operator did not repeat the hardware run with the final package.
+
+| Stage | Observation |
+|---|---|
+| Native ARM64 WinPE | The dashboard reported ARM64 PowerShell and `DirectDll` activation. CSV export succeeded. |
+| Direct mode with DeviceCode | **Pre-associate** created the record with an assigned name. **Refresh cloud** confirmed the name. **Apply name** changed it on the same association. Graph and Intune showed the updated name. |
+| Restart into the existing Windows 11 installation already in OOBE | Intune showed `Associated`, `Not enrolled` and `Not yet named`. The device preparation policy showed `Not assigned`. |
+| After the operator assigned a device preparation policy to the device | In Windows OOBE (build 26300.10251), `hostname` returned the updated assigned name. |
+
+The operator confirmed that **Apply device name template** was unset in the
+assigned policy and captured the local hostname only after policy assignment.
+The test did not cover enrollment completion or
+[which name takes precedence when a template is also set](https://github.com/roryvossepoel/WindowsDeviceLink/issues/96).
+See the [OOBE naming FAQ](docs/FAQ.md#why-does-intune-show-associated-but-not-yet-named) for the checks.
 
 <a id="113-release-preparation"></a>
 
@@ -212,7 +232,7 @@ text-only adjustment did not change the tag or release assets.
 
 | Area | Recorded evidence | Remaining current-run evidence |
 |---|---|---|
-| Direct assigned device names (source candidates) | DeviceCode CLI update, GUI update and GUI registration with a name passed on 2026-12-10; OOBE success reported for the earlier tested route | Separate module Interactive, ARM64/WinPE naming and wider naming behavior remain outside the recorded live runs |
+| Direct assigned device names | DeviceCode CLI and GUI naming passed on 2026-12-10. The [ARM64 WinPE lab](#arm64-winpe-lab-and-oobe-naming) verified the updated name in Windows OOBE on 2026-12-29. | Interactive sign-in and naming template precedence remain unverified for this workflow. |
 | Backend assigned device names (source candidates) | Runtime candidate `76cb86e` passed CI #566 and the focused 2026-12-10 deployment/catalog, GUI name update, separate read-back and Intune portal checks | Other named lifecycle/Webhook routes retain automated coverage; no fresh Backend OOBE pass is claimed |
 | Automated regression and publication | Maintenance CI #579, release-candidate CI #580 and exact publication-source CI #581 passed; stable 1.1.1 GitHub/Gallery publication and downloaded artifacts were independently verified ([evidence](#111-publication)) | Actual Windows Gallery-package smoke check remains pending; publication verification is complete |
 | Backend on Windows 11 AMD64 / ARM64 and AMD64 WinPE | Physical-device lifecycle tests recorded below; ARM64 completion uses full Windows | Retest affected paths only after relevant changes; no blanket lifecycle rerun for stable |
@@ -526,7 +546,7 @@ Do not treat the [historical 0.10 test plan](docs/TEST-MATRIX-0.10.0.md) as the 
 authentication matrix. Current Direct authentication is Interactive or DeviceCode;
 certificate/client-secret authentication belongs to the backend's Graph connection.
 
-The primary Windows Autopilot Device Preparation Device Association workflow has been validated on physical AMD64 hardware across Windows 11 and AMD64 Windows PE. The full-Windows workflow has also been validated end to end on physical ARM64 hardware through the registered system runtime. The [ARM64 WinPE preview](docs/WINPE-WORKFLOW.md#arm64-winpe-preview) has separate lab evidence. Use native PowerShell on ARM64.
+The primary Windows Autopilot Device Preparation Device Association workflow has been validated on physical AMD64 hardware across Windows 11 and AMD64 Windows PE. The full-Windows workflow has also been validated end to end on physical ARM64 hardware through the registered system runtime. See the separate [ARM64 WinPE results](#arm64-winpe-lab-and-oobe-naming). Use native PowerShell on ARM64.
 
 ## Confirmed direct functionality
 

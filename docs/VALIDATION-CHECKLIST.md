@@ -5,16 +5,16 @@
 Reviewed on 2026-12-29. See the [validation record](../TESTING.md) for
 artifacts, hashes, test environments and earlier versions.
 
-## ARM64 WinPE preview
+## ARM64 WinPE
 
 [Issue #74](https://github.com/roryvossepoel/WindowsDeviceLink/issues/74) tracks
-the ARM64 WinPE work. The original [Surface lab](WINPE-WORKFLOW.md#arm64-winpe-preview)
+the ARM64 WinPE work in [1.2.0](releases/1.2.0.md). The original [Surface lab](WINPE-WORKFLOW.md#arm64-winpe)
 used a test build. Record the exact package for each subsequent run.
 
 - [x] On a physical ARM64 device, verify native PowerShell, direct DLL activation, identity readout and CSV export in the dashboard.
 - [x] Use Direct DeviceCode to pre-associate, refresh the cloud record and change the individual device name. Verify the new name in Intune.
 - [x] Return to the existing Windows 11 OOBE installation. Check association and verify the updated hostname with a device preparation policy without a naming template.
-- [ ] On the [packaged preview](INSTALLATION.md#arm64-windows-pe-preview), record ADK, WinPE and DLL builds. Confirm both runtime checks, **Export CSV** and the disabled **Associate** button on ARM64.
+- [ ] On the [Gallery package](INSTALLATION.md#arm64-windows-pe), record ADK, WinPE and DLL builds. Confirm both runtime checks, **Export CSV** and the disabled **Associate** button on ARM64.
 - [ ] Recheck AMD64 WinPE runtime activation and the registered Windows 11 runtime on each affected architecture.
 - [ ] Track ARM64 WinPE Backend, offboarding and firmware reset coverage separately.
 
@@ -178,7 +178,7 @@ changes or evidence of a regression arise.
 Retest the affected route after changes to the DLL loader, architecture/environment
 detection, WinPE authentication or firmware behavior. The supported WinPE workflow
 uses an administrator-supplied compatible DLL. Native completion belongs to full
-Windows/OOBE. See the separate [ARM64 preview checks](#arm64-winpe-preview).
+Windows/OOBE. See the separate [ARM64 checks](#arm64-winpe).
 
 ## 3. Operator UI review
 

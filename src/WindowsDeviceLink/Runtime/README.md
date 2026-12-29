@@ -17,10 +17,10 @@ C:\Windows\System32\Windows.Management.Service.dll
 ## Windows PE
 
 Supply a compatible copy matching the native WinPE architecture. Use AMD64 for
-AMD64 WinPE. For ARM64 WinPE, use the 1.2.0-preview1 module with native ARM64
+AMD64 WinPE. For ARM64 WinPE, use the 1.2.0 module with native ARM64
 Windows PowerShell 5.1 and an original ARM64 DLL on trusted local storage.
 The ARM64 activation check starts a separate PowerShell process and respects
-the execution policy. The 1.1.3 release supports ARM64 on full Windows only.
+the execution policy. Complete device association in Windows 11.
 
 The easiest option is to place the file here after installing/downloading the module:
 

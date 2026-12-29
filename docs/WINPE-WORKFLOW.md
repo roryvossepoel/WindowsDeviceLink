@@ -2,11 +2,11 @@
 
 [WindowsDeviceLink](../README.md) / [Documentation](README.md)
 
-Prepare a physical device for Intune in **AMD64 WinPE** or the
-[ARM64 WinPE preview](#arm64-winpe-preview). Complete the association in
-Windows 11. The published 1.1.3 module supports WinPE on AMD64 only.
+Prepare a physical device for Intune in **AMD64 WinPE** or
+[ARM64 WinPE](#arm64-winpe). Complete the association in
+Windows 11. ARM64 WinPE support starts with version 1.2.0.
 
-[Install on AMD64](INSTALLATION.md#amd64-windows-pe) · [Install on ARM64](INSTALLATION.md#arm64-windows-pe-preview) · [Supply the DLL](#bring-your-own-dll-byo-dll) · [Run the example](#example-pre-associate-from-windows-pe) · [Check capabilities](#support-matrix)
+[Install on AMD64](INSTALLATION.md#amd64-windows-pe) · [Install on ARM64](INSTALLATION.md#arm64-windows-pe) · [Supply the DLL](#bring-your-own-dll-byo-dll) · [Run the example](#example-pre-associate-from-windows-pe) · [Check capabilities](#support-matrix)
 
 ## Recommended deployment flow
 
@@ -29,7 +29,7 @@ WindowsDeviceLink calls the compatibility path for this limitation **Bring Your 
 
 - **Full Windows 11** provides and registers its own runtime.
 - **AMD64 WinPE** requires a compatible AMD64 DLL.
-- **ARM64 WinPE preview** requires a compatible ARM64 DLL on trusted local storage and native ARM64 Windows PowerShell 5.1.
+- **ARM64 WinPE** requires a compatible ARM64 DLL on trusted local storage and native ARM64 Windows PowerShell 5.1.
 
 The same compatible Microsoft binary used by Windows 11 can be activated directly in WinPE. Microsoft has not documented whether or when WinPE will include and register the DeviceLink runtime natively. WindowsDeviceLink therefore describes BYO-DLL as the current compatibility route without claiming that it is temporary or permanent. If native WinPE support appears later, the runtime-selection behavior can be reassessed.
 
@@ -59,9 +59,9 @@ These are project validation results, not a claim that `KB5129195` itself is the
 
 Microsoft requirements: <https://learn.microsoft.com/autopilot/device-preparation/requirements>
 
-## ARM64 WinPE preview
+## ARM64 WinPE
 
-Follow the [1.2.0-preview1 installation steps](INSTALLATION.md#arm64-windows-pe-preview)
+Follow the [1.2.0 installation steps](INSTALLATION.md#arm64-windows-pe)
 to check the supplied runtime and open `Show-WindowsDeviceLink`. Use **Sign in**
 with DeviceCode. Verify the target tenant, enter an optional name, select
 **Pre-associate** and check the record with **Refresh cloud**. To revise a
@@ -78,7 +78,7 @@ and the ARM64 WinPE Backend and offboarding workflows remain unverified.
 
 ## What has been validated in AMD64 Windows PE
 
-Version 1.1.3 adjusts the [dashboard layout](GUI.md#windows-11-and-windows-pe)
+Version 1.1.3 introduced changes to the [dashboard layout](GUI.md#windows-11-and-windows-pe)
 for WinPE display scaling. The [visual checks](../TESTING.md#winpe-layout-checks)
 covered the preview UI without the runtime DLL. The runtime evidence below
 comes from separate tests.
@@ -184,7 +184,7 @@ A local reset changes the device identity lifecycle and should be performed deli
 Both WinPE columns assume a compatible administrator-supplied runtime.
 The ARM64 column reflects the physical lab run above.
 
-| Capability | Windows 11 | AMD64 WinPE | ARM64 WinPE preview |
+| Capability | Windows 11 | AMD64 WinPE | ARM64 WinPE |
 |---|---|---|---|
 | Runtime activation | Yes | Yes | Yes |
 | Generate/read DeviceLink identity | Yes | Yes | Read verified |

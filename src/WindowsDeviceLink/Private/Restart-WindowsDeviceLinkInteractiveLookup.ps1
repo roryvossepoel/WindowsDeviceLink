@@ -16,6 +16,7 @@ function Get-WindowsDeviceLinkLookupIdentity {
     }
     # Graph SDK versions differ in the optional identity information exposed.
     if ($Context.HomeAccountId) { $identity.HomeAccountId = [string]$Context.HomeAccountId }
+    if ($Context.WamEnabled -eq $true) { $identity.WamEnabled = $true }
     return $identity
 }
 
@@ -37,20 +38,46 @@ function Restart-WindowsDeviceLinkInteractiveLookup {
     $failure = 'Microsoft Graph rejected the Intune Device Association lookup after Interactive sign-in (HTTP 401). The association state is unknown.'
     $guidance = 'Check the account, tenant, active PIM role and Intune permissions. If permitted, retry explicitly with -Method DeviceCode or use a configured Backend.'
     if ($Session.Attempted) {
-        throw "$failure The lookup was still unauthorized after one new Interactive sign-in. $guidance"
+        throw "$failure The lookup was still unauthorized after one Interactive recovery attempt. $guidance"
     }
 
-    # One budget for the entire lookup, including every page. Leave other
-    # Graph sessions and the Windows broker cache alone.
+    # One recovery budget for the entire lookup, including every page.
     $Session.Attempted = $true
     $identity = $Session.Identity
-    if (-not $identity -or -not (Test-WindowsDeviceLinkLookupIdentity -Expected $identity -Context (Get-MgContext -ErrorAction Stop))) {
+    $context = Get-MgContext -ErrorAction Stop
+    if (-not $identity -or -not (Test-WindowsDeviceLinkLookupIdentity -Expected $identity -Context $context)) {
         throw "$failure The original process session could not be verified. No retry was made. $guidance"
     }
 
-    Write-Information -InformationAction Continue -Tags 'WindowsDeviceLinkInteractiveRetry' -MessageData 'Intune returned HTTP 401. Signing in again once for this lookup. Choose the same work account if prompted.'
+    $reuseWamRecord = $false
+    $tags = @('WindowsDeviceLinkInteractiveRetry')
+    $message = 'Intune returned HTTP 401. Signing in again once for this lookup.'
+    if ($identity.WamEnabled) {
+        Write-Information -InformationAction Continue -Tags 'WindowsDeviceLinkWamRefresh' -MessageData 'Intune returned HTTP 401. Checking whether the current WAM session can be refreshed.'
+        $refresh = Invoke-WindowsDeviceLinkWamRefresh -Context $context -Identity $identity
+        switch ($refresh) {
+            'Mismatch' { throw "$failure The account, tenant or Graph environment could not be verified. No retry was made. $guidance" }
+            'Refreshed' {
+                $reuseWamRecord = $true
+                $tags += 'WindowsDeviceLinkWamRefreshed'
+                $message = 'WAM session refreshed. Reconnecting with the existing sign-in record.'
+            }
+            'Unavailable' { $message = 'Silent WAM refresh unavailable. Signing in again once for this lookup.' }
+        }
+    }
+    Write-Information -InformationAction Continue -Tags $tags -MessageData "$message Choose the same work account if prompted."
+    # Both the broker and GUI event handlers can run while we wait. Never
+    # disconnect a different process context or remove accounts from Windows.
+    if (-not (Test-WindowsDeviceLinkLookupIdentity -Expected $identity -Context (Get-MgContext -ErrorAction Stop))) {
+        throw "$failure The original process session changed. No retry was made. $guidance"
+    }
     try {
-        Disconnect-MgGraph -ErrorAction Stop | Out-Null
+        # Disconnect-MgGraph deletes the SDK sign-in record even in Process
+        # scope. After broker refresh, rebuild the Graph client with that
+        # record intact. Only the original fallback requires a fresh sign-in.
+        if (-not $reuseWamRecord) {
+            Disconnect-MgGraph -ErrorAction Stop | Out-Null
+        }
         $connect = $Session.Parameters.Clone()
         $connect.TenantId = $identity.TenantId
         Connect-WindowsDeviceLink @connect -ErrorAction Stop | Out-Null

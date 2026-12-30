@@ -1,6 +1,6 @@
 @{
     RootModule        = 'WindowsDeviceLink.psm1'
-    ModuleVersion     = '1.2.1'
+    ModuleVersion     = '1.2.2'
     GUID              = '776a2252-d4f4-495d-9445-ac3195ebbf46'
     Author            = 'Rory Vossepoel'
     CompanyName       = 'Community'
@@ -44,12 +44,14 @@
             IconUri    = 'https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/docs/images/windowsdevicelink-gallery.png'
             Prerelease = ''
             ReleaseNotes = @'
-WindowsDeviceLink 1.2.1
-- Update an associated device's assigned Autopilot name for its next enrollment, even when already enrolled.
-- Use Apply name or Set-WindowsDeviceLinkDeviceName with -ExpectedAssociationState Associated and -SerialNumber.
-- Keep the current Windows hostname and Intune managed-device name unchanged.
-
-Direct mode needs only the module. For associated updates in Backend mode, deploy the matching Function App package.
+WindowsDeviceLink 1.2.2
+- On HTTP 401 during an Interactive association lookup, try to refresh the verified WAM session and retain the sign-in record for the one-time Graph reconnect.
+- Clear an individual assignment with Clear name or Set-WindowsDeviceLinkDeviceName -DeviceName '' and the device serial number.
+- Backend clearing requires ClearAssignedDeviceName. Direct mode uses the association only.
+- Scale the dashboard to the opening monitor on Windows 11 AMD64 and ARM64.
+- Use Show-WindowsDeviceLink -ScalePercent 150 to request a specific scale on Windows 11 (100-300).
+- Fit the row headings, action buttons and status text to the available space. Keep the status bar visible while scrolling.
+- Existing backends continue to support their original operations.
 '@
             RequireLicenseAcceptance = $false
         }

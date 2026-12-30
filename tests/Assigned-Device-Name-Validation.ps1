@@ -238,6 +238,141 @@ foreach ($case in $associatedCases) {
 }
 Write-Host 'PASS: Interactive assigned names before and after enrollment, identity checks and single-field PATCH'
 
+# Explicit clear is a standalone operation. Exercise both real transport helpers
+# with the SDK and REST wires mocked. Never treat a missing value as proof.
+$clearCases=@(
+    @{Name='Enrolled';Status='Verified';Calls='GGPG'}
+    @{Name='Preassociated';Status='Verified';Calls='GGPG'}
+    @{Name='DeviceCode';Status='Verified';Calls='GGPG'}
+    @{Name='NullAfter';Status='Verified';Calls='GGPG'}
+    @{Name='AlreadyEmpty';Status='Verified';Calls='G'}
+    @{Name='AlreadyNull';Status='Verified';Calls='G'}
+    @{Name='NowEmpty';Status='Verified';Calls='GG'}
+    @{Name='WhatIf';Status='Skipped';Calls='G'}
+    @{Name='MissingBefore';Calls='G'}
+    @{Name='UnexpectedValue';Calls='G'}
+    @{Name='WhitespaceBefore';Calls='G'}
+    @{Name='StaleDraft';Calls='G'}
+    @{Name='DifferentName';Calls='GG'}
+    @{Name='DifferentAccount';Calls='GG'}
+    @{Name='DifferentTenant';Calls='GG'}
+    @{Name='DifferentId';Calls='GG'}
+    @{Name='DifferentState';Calls='GG'}
+    @{Name='DifferentSerial';Calls='GG'}
+    @{Name='LostName';Calls='GG'}
+    @{Name='PatchFailure';Status='Unverified';Calls='GGP'}
+    @{Name='ReadFailure';Status='Unverified';Calls='GGPG'}
+    @{Name='MissingAfter';Status='Unverified';Calls='GGPG'}
+    @{Name='StaleRead';Status='Unverified';Calls='GGPG'}
+    @{Name='DifferentRecordAfter';Status='Unverified';Calls='GGPG'}
+    @{Name='InvalidAfter';Status='Unverified';Calls='GGPG'}
+    @{Name='NullInput';Calls=''}
+    @{Name='OmittedInput';Calls=''}
+    @{Name='MissingSerial';Calls=''}
+    @{Name='BlankInput';Calls=''}
+    @{Name='ArrayInput';Calls=''}
+    @{Name='ImplicitClear';Calls=''}
+    @{Name='ConflictingIntent';Calls=''}
+)
+foreach ($case in $clearCases) {
+    $probe=& $module {
+        param($scenario)
+        $tenant='22222222-2222-2222-2222-222222222222'
+        $association='11111111-1111-1111-1111-111111111111'
+        $other='33333333-3333-3333-3333-333333333333'
+        $probe=@{ Calls=''; Logins=0; BadWire=$false; Name='TEST-ONE' }
+        function Connect-WindowsDeviceLink { $probe.Logins++ }
+        function Get-MgContext {
+            $account=if ($scenario -eq 'DifferentAccount' -and $probe.Calls -eq 'GG') { 'changed@example.invalid' } else { 'test@example.invalid' }
+            [pscustomobject]@{ TenantId=$tenant; AuthType='Delegated'; Account=$account }
+        }
+        function Get-WindowsDeviceLinkDeviceCodeToken {
+            $probe.Logins++
+            [pscustomobject]@{TenantId=$tenant;AccessToken='synthetic'}
+        }
+        function Invoke-TestAssociationWire {
+            param($Uri,$Method,$Body,$ContentType,$NativeCall)
+            if ($Uri -cne "https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/$association" -or
+                $Method -notin 'GET','PATCH' -or $NativeCall -ne ($scenario -eq 'DeviceCode')) {
+                $probe.BadWire=$true
+                throw 'Unexpected endpoint, method or client.'
+            }
+            if ($Method -eq 'PATCH') {
+                $probe.Calls+='P'
+                if ($Body -cne '{"displayName":""}' -or $ContentType -ne 'application/json') {
+                    $probe.BadWire=$true
+                    throw 'Unexpected clear body.'
+                }
+                if ($scenario -eq 'PatchFailure') { throw 'HTTP 503' }
+                if ($scenario -ne 'StaleRead') { $probe.Name='' }
+                return
+            }
+            $probe.Calls+='G'
+            $raw=@{ id=$association; tenantId=$tenant; serialNumber='TEST-SERIAL'; associationState='associated'
+                    managedDeviceName='ENROLLED-PC'; managedDeviceId=$other; displayName=$probe.Name }
+            switch ($scenario) {
+                Preassociated { $raw.associationState='preassociated'; $raw.managedDeviceId=$null; $raw.managedDeviceName=$null }
+                AlreadyEmpty { $raw.displayName='' }
+                AlreadyNull { $raw.displayName=$null }
+                MissingBefore { $raw.Remove('displayName') }
+                UnexpectedValue { $raw.displayName=@() }
+                WhitespaceBefore { $raw.displayName='   ' }
+                NowEmpty { if ($probe.Calls -eq 'GG') { $raw.displayName='' } }
+                DifferentName { if ($probe.Calls -eq 'GG') { $raw.displayName='REPLACED' } }
+                DifferentId { if ($probe.Calls -eq 'GG') { $raw.id=$other } }
+                DifferentState { if ($probe.Calls -eq 'GG') { $raw.associationState='preassociated' } }
+                DifferentTenant { if ($probe.Calls -eq 'GG') { $raw.tenantId=$other } }
+                DifferentSerial { if ($probe.Calls -eq 'GG') { $raw.serialNumber='OTHER-PC' } }
+                LostName { if ($probe.Calls -eq 'GG') { $raw.Remove('displayName') } }
+                MissingAfter { if ($probe.Calls -eq 'GGPG') { $raw.Remove('displayName') } }
+                NullAfter { if ($probe.Calls -eq 'GGPG') { $raw.displayName=$null } }
+                InvalidAfter { if ($probe.Calls -eq 'GGPG') { $raw.displayName=$false } }
+                ReadFailure { if ($probe.Calls -eq 'GGPG') { throw 'HTTP 403' } }
+                DifferentRecordAfter { if ($probe.Calls -eq 'GGPG') { $raw.id=$other } }
+            }
+            $raw
+        }
+        function Invoke-MgGraphRequest { param($Uri,$Method,$Body,$ContentType) Invoke-TestAssociationWire $Uri $Method $Body $ContentType $false }
+        function Invoke-RestMethod { param($Uri,$Method,$Body,$ContentType,$Headers) Invoke-TestAssociationWire $Uri $Method $Body $ContentType $true }
+        $params=@{
+            Method='Interactive'; TenantId=$tenant; AssociationId=$association; SerialNumber='TEST-SERIAL'
+            ExpectedAssociationState='Associated'; DeviceName=''; Confirm=$false
+        }
+        switch ($scenario) {
+            Preassociated { $params.Remove('ExpectedAssociationState') }
+            DeviceCode { $params.Method='DeviceCode' }
+            WhatIf { $params.WhatIf=$true; $params.Remove('Confirm') }
+            NullInput { $params.DeviceName=$null }
+            BlankInput { $params.DeviceName=' ' }
+            ArrayInput { $params.DeviceName=@('') }
+            OmittedInput { $params.Remove('DeviceName') }
+            MissingSerial { $params.Remove('SerialNumber'); $params.Remove('ExpectedAssociationState') }
+        }
+        try {
+            $probe.Result=switch ($scenario) {
+                StaleDraft { Set-WindowsDeviceLinkDeviceNameCore @params -ClearAssignment -ExpectedAssignedDeviceName 'TEST-ZERO' }
+                ImplicitClear { Set-WindowsDeviceLinkDeviceNameCore @params }
+                ConflictingIntent { $params.DeviceName='REPLACE'; Set-WindowsDeviceLinkDeviceNameCore @params -ClearAssignment }
+                default { Set-WindowsDeviceLinkDeviceName @params }
+            }
+        } catch { $probe.Failure=$_.Exception.Message }
+        $probe
+    } $case.Name
+    $result=$probe.Result
+    Assert-True (-not $probe.BadWire -and $probe.Calls -ceq $case.Calls) "Clear $($case.Name): unexpected calls $($probe.Calls). $($probe.Failure)"
+    if (-not $case.Calls) { Assert-True ($probe.Logins -eq 0) 'Invalid clear unexpectedly attempted sign-in.' }
+    if (-not $case.Status) {
+        Assert-True ($probe.Failure -and -not $result) "Clear $($case.Name): expected refusal."
+    } else {
+        Assert-True (-not $probe.Failure -and $result.Status -eq $case.Status -and $result.Success -eq ($case.Status -eq 'Verified')) "Clear $($case.Name): incorrect result. $($probe.Failure)"
+        if ($result.Success) {
+            Assert-True ($result.AssignedDeviceNameKnown -and [string]::IsNullOrEmpty($result.AssignedDeviceName) -and $result.Changed -eq ($probe.Calls -eq 'GGPG')) "Clear $($case.Name): expected verified empty assignment."
+        }
+        if ($case.Status -eq 'Unverified') { Assert-True (-not $result.RetrySafe) 'Ambiguous clear must not be blindly retryable.' }
+    }
+}
+Write-Host "PASS: $($clearCases.Count) standalone clear cases including the exact Graph request, identity guards and read-back"
+
 foreach ($scenario in @('Omitted','Success','Failure')) {
     $outcome=& $module {
         param($Scenario)

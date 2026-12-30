@@ -50,9 +50,11 @@ fails before mutation instead of silently ignoring the name or replaying the
 operation. Updating the Function code adds naming while retaining the settings above.
 
 For [updates after association](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices),
-version 1.2.1 also checks for `AssociatedDeviceName` in the authenticated
-catalog. Deploy the matching Function ZIP to enable this operation. An older
+modules from 1.2.1 onward also check for `AssociatedDeviceName` in the authenticated
+catalog. Module 1.2.2 works with an existing 1.2.1 Function App. An older
 Function with only `AssignedDeviceName` can still update pre-associated devices.
+The [clear action in 1.2.2](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment)
+also checks for `ClearAssignedDeviceName` before clearing. It adds no settings.
 
 ## Shared multitenant application
 

@@ -1,7 +1,98 @@
 # WindowsDeviceLink validation matrix
 
-Last updated on 2026-12-29. See the [validation checklist](docs/VALIDATION-CHECKLIST.md)
+Last updated on 2026-12-30. See the [validation checklist](docs/VALIDATION-CHECKLIST.md)
 for release checks. Each result applies to the tested artifact and environment.
+
+## 1.2.2 clear an assigned name
+
+On 2026-12-30 the operator captured Intune saving an empty individual
+assignment on an associated ARM64 Surface. The portal sent
+`PATCH /beta/deviceManagement/tenantAssociatedDevices/{associationId}`
+with only `{"displayName":""}` and received HTTP 200.
+
+On a Surface Laptop 3, the operator used `1.2.2-clearlab1` in Direct mode
+with DeviceCode to set a test name on a pre-associated device. After the
+operator erased the name and confirmed **Clear name**, Intune showed an
+empty assignment. The dashboard reported **Not assigned**. A later Interactive
+lookup showed the same pre-association ID, a known assignment with no name
+and unchanged local firmware state (2/4). No enrollment was performed.
+
+On 2026-12-30 the same Surface Laptop 3 ran the staged 1.2.2 module from
+[Module CI #613](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52746547601)
+in Backend mode. The deployed 1.2.2 Function package advertised
+`ClearAssignedDeviceName`. The operator tested both choices on a
+pre-associated test device.
+
+- **No** preserved the assigned test name. A separate backend read confirmed
+  the original value before the next attempt.
+- The operator chose **Yes** and closed the dashboard. An independent backend
+  read then confirmed a known empty assignment on the same pre-association.
+  The tenant, association ID, local link ID, firmware state (2/4) and
+  reported managed-device name stayed the same.
+
+This test did not enroll the device or determine its next Windows name.
+Offline tests cover both association states, missing and stale values,
+known empty results, WhatIf, backend capability checks and ambiguous writes.
+For the procedure,
+see [clear an individual assignment](docs/ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment).
+
+## 1.2.2 Interactive recovery
+
+On the same Windows 11 AMD64 device, Interactive lookups returned HTTP 401
+while DeviceCode returned HTTP 200. This was reproduced outside the module.
+A standalone WAM refresh restored access for the same operator. In a new
+process, the enrollment and association reads both returned 200. The GUI
+then read the existing association. The cause of the initial refusal is
+unconfirmed.
+
+Both WAM previews exercised the module recovery path after a successful
+initial read by simulating a 401 locally. WAM renewal and the subsequent
+Intune GET were real. The first preview required two sign-ins. With
+`wamlab2`, the broker refreshed the session, the account matched and the GET
+returned 200 with no prompts. The second preview retained the SDK sign-in
+record. A silent sign-in can still depend on the session and tenant policy.
+
+On 2026-12-30 the operator signed in through WAM in Windows PowerShell 5.1
+before activating the PIM role. After activation, the staged 1.2.2 module
+read the expected association in the same process. An independent GET
+returned HTTP 200. No 401 occurred, so this run verified normal access
+after activation. It did not trigger automatic recovery.
+
+If a real 401 recurs, record the initial status, recovery message, whether
+the identity stayed the same and the result of the automatic retry in the
+same process. This remains a follow-up observation for 1.2.2. Exclude
+credentials, device codes and identifying details.
+
+## 1.2.2 dashboard scaling
+
+The [1.2.2 update](docs/releases/1.2.2.md) retains the scaling changes from
+`1.2.2-dpilab5`. The combined candidate includes the naming and authentication
+changes above and has an empty prerelease field.
+
+| Date | Windows 11 device and build | Mode and display | Observation |
+|---|---|---|---|
+| 2026-12-29 | Surface Laptop (7th Edition), ARM64, `dpilab4` | Live Backend, Function API key, 150% | Local and cloud state loaded. The status text matched the row descriptions and the action captions were readable. |
+| 2026-12-30 | Surface Laptop 3, AMD64, `dpilab4` | Offline Backend, 100% | Two of 39 size checks flagged **Copy** and **Clear**. Each needed 64 × 25 px and had 64 × 24 px. No overlap or out-of-bounds findings. |
+| 2026-12-30 | Surface Laptop 3, AMD64, `dpilab5` | Offline Direct, 100% | 40 size checks, zero findings. Both Activity buttons measured 25 px high. The window measured 1080 × 820 px at 96 DPI. |
+| 2026-12-30 | Surface Laptop 3, AMD64, `dpilab5` | Offline Backend, 100% | The operator reported 39 size checks and zero findings. |
+
+The offline probe uses synthetic data. It does not sign in, contact a tenant
+or change device state. To reproduce the two layouts from a source checkout,
+run each command separately and close the preview to inspect its summary.
+
+```powershell
+.\tests\manual\Test-WindowsDeviceLinkGuiDpi.ps1 -Direct -KeepOpen
+.\tests\manual\Test-WindowsDeviceLinkGuiDpi.ps1 -KeepOpen
+```
+
+[Module CI #611](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52701013896)
+passed on `43e00b9f` before removal of the suffix. Its Windows PowerShell 5.1
+job covered 7 DPI source cases, 105 desktop and 84 WinPE work-area cases,
+168 heading checks, 42 status height checks and 84 Activity checks.
+See [PR #106](https://github.com/roryvossepoel/WindowsDeviceLink/pull/106)
+for checks on the final candidate. The WinPE coverage for this change is
+automated. The hardware observations above apply to the listed preview
+builds only.
 
 ## Assigned name after association
 

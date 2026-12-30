@@ -67,7 +67,7 @@ function Get-WindowsDeviceLinkBackendStatus {
                     'AssociatedDeviceName' -in @($catalog.capabilities) -and
                     $match.canUpdateAssociatedName -is [bool] -and $match.canUpdateAssociatedName -and
                     (Test-WindowsDeviceLinkNameTargetState -Record $match -ExpectedAssociationState associated)
-                $values.AssignedDeviceNameKnown = $match.assignedDeviceNameKnown -is [bool] -and $match.assignedDeviceNameKnown -eq $true -and ($null -eq $match.assignedDeviceName -or $match.assignedDeviceName -is [string])
+                $values.AssignedDeviceNameKnown = Test-WindowsDeviceLinkBackendAssignedNameKnown -Record $match
                 if ($values.AssignedDeviceNameKnown) { $values.AssignedDeviceName = $match.assignedDeviceName }
                 $values.PreassociationDateTime = $match.preassociationDateTime
             }

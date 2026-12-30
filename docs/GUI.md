@@ -252,12 +252,21 @@ In Direct mode, **Sign in** and **Refresh cloud** both read the Intune Device
 Association. The same lookup runs in `Get-WindowsDeviceLinkAssociation` and
 `Get-WindowsDeviceLinkStatus -Online` with `-Method Interactive`.
 
-If the GET returns HTTP 401 and WindowsDeviceLink can verify the delegated
-Interactive session, it disconnects the Graph session in this PowerShell
-process and starts Interactive sign-in again. **Choose the same account** if
-prompted. WindowsDeviceLink checks that the tenant, account, client ID and
-Graph environment still match before retrying only the failed GET. It allows
-one such retry per lookup, even when the results span multiple pages.
+If the GET returns HTTP 401, WindowsDeviceLink verifies the original delegated
+Interactive session. Starting in **1.2.2**, it first tries to refresh
+the signed-in WAM account when the default Graph client is using the Global
+cloud and the operator's home tenant. This requires an existing `User.Read`
+grant to check the operator with `/me`. No additional scope is requested.
+**WAM session refreshed** in Activity confirms the broker step. Check that the
+cloud lookup also succeeds.
+
+After successful broker refresh, WindowsDeviceLink reconnects without first
+disconnecting, so the SDK can reuse its sign-in record. If silent refresh is
+unavailable, it disconnects the process session and attempts one ordinary
+Interactive sign-in. **Choose the same account** if prompted. It checks
+the tenant, account, client and Graph environment again before retrying only
+the failed GET. A detected identity mismatch stops recovery. There is one
+retry per lookup across all pages.
 
 HTTP 403 and unverifiable sessions do not trigger recovery. WindowsDeviceLink
 never repeats a write, switches to DeviceCode automatically, changes WAM
@@ -266,6 +275,8 @@ settings or signs you out of the Windows broker.
 If the lookup still fails, treat the association as **Unknown** and leave it
 unchanged. A successful account lookup alone does not verify Intune access.
 HTTP 401 alone cannot establish whether WAM or role activation was involved.
+The [WAM test record](../TESTING.md#122-interactive-recovery) explains which
+checks exercised recovery.
 
 1. Review **Activity** and verify the account, tenant, delegated Graph permission
    `DeviceManagementServiceConfig.ReadWrite.All` and Intune access. If your role
@@ -303,7 +314,8 @@ in both Direct and Backend modes. See the
    Check **Assigned** and the Activity result. Successful naming leaves the verified
    name visible in the input and disables **Apply name** until it changes.
 
-A cloud refresh does not overwrite an unfinished edit. Failed or unknown lookups
+A cloud refresh preserves normal edits to the same record. A pending clear
+is discarded if the verified name changes or becomes unknown. Failed or unknown lookups
 disable name updates; previously displayed cloud values are not treated as verified.
 Changing the target tenant discards the old draft, and changing the underlying
 association ID also prevents a draft from being applied to the wrong record.
@@ -318,12 +330,26 @@ include this new field behavior.
 separately reported managed-device name. **No name reported** does not establish that
 Windows has completed enrollment or that its current name matches the assignment.
 
-Blank input leaves an existing assignment unchanged. In `1.2.0`, **Apply name**
+In **1.2.2**, erase the verified name of an existing
+association to change **Apply name** to **Clear name**. Select the button
+and check the serial number, tenant and name in the confirmation.
+
+- Choose **No** to cancel. Select **Refresh cloud** and check that **Assigned**
+  still shows the original name. The input field holds a draft.
+- Choose **Yes** to clear the assignment. Wait for verification, select
+  **Refresh cloud** and check **Assigned: Not assigned**. Verify that
+  **Enrolled** is unchanged.
+
+Clearing the activity log is unrelated.
+Backend mode requires the additional `ClearAssignedDeviceName` capability.
+See [clear an individual assignment](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment).
+
+A blank registration field leaves the assignment unchanged. In `1.2.0`, **Apply name**
 requires an eligible `preassociated` record without a managed-device link in the
 selected tenant. During a Backend Move, the input applies to the new target
 pre-association. **Apply name** cannot write to the source tenant.
 
-In 1.2.1, **Apply name** also works on an
+In 1.2.1 and later, **Apply name** also works on an
 [associated device](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices), including
 one already enrolled. The dashboard shows **Next enrollment only**. Windows and
 the effective policy determine the name applied then.
@@ -346,7 +372,7 @@ type, WAM setting and whether the session includes
 Backend naming requires `AssignedDeviceName` in the Function catalog. Updates
 after association also require `AssociatedDeviceName`. If that capability is
 missing, [upgrade the Function App](AZURE-BACKEND.md#deployment-status) with
-the 1.2.1 ZIP and refresh the catalog. Compatible older backends can still
+the 1.2.1 or later ZIP and refresh the catalog. Compatible older backends can still
 name pre-associations with `AssignedDeviceName` alone. Direct mode uses no Function.
 
 Registration and naming have separate outcomes. If registration or Move succeeds but
@@ -368,11 +394,28 @@ for the separate application-authenticated tests.
 
 ## Windows 11 and Windows PE
 
-In WinPE, the dashboard measures the available work area and display DPI
-when it opens. Text and controls share a scale factor. The activity log expands
-with the window and the dashboard scrolls vertically when space is limited.
-Windows 11 keeps native DPI scaling. The table covers AMD64 WinPE with a
-compatible runtime. For ARM64 WinPE, use the [WinPE support matrix](WINPE-WORKFLOW.md#support-matrix).
+On Windows 11 (AMD64 and ARM64) and in WinPE, the dashboard measures the
+available work area and display DPI at startup. Windows 11 uses the DPI of
+the window on its opening monitor. Text and controls use the same
+scale. The activity log grows with the window. On short screens the
+dashboard scrolls while the status bar stays visible. Its text uses the
+same font as the row descriptions. The progress indicator shares the bar
+during an operation. Reopen the dashboard after changing the display scale.
+
+On Windows 11, the dashboard opens on the monitor under the pointer. To
+request a specific scale for one window, use `-ScalePercent` with an integer
+from 100 to 300. For example, to request 150% in Direct mode, run
+
+```powershell
+Show-WindowsDeviceLink -ScalePercent 150
+```
+
+The same parameter works with the Backend connection parameters. A narrow
+work area can limit the scale. Omit the parameter to restore automatic sizing
+on the next launch. WinPE always uses automatic sizing. The option leaves
+Windows display settings unchanged.
+
+The table covers AMD64 WinPE with a compatible runtime. For ARM64 WinPE, use the [WinPE support matrix](WINPE-WORKFLOW.md#support-matrix).
 
 | Capability | Windows 11 | AMD64 Windows PE |
 |---|---|---|

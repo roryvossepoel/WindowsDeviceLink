@@ -35,11 +35,16 @@ function Test-WindowsDeviceLinkNameTargetState {
 }
 
 function Assert-WindowsDeviceLinkDeviceName {
-    param([Parameter(Mandatory)][string]$DeviceName)
+    param([Parameter(Mandatory)][AllowEmptyString()][ValidateNotNull()][object]$DeviceName, [switch]$ClearAssignment)
+    if ($DeviceName -isnot [string]) { throw 'DeviceName must be a string.' }
+    if ($ClearAssignment) {
+        if ($DeviceName.Length -ne 0) { throw 'A clear request cannot also specify a replacement name.' }
+        return
+    }
     # Conservative subset of computer names. Do not silently truncate, trim or
     # expand policy templates. The service remains the authority on validation.
     if ($DeviceName -notmatch '\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\z' -or
         $DeviceName -match '^[0-9]+$') {
-        throw 'Specify an individual name of 1-63 ASCII letters, digits or internal hyphens, not all numeric. Name clearing and templates are not supported by this operation.'
+        throw 'Specify an individual name of 1-63 ASCII letters, digits or internal hyphens, not all numeric.'
     }
 }

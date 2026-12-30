@@ -18,7 +18,10 @@ to inspect the device identity, pre-associate it for Windows Autopilot device pr
 assign a computer name and verify the result.
 
 > [!NOTE]
-> [Version 1.2.1](docs/releases/1.2.1.md) lets you update an associated device's assigned name for its next enrollment. The current Windows hostname and Intune managed-device name stay unchanged. Backend updates on associated devices require the matching Function package.
+> [Version 1.2.2](docs/releases/1.2.2.md) scales the dashboard to the opening monitor on Windows 11 AMD64 and ARM64.
+> The status bar stays visible on short screens. Existing features work with a 1.2.1 Function App.
+> [Clear an individual assigned name](docs/ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment) in Direct mode or with a backend advertising `ClearAssignedDeviceName`.
+> Interactive lookups can [refresh the WAM session](docs/GUI.md#http-401-after-interactive-sign-in) after HTTP 401.
 
 ## Quick start
 
@@ -28,8 +31,8 @@ For a build awaiting Gallery publication, [import the CI package by path](docs/I
 Once the version is available in the Gallery, use the commands below.
 
 ```powershell
-Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.2.1
-Import-Module WindowsDeviceLink -RequiredVersion 1.2.1
+Install-Module WindowsDeviceLink -Repository PSGallery -RequiredVersion 1.2.2
+Import-Module WindowsDeviceLink -RequiredVersion 1.2.2
 Test-WindowsDeviceLinkSupport
 ```
 

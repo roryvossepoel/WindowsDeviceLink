@@ -30,7 +30,7 @@ All six handlers require the application key. Use a base URI ending in
 | `POST` | `/api/devicelink/preassociate` | Register a device in the selected tenant. |
 | `POST` | `/api/devicelink/reconcile` | Verify current state and reconcile the requested assignment. |
 | `POST` | `/api/devicelink/offboard` | Remove and verify the source association. |
-| `POST` | `/api/devicelink/name` | Apply and verify an individual assigned name. |
+| `POST` | `/api/devicelink/name` | Set or explicitly clear an individual assigned name and verify the result. |
 
 The Function exposes no standalone DELETE endpoint. It removes records through
 authenticated offboarding or as a verified step in a Move or Repair.
@@ -53,6 +53,14 @@ upload the versioned Function ZIP and save. Check the deployment log for complet
 Keep the existing valid application settings. A module update and a Function code
 deployment are separate operations. Existing unnamed module operations remain usable
 with an older compatible backend. See [package construction](RELEASING.md#deployable-function-app-asset).
+
+After deployment, check the authenticated tenant catalog. For Backend
+clearing, look for `AssignedDeviceName` and `ClearAssignedDeviceName`.
+An associated record also requires `AssociatedDeviceName`.
+The capabilities indicate supported operations. The catalog fields
+`apiVersion` and `minimumModuleVersion` describe compatibility. To identify
+the exact build, retain the deployed ZIP checksum and its deployment record.
+See the [live cancellation and clear tests](../TESTING.md#122-clear-an-assigned-name).
 
 The Bicep and generated ARM files under `infrastructure/function-app` are retained as
 experimental infrastructure code. They are not currently the recommended deployment
@@ -186,9 +194,9 @@ If the capability is missing, update the Function code. Named operations
 stop before changing state on an incompatible backend. A configured
 `defaultTenantId` lets a named Webhook registration use the default tenant.
 
-Version 1.2.1 adds standalone [updates after association](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices),
-including on enrolled devices. Deploy the [matching Function ZIP](#deployment-status)
-to enable this feature in Backend mode. Verify both `AssignedDeviceName` and
+Version 1.2.1 introduced standalone [updates after association](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices),
+including on enrolled devices. The 1.2.2 dashboard works with the existing
+1.2.1 Function App. In Backend mode, verify both `AssignedDeviceName` and
 `AssociatedDeviceName` in the authenticated catalog. If either is missing,
 the module stops before sending the associated name request.
 
@@ -196,6 +204,10 @@ Use `-ExpectedAssociationState Associated` and `-SerialNumber` for this update.
 The Function writes only the Device Association `displayName` for the next
 enrollment. The current Intune managed-device name and Windows hostname remain
 unchanged. Direct mode needs no Azure deployment.
+
+The [clear action in 1.2.2](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment)
+requires the additional `ClearAssignedDeviceName` capability only for clearing
+an assignment through the backend. Use the 1.2.2 Function package to add this capability.
 
 The Function verifies the requested name separately after registration or Move.
 An unverified name does not delete the created association or repeat the lifecycle.

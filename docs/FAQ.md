@@ -5,7 +5,7 @@
 | Task | Jump to |
 | --- | --- |
 | Check a device | [Current state](#what-state-is-the-device-in) · [Common states](#what-are-the-common-states) · [Local tenant](#can-windowsdevicelink-determine-the-tenant-locally) |
-| Get started | [Operator GUI](#is-there-a-gui) · [Backend sign-in](#does-the-backend-gui-always-prompt-for-an-api-key) · [Windows PE](#can-the-module-be-used-in-winpe) · [Export CSV](#how-do-i-get-the-local-identity-or-export-a-csv) |
+| Get started | [Operator GUI](#is-there-a-gui) · [Display scaling](#how-do-i-adjust-the-dashboard-scale) · [Backend sign-in](#does-the-backend-gui-always-prompt-for-an-api-key) · [Windows PE](#can-the-module-be-used-in-winpe) · [Export CSV](#how-do-i-get-the-local-identity-or-export-a-csv) |
 | Prepare for OOBE | [Pre-associate](#how-do-i-pre-associate-a-device) · [Device name](#why-does-intune-show-associated-but-not-yet-named) · [Complete in Windows 11](#how-do-i-complete-an-existing-pre-association) · [Do both](#can-i-register-and-complete-in-one-command) · [Autopilot v1](#do-i-need-to-delete-the-autopilot-v1-object-before-transitioning-to-device-preparation) |
 | Device naming | [Individual name or template](#which-name-does-windows-use-when-a-policy-template-is-also-set) · [Old name after restart](#why-does-oobe-still-show-the-old-name-after-a-restart) · [Change after association](#can-i-change-the-assigned-name-after-association) |
 | Transfer or retire | [Offboard](#is-deleting-the-device-association-record-from-intune-enough-to-offboard-the-device) · [Remove a cloud record](#how-do-i-remove-only-the-cloud-record) · [Reset local state](#how-do-i-reset-only-the-local-identity) · [Move tenants](#how-do-i-move-a-device-to-another-tenant) |
@@ -116,6 +116,14 @@ selector. Displaying those names requires no additional Graph permissions.
 A tenant-specific client ID overrides a shared client ID. Use `-Configuration`
 on its own for tenant and client settings. Backend obtains its catalog from
 the Function App. See the [GUI guide](GUI.md) for all launch options.
+
+## How do I adjust the dashboard scale?
+
+On Windows 11, open version 1.2.2 on the intended monitor. The dashboard reads
+the window DPI at startup. Close and reopen it after changing the Windows
+display scale. For a one-time override, try `Show-WindowsDeviceLink -ScalePercent 150`.
+The [dashboard guide](GUI.md#windows-11-and-windows-pe) explains the range and
+screen-width limit. Windows PE calculates its own scale.
 
 ## Does the Backend GUI always prompt for an API key?
 
@@ -248,21 +256,28 @@ or the existing Intune managed device.
 
 ## Can I change the assigned name after association?
 
-In 1.2.1, select **Refresh cloud**, verify the tenant and
+In 1.2.1 and later, select **Refresh cloud**, verify the tenant and
 association, edit **Assigned device name** and select **Apply name**.
 The change targets the next enrollment, even if the device is already enrolled.
 The existing Intune managed-device name and Windows hostname stay unchanged.
-Leaving the field blank never clears an assignment. [Issue #104](https://github.com/roryvossepoel/WindowsDeviceLink/issues/104)
-tracks explicit clearing.
 
 The [standalone command](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices)
-requires `-ExpectedAssociationState Associated` and `-SerialNumber` for this
-operation. In Backend mode, the [Function App](AZURE-BACKEND.md#individual-assigned-names)
+requires `-ExpectedAssociationState Associated` and `-SerialNumber` for associated
+devices. In Backend mode, the [Function App](AZURE-BACKEND.md#individual-assigned-names)
 must advertise both naming capabilities.
 
 Version `1.2.0` can read an assignment after association. Its **Apply name**
 button is limited to pre-associated records. In the [Surface test](../TESTING.md#assigned-name-after-association),
 Intune saved the change while the device was **Associated** and **Not enrolled**.
+
+## Can I remove an assigned device name?
+
+Starting with 1.2.2, [clear a verified assignment](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment)
+by erasing the name and confirming **Clear name**. For the standalone command,
+supply `-DeviceName ''` and `-SerialNumber`. Backend mode also requires
+`ClearAssignedDeviceName`. A blank registration field leaves the name alone.
+The association and policy stay in place. A template may apply at the next
+enrollment. Verify the actual name separately in OOBE.
 
 <a id="i-already-have-a-preassociation-and-want-to-complete-the-local-association"></a>
 

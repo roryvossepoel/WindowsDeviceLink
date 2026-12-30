@@ -153,14 +153,21 @@ function Get-WindowsDeviceLinkBackendNameTarget {
 }
 
 function Set-WindowsDeviceLinkBackendAssignedName {
+    [CmdletBinding(DefaultParameterSetName='Set')]
     param(
         [Parameter(Mandatory)][guid]$TenantId,
         [Parameter(Mandatory)][guid]$AssociationId,
         [Parameter(Mandatory)][string]$SerialNumber,
-        [Parameter(Mandatory)][string]$DeviceName,
+        [Parameter(Mandatory,ParameterSetName='Set')][string]$DeviceName,
+        [Parameter(Mandatory,ParameterSetName='Clear')][switch]$Clear,
+        [Parameter(ParameterSetName='Clear')][ValidateNotNullOrEmpty()][string]$ExpectedAssignedDeviceName,
         [ValidateSet('preassociated','associated')][string]$ExpectedAssociationState='preassociated'
     )
-    Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $DeviceName
+    if ($Clear) {
+        # The Function contract uses a distinct action. Only Graph receives the empty string.
+        $DeviceName = ''
+    }
+    else { Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $DeviceName }
     if ($TenantId -eq [guid]::Empty -or $AssociationId -eq [guid]::Empty -or [string]::IsNullOrWhiteSpace($SerialNumber)) {
         throw 'An explicit tenant, association and serial number are required for assigned naming.'
     }
@@ -182,6 +189,7 @@ function Set-WindowsDeviceLinkBackendAssignedName {
         assignedDeviceNameKnown = $false
         message = $null
     }
+    if ($Clear) { $result.nameAction='Clear' }
     $token = $null
     $headers = $null
     $read = $null
@@ -191,39 +199,38 @@ function Set-WindowsDeviceLinkBackendAssignedName {
             $token = Get-WindowsDeviceLinkBackendGraphToken -TenantId $TenantId.ToString()
             if ([string]::IsNullOrWhiteSpace($token)) { throw 'No token was returned.' }
             $read = @{ TenantId=$TenantId; AssociationId=$AssociationId; SerialNumber=$SerialNumber; AccessToken=$token; ExpectedAssociationState=$ExpectedAssociationState }
-            $before = Get-WindowsDeviceLinkBackendNameTarget @read
         }
         catch {
             $result.message = 'The target association identity or eligibility could not be verified. No name PATCH was sent.'
             return [pscustomobject]$result
         }
-        $state = Get-WindowsDeviceLinkBackendAssignedNameState -Record $before
-        $result.previousAssignedDeviceName = $state.Name
-        $result.assignedDeviceName = $state.Name
-        $result.assignedDeviceNameKnown = $state.Known
-        if ($state.Known -and [string]::Equals($state.Name,$DeviceName,[StringComparison]::Ordinal)) {
-            $result.associationState=$before.associationState.ToLowerInvariant()
-            $result.canUpdateAssociatedName=$result.associationState -eq 'associated'
-            $result.success=$true; $result.status='Verified'; $result.retrySafe=$true
-            $result.message='The requested assigned name already matches. No change was made.'
-            return [pscustomobject]$result
-        }
-        # A fresh read immediately before the single PATCH detects changed identity/state.
-        try { $before = Get-WindowsDeviceLinkBackendNameTarget @read }
-        catch {
-            $result.message = 'The target association changed or could not be revalidated. No name PATCH was sent.'
-            return [pscustomobject]$result
-        }
-        $state = Get-WindowsDeviceLinkBackendAssignedNameState -Record $before
-        $result.previousAssignedDeviceName = $state.Name
-        $result.assignedDeviceName = $state.Name
-        $result.assignedDeviceNameKnown = $state.Known
-        if ($state.Known -and [string]::Equals($state.Name,$DeviceName,[StringComparison]::Ordinal)) {
-            $result.associationState=$before.associationState.ToLowerInvariant()
-            $result.canUpdateAssociatedName=$result.associationState -eq 'associated'
-            $result.success=$true; $result.status='Verified'; $result.retrySafe=$true
-            $result.message='The requested assigned name already matches. No change was made.'
-            return [pscustomobject]$result
+        # Recheck the same identity, state and (for Clear) exact original name before writing.
+        for ($readIndex = 0; $readIndex -lt 2; $readIndex++) {
+            try { $before = Get-WindowsDeviceLinkBackendNameTarget @read }
+            catch {
+                $result.message = 'The target association changed or could not be verified. No name PATCH was sent.'
+                return [pscustomobject]$result
+            }
+            $state = Get-WindowsDeviceLinkBackendAssignedNameState -Record $before
+            $result.previousAssignedDeviceName = $state.Name
+            $result.assignedDeviceName = $state.Name
+            $result.assignedDeviceNameKnown = $state.Known
+            # A present null and a present empty string both mean no individual assignment.
+            if ($state.Known -and [string]::Equals([string]$state.Name,$DeviceName,[StringComparison]::Ordinal)) {
+                $result.associationState=$before.associationState.ToLowerInvariant()
+                $result.canUpdateAssociatedName=$result.associationState -eq 'associated'
+                $result.success=$true; $result.status='Verified'; $result.retrySafe=$true
+                $result.message = if ($Clear) { 'No individual name is assigned. No change was made.' } else { 'The requested assigned name already matches. No change was made.' }
+                return [pscustomobject]$result
+            }
+            if ($Clear) {
+                if (-not $state.Known -or [string]::IsNullOrWhiteSpace($state.Name) -or
+                    ($ExpectedAssignedDeviceName -and -not [string]::Equals($state.Name,$ExpectedAssignedDeviceName,[StringComparison]::Ordinal))) {
+                    $result.message='The current assigned name is unknown or has changed. Refresh cloud state before clearing it. No PATCH was sent.'
+                    return [pscustomobject]$result
+                }
+                $ExpectedAssignedDeviceName=$state.Name
+            }
         }
         $uri = "https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/$AssociationId"
         $headers = @{ Authorization = "Bearer $token" }
@@ -245,7 +252,7 @@ function Set-WindowsDeviceLinkBackendAssignedName {
         }
         $state = Get-WindowsDeviceLinkBackendAssignedNameState -Record $after
         $result.assignedDeviceName=$state.Name; $result.assignedDeviceNameKnown=$state.Known
-        if (-not $state.Known -or -not [string]::Equals($state.Name,$DeviceName,[StringComparison]::Ordinal)) {
+        if (-not $state.Known -or -not [string]::Equals([string]$state.Name,$DeviceName,[StringComparison]::Ordinal)) {
             $result.status='Unverified'
             $result.message='PATCH returned, but the exact requested name could not be verified. Do not blindly retry.'
             return [pscustomobject]$result
@@ -253,7 +260,11 @@ function Set-WindowsDeviceLinkBackendAssignedName {
         $result.associationState=$after.associationState.ToLowerInvariant()
         $result.canUpdateAssociatedName=$result.associationState -eq 'associated'
         $result.success=$true; $result.changed=$true; $result.status='Verified'; $result.retrySafe=$true
-        $result.message='Assigned device name was updated and verified in Microsoft Graph. OOBE behavior has not been verified by this operation.'
+        $result.message = if ($Clear) {
+            'The individual name was cleared and verified in Microsoft Graph. No device rename was requested.'
+        } else {
+            'Assigned device name was updated and verified in Microsoft Graph. OOBE behavior has not been verified by this operation.'
+        }
         [pscustomobject]$result
     }
     finally {

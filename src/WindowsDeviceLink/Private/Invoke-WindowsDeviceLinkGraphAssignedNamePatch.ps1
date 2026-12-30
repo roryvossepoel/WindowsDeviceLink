@@ -2,12 +2,13 @@ function Invoke-WindowsDeviceLinkGraphAssignedNamePatch {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Uri,
-        [Parameter(Mandatory)][string]$DeviceName,
+        [Parameter(Mandatory)][AllowEmptyString()][ValidateNotNull()][object]$DeviceName,
+        [switch]$ClearAssignment,
         [AllowNull()][string]$AccessToken,
         [switch]$SdkMode,
         [scriptblock]$RequestScript
     )
-    Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName
+    Assert-WindowsDeviceLinkDeviceName -DeviceName $DeviceName -ClearAssignment:$ClearAssignment
     $body = @{ displayName = $DeviceName } | ConvertTo-Json -Compress
     try {
         # One logical mutation. Do not use the GET retry helper for writes.

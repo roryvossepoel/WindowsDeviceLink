@@ -27,6 +27,17 @@ the original delegated context and match the account, tenant, client ID
 and environment after sign-in. Only the failed read can be repeated.
 This recovery does not apply to HTTP 403, DeviceCode or write operations.
 
+Version 1.2.2 adds a silent WAM refresh inside that same recovery
+attempt. A verified Global home account using the default client can request
+a fresh token with [MSAL WithForceRefresh](https://learn.microsoft.com/dotnet/api/microsoft.identity.client.acquiretokensilentparameterbuilder.withforcerefresh).
+The existing Graph SDK session must already have `User.Read` for `/me` and
+`DeviceManagementServiceConfig.ReadWrite.All`. No access token is passed to the
+module's transport. After successful refresh, reconnecting with the original
+tenant and process scope preserves the SDK sign-in record. Calling
+`Disconnect-MgGraph` first would delete that record. When silent refresh is
+unavailable the original disconnect and sign-in path remains in place.
+A failed reconnect cannot trigger a second sign-in or an extra Intune retry.
+
 If the lookup still fails, online status reports `Unknown` and an
 `AssociationError`. See the [operator troubleshooting steps](GUI.md#http-401-after-interactive-sign-in).
 

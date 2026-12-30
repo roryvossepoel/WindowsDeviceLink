@@ -179,7 +179,20 @@ foreach ($required in @(
     '$targetTenantRow.Controls.Add($btnSignIn)',
     '$interactiveTenantReady',
     '-not ($usesInteractiveUserAuthentication -and $script:WdlGuiSessionAuthenticated)',
-    '$form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi',
+    'Get-GuiWindowDpi -WindowHandle $form.Handle',
+    '::GetDpiForWindow($WindowHandle)',
+    'Resolve-GuiDpi -WindowDpi $nativeDpi.Window',
+    'Get-GuiDesktopSizing -Dpi $displayDpi',
+    '$statusBar.Dock = [System.Windows.Forms.DockStyle]::Bottom',
+    '$statusLabel = New-Object System.Windows.Forms.Label',
+    '$statusLabel.Font = $targetTenantDescription.Font',
+    '$statusLabel.AutoEllipsis = $true',
+    '$statusLabel.UseMnemonic = $false',
+    '$statusLabel.Dock = [System.Windows.Forms.DockStyle]::Fill',
+    '$statusProgress.Dock = [System.Windows.Forms.DockStyle]::Right',
+    '$statusProgress.Visible = $Busy',
+    'Set-GuiControlMetrics',
+    '[System.Drawing.GraphicsUnit]::Pixel',
     '$form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::None',
     '$content.Scale([System.Drawing.SizeF]::new($layoutScale,$layoutScale))',
     '$pathForm.Scale([System.Drawing.SizeF]::new($layoutScale,$layoutScale))',
@@ -195,6 +208,11 @@ foreach ($required in @(
     if ($source -notmatch [regex]::Escape($required)) {
         throw "FAIL: Show-WindowsDeviceLink is missing expected GUI/delegation contract '$required'."
     }
+}
+
+if ($source -match 'AutoScaleMode\]::Dpi|GraphicsUnit\]::Point' -or
+    [regex]::Matches($source, '\$content\.Scale\(').Count -ne 1) {
+    throw 'FAIL: The GUI must scale text and control bounds exactly once.'
 }
 
 # Exercise the packaged sizing and resize helpers with synthetic work areas.
@@ -284,7 +302,7 @@ foreach ($layoutContract in @(
     '$assignmentPanel = New-Card -Title '''' -X 14 -Y 294 -Width 1030 -Height 46',
     '$btnSignIn.Size = [System.Drawing.Size]::new(118,28)',
     '$assignmentRow.Size = [System.Drawing.Size]::new(1030,46)',
-    '$tenantSelector.ItemHeight = 22',
+    '$tenantSelector.ItemHeight = [int](22 * $layoutScale)',
     '$tenantSelector.Size = [System.Drawing.Size]::new(220,28)',
     '$actionsPanel.Height = 184'
 )) {
@@ -578,7 +596,7 @@ foreach ($present in @($false,$true)) {
         }
         function Get-SelectedTenantId { $nameTenantA }
         foreach ($buttonName in @('btnRefresh','btnSignIn','btnOnline','btnExport','btnAssign','btnAssociate','btnCloudOffboard','btnLocalOffboard','btnFullOffboard','btnUpdateName','btnAssociateHost')) {
-            Set-Variable -Name $buttonName -Value ([pscustomobject]@{Enabled=$false})
+            Set-Variable -Name $buttonName -Value ([pscustomobject]@{Enabled=$false;Text=''})
         }
         $assignedNameInput=[pscustomobject]@{Text='';Enabled=$true}
         $assignedNameDescription=[pscustomobject]@{Text=''}
@@ -601,6 +619,19 @@ Write-Host 'PASS: older Backend capabilities preserve existing dashboard control
 
 # Exercise actual click handlers and intercept only their cmdlet/UI boundaries.
 $nameHandlerCases = @(
+    @{ Name='Interactive Clear on a pre-association'; Interactive=$true; ClearName=$true; Action='Apply'; Core=1 },
+    @{ Name='DeviceCode Clear on an enrolled association'; Associated=$true; Enrolled=$true; ClearName=$true; Action='Apply'; Core=1 },
+    @{ Name='Backend Clear on a pre-association'; Backend=$true; ClearName=$true; Action='Apply'; Core=1 },
+    @{ Name='Backend Clear on an enrolled association'; Backend=$true; ClearName=$true; Associated=$true; Enrolled=$true; Action='Apply'; Core=1 },
+    @{ Name='Clear requires backend capability'; Backend=$true; NoClear=$true; ClearName=$true; Action='Apply'; Core=0 },
+    @{ Name='Clear cancelled'; Interactive=$true; ClearName=$true; Cancel=$true; Action='Apply'; Core=0 },
+    @{ Name='Clear cannot trigger association'; ClearName=$true; Action='Associate'; Error=$true },
+    @{ Name='Clear cannot trigger registration'; ClearName=$true; Action='Assign'; Error=$true },
+    @{ Name='Clear null read-back'; ClearName=$true; NullRead=$true; Action='Apply'; Core=1 },
+    @{ Name='Clear missing name with known flag'; ClearName=$true; MissingRead=$true; Action='Apply'; Core=1; Error=$true },
+    @{ Name='Clear missing proof'; ClearName=$true; ChangeField='AssignedDeviceNameKnown'; Action='Apply'; Core=1; Error=$true },
+    @{ Name='Clear changed identity'; ClearName=$true; ChangeField='AssociationId'; Action='Apply'; Core=1; Error=$true },
+    @{ Name='Clear failed verification'; ClearName=$true; NameFailed=$true; Action='Apply'; Core=1; Error=$true },
     @{ Name='Backend Apply name routing'; Backend=$true; Action='Apply'; Core=1 },
     @{ Name='Direct Apply name routing'; Action='Apply'; Core=1 },
     @{ Name='Interactive Apply on an associated device'; Interactive=$true; Associated=$true; Action='Apply'; Core=1 },
@@ -645,6 +676,7 @@ foreach ($case in $nameHandlerCases) {
         . $nameScript
         $backendMode=[bool]$case.Backend; $backendCapabilities=if ($case.Legacy) { @('TenantCatalog','MultitenantLookup','Reconcile','Offboarding') } else { @('AssignedDeviceName') }
         if ($case.Associated -and -not $case.Older) { $backendCapabilities=@('AssignedDeviceName','AssociatedDeviceName') }
+        if ($case.ClearName -and -not $case.NoClear) { $backendCapabilities=@($backendCapabilities) + 'ClearAssignedDeviceName' }
         $hasDirectTenantCatalog=$false; $usesInteractiveUserAuthentication=-not $backendMode
         $Method=if ($case.Interactive) {'Interactive'} else {'DeviceCode'}
         $isWinPE=[bool]$case.WinPE
@@ -673,9 +705,10 @@ foreach ($case in $nameHandlerCases) {
         $script:WdlGuiNameBaselineKnown=(-not $case.Legacy)
         $script:WdlGuiNameFieldUpdating=$false
         $script:WdlGuiNameDraftDirty=(-not $case.EmptyName)
-        $script:WdlGuiNameContextKey='{0}/{1}' -f $nameTenantA,$nameAssociationId
+        $script:WdlGuiNameContextKey='{0}/{1}/{2}/{3}' -f $nameTenantA,$nameAssociationId,$script:NameCloudFixture.SerialNumber,$script:NameCloudFixture.AssociationState
         $tenantSelector=[pscustomobject]@{SelectedItem='Tenant Alpha'}
-        $assignedNameInput=[pscustomobject]@{Text=$(if ($case.EmptyName) {''} else {'DEVICE-NEW'}); Enabled=$true; ClearCount=0}
+        $expectedNameText=if ($case.EmptyName -or $case.ClearName) {''} else {'DEVICE-NEW'}
+        $assignedNameInput=[pscustomobject]@{Text=$expectedNameText; Enabled=$true; ClearCount=0}
         $assignedNameInput | Add-Member ScriptMethod Clear { $this.Text=''; $this.ClearCount++ }
         $btnUpdateName=[pscustomobject]@{Enabled=$true}
         $script:NameTrace=New-Object System.Collections.Generic.List[string]
@@ -706,11 +739,13 @@ foreach ($case in $nameHandlerCases) {
             param([switch]$WriteCommand)
             $script:WdlGuiCloudStatus=$script:NameCloudFixture.PSObject.Copy()
             if ($case.ChangeField) { $script:WdlGuiCloudStatus.($case.ChangeField)='different' }
+            if ($case.NullRead) { $script:WdlGuiCloudStatus.AssignedDeviceName=$null }
+            if ($case.MissingRead) { $script:WdlGuiCloudStatus.PSObject.Properties.Remove('AssignedDeviceName') }
             $script:WdlGuiCloudStatus
         }
         function Set-WindowsDeviceLinkDeviceNameCore {
             [CmdletBinding(SupportsShouldProcess)]
-            param($BackendUri,$BackendApiKey,$TargetTenantId,$AssociationId,$SerialNumber,$DeviceName,$TimeoutSeconds,$Method,$AccessToken,$TenantId,$ExpectedAssociationState,$ExpectedAccount)
+            param($BackendUri,$BackendApiKey,$TargetTenantId,$AssociationId,$SerialNumber,$DeviceName,$TimeoutSeconds,$Method,$AccessToken,$TenantId,$ExpectedAssociationState,$ExpectedAccount,[switch]$ClearAssignment,$ExpectedAssignedDeviceName)
             $script:NameTrace.Add('Name')
             $script:NameParameters=@{} + $PSBoundParameters
             if (-not $case.NameFailed) {
@@ -750,14 +785,14 @@ foreach ($case in $nameHandlerCases) {
             throw "FAIL: $($case.Name) invoked unexpected operations: $($script:NameTrace -join ',')."
         }
         if ($case.Action -eq 'Apply' -and $case.Core -eq 1 -and -not $case.Error -and
-            ($assignedNameInput.Text -cne 'DEVICE-NEW' -or $script:WdlGuiNameDraftDirty)) {
+            ($assignedNameInput.Text -cne $expectedNameText -or $script:WdlGuiNameDraftDirty)) {
             throw 'FAIL: Verified Apply must show the updated name and mark the draft as saved.'
         }
         if ($case.Enrolled -and $case.Core -eq 1 -and
             ($script:WdlGuiCloudStatus.ManagedDeviceId -ne '44444444-4444-4444-4444-444444444444' -or
              $script:WdlGuiCloudStatus.ManagedDeviceName -cne 'CURRENT-PC' -or
              $script:WdlGuiCloudStatus.EnrolledDateTime -ne '2026-01-01T04:05:06Z' -or
-             $script:WdlGuiCloudStatus.AssignedDeviceName -cne 'DEVICE-NEW')) {
+             $script:WdlGuiCloudStatus.AssignedDeviceName -cne $expectedNameText)) {
             throw 'FAIL: Only the Autopilot assignment should change for an enrolled device.'
         }
         if ($case.Action -eq 'Assign' -and $case.Assignment -eq 1 -and -not $case.NameFailed -and -not $case.EmptyName -and
@@ -774,9 +809,17 @@ foreach ($case in $nameHandlerCases) {
                 $script:NamePrompt -notlike '*Autopilot*next enrollment*' -or $script:NamePrompt -notlike '*does not rename the current Intune device or PC*')) {
                 throw 'FAIL: Associated edits must be explicit, state-bound and explain their scope.'
             }
-            if ($script:NameParameters.DeviceName -ne 'DEVICE-NEW' -or
+            if ($script:NameParameters.DeviceName -isnot [string] -or $script:NameParameters.DeviceName -cne $expectedNameText -or
                 [string]$script:NameParameters.AssociationId -ne $nameAssociationId -or
                 $script:NameParameters.SerialNumber -ne 'SYNTHETIC-SERIAL') { throw 'FAIL: Apply name did not forward the selected record identity and requested name.' }
+            if ($case.ClearName) {
+                if (-not $script:NameParameters.ClearAssignment -or $script:NameParameters.ExpectedAssignedDeviceName -cne 'DEVICE-OLD' -or
+                    $script:NameParameters.Confirm -ne $false -or $script:NamePrompt -notlike "*Clear*DEVICE-OLD*SYNTHETIC-SERIAL*$nameTenantA*") {
+                    throw 'FAIL: A confirmed Clear requires the original name and the exact device and tenant.'
+                }
+            } elseif ($script:NameParameters.ContainsKey('ClearAssignment') -or $script:NameParameters.ContainsKey('ExpectedAssignedDeviceName')) {
+                throw 'FAIL: An ordinary name update carried clear intent.'
+            }
             if ($backendMode) {
                 if ([string]$script:NameParameters.TargetTenantId -ne $nameTenantA -or
                     $script:NameParameters.BackendUri -ne $BackendUri -or
@@ -805,7 +848,7 @@ foreach ($case in $nameHandlerCases) {
                 throw 'FAIL: Backend pre-association/completion did not forward the requested name.'
             }
         }
-        if (-not $case.EmptyName -and $script:NamePrompt -and ($script:NamePrompt -notlike '*DEVICE-NEW*' -or
+        if (-not $case.EmptyName -and -not $case.ClearName -and $script:NamePrompt -and ($script:NamePrompt -notlike '*DEVICE-NEW*' -or
             ($case.Action -ne 'Assign' -and $script:NamePrompt -notlike "*$nameTenantA*"))) {
             throw 'FAIL: Name confirmation must identify the requested name and target.'
         }

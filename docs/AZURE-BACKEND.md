@@ -56,6 +56,7 @@ with an older compatible backend. See [package construction](RELEASING.md#deploy
 
 After deployment, check the authenticated tenant catalog. For Backend
 clearing, look for `AssignedDeviceName` and `ClearAssignedDeviceName`.
+An associated record also requires `AssociatedDeviceName`.
 The capabilities indicate supported operations. The catalog fields
 `apiVersion` and `minimumModuleVersion` describe compatibility. To identify
 the exact build, retain the deployed ZIP checksum and its deployment record.

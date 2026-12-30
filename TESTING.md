@@ -25,11 +25,10 @@ pre-associated test device.
 
 - **No** preserved the assigned test name. A separate backend read confirmed
   the original value before the next attempt.
-- **Yes** returned `Success=True`, `Changed=True` and `Status=Verified`.
-  **Refresh cloud** showed **Assigned: Not assigned**. An independent read
-  after closing the dashboard passed. The assignment was known and empty.
-  The tenant, association ID, pre-association time, local link ID and
-  firmware state (2/4) stayed the same.
+- The operator chose **Yes** and closed the dashboard. An independent backend
+  read then confirmed a known empty assignment on the same pre-association.
+  The tenant, association ID, local link ID, firmware state (2/4) and
+  reported managed-device name stayed the same.
 
 This test did not enroll the device or determine its next Windows name.
 Offline tests cover both association states, missing and stale values,

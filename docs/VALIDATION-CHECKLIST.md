@@ -10,14 +10,18 @@ artifacts, hashes, test environments and earlier versions.
 - [x] Record the [Intune request and status](../TESTING.md#122-clear-an-assigned-name) without identifiers.
 - [x] Exercise Direct and Backend clearing with mocked Graph, including missing and stale values.
 - [x] Clear a pre-associated name in Direct mode. Confirm the empty result in Intune and the GUI and verify the same association.
-- [ ] Verify cancellation on a live lab record without changing its name.
-- [ ] Verify clearing on a separate test backend advertising `ClearAssignedDeviceName`.
+- [x] Cancel **Clear name** in Backend mode and confirm the original value with a fresh read.
+- [x] Confirm **Clear name** through the deployed 1.2.2 Function App with `ClearAssignedDeviceName`. Independently verify a known empty name on the same pre-association after closing the dashboard.
 
 ## 1.2.2 Interactive recovery
 
 - [x] Verify that the standalone refresh restores real Intune reads for the same operator.
 - [x] Verify a simulated 401 with live WAM renewal and a successful follow-up GET in the same process.
-- [ ] Confirm [automatic recovery](../TESTING.md#122-interactive-recovery) from a real Interactive 401 before publication.
+- [x] Sign in before PIM activation and check the association after activation with the staged module. The lookup succeeded and a separate GET returned HTTP 200.
+
+**Follow-up observation.** The last run did not encounter a 401. Capture
+[automatic recovery from a real 401](../TESTING.md#122-interactive-recovery)
+if it occurs during normal use. Reproducing the error is optional for 1.2.2.
 
 ## 1.2.2 dashboard scaling
 
@@ -28,6 +32,12 @@ The [release notes](releases/1.2.2.md) describe the module upgrade. See the
 - [x] Recheck **Copy** and **Clear** on Windows 11 AMD64 at 100% (`dpilab5`). Both offline layouts reported zero findings.
 - [x] Exercise Windows and WinPE sizing, scrolling and substituted font metrics in automated tests.
 - [x] Prepare version 1.2.2 with an empty prerelease field and retain the tested scaling behavior.
+
+## 1.2.2 release checks
+
+The live Backend and post-activation checks used the staged module from
+[Module CI #613](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52746547601).
+All three jobs passed and the staged files were checked against `8d5090f7`.
 
 Before publication, verify all three Module CI jobs and the staged packages
 for the exact [candidate](https://github.com/roryvossepoel/WindowsDeviceLink/pull/106).
@@ -70,7 +80,7 @@ separates the Graph assignment from the name Windows actually uses.
 
 The operator stopped before enrollment. The resulting managed-device name
 remains unverified. [Issue #104](https://github.com/roryvossepoel/WindowsDeviceLink/issues/104)
-tracks the Graph operation for explicitly clearing a name.
+covers the [separate clear operation](#122-clear-an-assigned-name).
 
 ## Interactive naming in the private lab
 

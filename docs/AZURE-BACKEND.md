@@ -30,7 +30,7 @@ All six handlers require the application key. Use a base URI ending in
 | `POST` | `/api/devicelink/preassociate` | Register a device in the selected tenant. |
 | `POST` | `/api/devicelink/reconcile` | Verify current state and reconcile the requested assignment. |
 | `POST` | `/api/devicelink/offboard` | Remove and verify the source association. |
-| `POST` | `/api/devicelink/name` | Apply and verify an individual assigned name. |
+| `POST` | `/api/devicelink/name` | Set or explicitly clear an individual assigned name and verify the result. |
 
 The Function exposes no standalone DELETE endpoint. It removes records through
 authenticated offboarding or as a verified step in a Move or Repair.
@@ -53,6 +53,13 @@ upload the versioned Function ZIP and save. Check the deployment log for complet
 Keep the existing valid application settings. A module update and a Function code
 deployment are separate operations. Existing unnamed module operations remain usable
 with an older compatible backend. See [package construction](RELEASING.md#deployable-function-app-asset).
+
+After deployment, check the authenticated tenant catalog. For Backend
+clearing, look for `AssignedDeviceName` and `ClearAssignedDeviceName`.
+The capabilities indicate supported operations. The catalog fields
+`apiVersion` and `minimumModuleVersion` describe compatibility. To identify
+the exact build, retain the deployed ZIP checksum and its deployment record.
+See the [live cancellation and clear tests](../TESTING.md#122-clear-an-assigned-name).
 
 The Bicep and generated ARM files under `infrastructure/function-app` are retained as
 experimental infrastructure code. They are not currently the recommended deployment

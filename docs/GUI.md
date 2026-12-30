@@ -275,6 +275,8 @@ settings or signs you out of the Windows broker.
 If the lookup still fails, treat the association as **Unknown** and leave it
 unchanged. A successful account lookup alone does not verify Intune access.
 HTTP 401 alone cannot establish whether WAM or role activation was involved.
+The [WAM test record](../TESTING.md#122-interactive-recovery) explains which
+checks exercised recovery.
 
 1. Review **Activity** and verify the account, tenant, delegated Graph permission
    `DeviceManagementServiceConfig.ReadWrite.All` and Intune access. If your role
@@ -330,9 +332,15 @@ Windows has completed enrollment or that its current name matches the assignment
 
 In **1.2.2**, erase the verified name of an existing
 association to change **Apply name** to **Clear name**. Select the button
-and check the serial number, tenant and name in the confirmation. **No**
-cancels. After confirmation, check **Assigned: Not assigned** and verify
-that **Enrolled** is unchanged. Clearing the activity log is unrelated.
+and check the serial number, tenant and name in the confirmation.
+
+- Choose **No** to cancel. Select **Refresh cloud** and check that **Assigned**
+  still shows the original name. The input field holds a draft.
+- Choose **Yes** to clear the assignment. Wait for verification, select
+  **Refresh cloud** and check **Assigned: Not assigned**. Verify that
+  **Enrolled** is unchanged.
+
+Clearing the activity log is unrelated.
 Backend mode requires the additional `ClearAssignedDeviceName` capability.
 See [clear an individual assignment](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment).
 

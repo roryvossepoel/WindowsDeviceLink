@@ -17,9 +17,24 @@ empty assignment. The dashboard reported **Not assigned**. A later Interactive
 lookup showed the same pre-association ID, a known assignment with no name
 and unchanged local firmware state (2/4). No enrollment was performed.
 
+On 2026-12-30 the same Surface Laptop 3 ran the staged 1.2.2 module from
+[Module CI #613](https://github.com/roryvossepoel/WindowsDeviceLink/actions/runs/52746547601)
+in Backend mode. The deployed 1.2.2 Function package advertised
+`ClearAssignedDeviceName`. The operator tested both choices on a
+pre-associated test device.
+
+- **No** preserved the assigned test name. A separate backend read confirmed
+  the original value before the next attempt.
+- **Yes** returned `Success=True`, `Changed=True` and `Status=Verified`.
+  **Refresh cloud** showed **Assigned: Not assigned**. An independent read
+  after closing the dashboard passed. The assignment was known and empty.
+  The tenant, association ID, pre-association time, local link ID and
+  firmware state (2/4) stayed the same.
+
+This test did not enroll the device or determine its next Windows name.
 Offline tests cover both association states, missing and stale values,
 known empty results, WhatIf, backend capability checks and ambiguous writes.
-A live clear through a Function App remains unverified. For the procedure,
+For the procedure,
 see [clear an individual assignment](docs/ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment).
 
 ## 1.2.2 Interactive recovery
@@ -38,10 +53,16 @@ Intune GET were real. The first preview required two sign-ins. With
 returned 200 with no prompts. The second preview retained the SDK sign-in
 record. A silent sign-in can still depend on the session and tenant policy.
 
-A live 401 followed by a successful automatic retry in the same process
-remains unverified. A normal 200 or locally simulated 401 cannot establish
-that result. Record the initial HTTP status, recovery message and final
-status. Exclude credentials, device codes and identifying details.
+On 2026-12-30 the operator signed in through WAM in Windows PowerShell 5.1
+before activating the PIM role. After activation, the staged 1.2.2 module
+read the expected association in the same process. An independent GET
+returned HTTP 200. No 401 occurred, so this run verified normal access
+after activation. It did not trigger automatic recovery.
+
+If a real 401 recurs, record the initial status, recovery message, whether
+the identity stayed the same and the result of the automatic retry in the
+same process. This remains a follow-up observation for 1.2.2. Exclude
+credentials, device codes and identifying details.
 
 ## 1.2.2 dashboard scaling
 

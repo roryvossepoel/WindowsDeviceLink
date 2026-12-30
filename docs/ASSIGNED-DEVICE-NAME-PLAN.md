@@ -289,7 +289,13 @@ existing transient-error retry logic; this is not permission to repeat a mutatio
 
 ## Live evidence
 
-The detailed record is in [TESTING.md](../TESTING.md#assigned-device-name-source-candidate-validation).
+On 2026-12-30 the [clear tests](../TESTING.md#122-clear-an-assigned-name)
+confirmed the portal request and verified clearing on a pre-associated device
+in Direct and Backend mode. Cancelling in the Backend dashboard preserved
+the original name. Confirming cleared the name and preserved the association.
+
+The [earlier naming tests](../TESTING.md#assigned-device-name-source-candidate-validation)
+cover setting and replacing a name.
 
 | Test on 2026-12-10 | Recorded outcome |
 | --- | --- |

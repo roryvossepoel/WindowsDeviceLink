@@ -256,6 +256,10 @@ The literal-name input follows the module's conservative validation.
 Expanding policy templates and renaming an enrolled device remain outside this
 operation's scope.
 
+The [1.2.2 Backend test](../TESTING.md#122-clear-an-assigned-name) verified
+cancellation and confirmed clearing on a pre-associated device. A separate
+read confirmed a known empty assignment on the same record.
+
 The automated runtime suite executes these Function routes with simulated HTTP,
 including the certificate and client-secret profiles. On 2026-12-10, runtime candidate
 `76cb86e` passed a focused live app-authenticated check after redeployment: the Backend

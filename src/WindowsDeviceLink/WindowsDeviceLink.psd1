@@ -42,9 +42,10 @@
             LicenseUri = 'https://github.com/roryvossepoel/WindowsDeviceLink/blob/main/LICENSE'
             ProjectUri = 'https://github.com/roryvossepoel/WindowsDeviceLink'
             IconUri    = 'https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/docs/images/windowsdevicelink-gallery.png'
-            Prerelease = 'dpilab4'
+            Prerelease = 'dpilab5'
             ReleaseNotes = @'
-WindowsDeviceLink 1.2.2-dpilab4 (private preview)
+WindowsDeviceLink 1.2.2-dpilab5 (private preview)
+- Fit Copy and Clear to their measured height and keep both buttons clear of the activity log.
 - Match the status bar to the row text and reserve space for progress without changing the footer height.
 - Fit the six row headings to their measured height while preserving the description baseline.
 - Scale the dashboard, text and controls together on Windows 11 AMD64 and ARM64.

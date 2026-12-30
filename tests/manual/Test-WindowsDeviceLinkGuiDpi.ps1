@@ -132,6 +132,15 @@ try {
         $warning = Test-LayoutControlSize $button "Button '$($button.Text)'"
         if ($warning) { $sizeWarnings.Add($warning) }
     }
+    # These are siblings on the scrolling dashboard, outside the row panels.
+    foreach ($button in @($btnCopyActivity,$btnClearActivity)) {
+        $warning = Test-LayoutOverlap $button $activityCard $button.Text 'Activity log'
+        if ($warning) { $overlaps.Add($warning) }
+        $warning = Test-LayoutOverlap $button $activityTitle $button.Text 'Activity heading'
+        if ($warning) { $overlaps.Add($warning) }
+    }
+    $warning = Test-LayoutOverlap $btnCopyActivity $btnClearActivity 'Copy' 'Clear'
+    if ($warning) { $overlaps.Add($warning) }
     foreach ($entry in $panels.GetEnumerator()) {
         $panel = $entry.Value
         $siblings = @()
@@ -218,6 +227,7 @@ try {
         Dpi = $displayDpi
         Scale = $layoutScale
         SizeChecks = $checked
+        ActivityButtons = "Preferred/actual height px: Copy $($btnCopyActivity.PreferredSize.Height)/$($btnCopyActivity.Height), Clear $($btnClearActivity.PreferredSize.Height)/$($btnClearActivity.Height)"
         StatusBar = "Font $($statusLabel.Font.Size) px, row text $($targetTenantDescription.Font.Size) px, height $($statusBar.Height) px"
         RowHeadings = "Preferred/actual px: $($headingSizes -join ', ')"
         RemoveCloud = "Preferred $($removeSize.Width)x$($removeSize.Height), actual $($btnCloudOffboard.Width)x$($btnCloudOffboard.Height) px"

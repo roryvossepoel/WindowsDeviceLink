@@ -2806,6 +2806,15 @@ public static extern uint GetDpiForSystem();
         foreach ($button in ($allActionButtons + @($btnCopyActivity,$btnClearActivity))) {
             $button.Width = [Math]::Max($button.Width,$button.PreferredSize.Width)
         }
+        # The compact Activity buttons can need one extra pixel at 96 DPI.
+        # Keep them aligned and only move the log if the header runs out of space.
+        $activityButtonHeight = [Math]::Max($btnCopyActivity.Height,$btnClearActivity.Height)
+        $activityButtonHeight = [Math]::Max($activityButtonHeight,$btnCopyActivity.PreferredSize.Height)
+        $activityButtonHeight = [Math]::Max($activityButtonHeight,$btnClearActivity.PreferredSize.Height)
+        $btnCopyActivity.Height = $activityButtonHeight
+        $btnClearActivity.Height = $activityButtonHeight
+        $activityCard.Top = [Math]::Max($activityCard.Top,($activityTitle.Top + $activityButtonHeight + [int]$layoutScale))
+
         $btnAssociateHost.Width = $btnAssociate.Width
         foreach ($card in @($deviceCard,$connectionCard,$associationCard,$cloudCard)) {
             $captionWidth = 0

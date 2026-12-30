@@ -88,6 +88,7 @@ $surfaceHeadings = @(
 )
 $headingChecks = 0
 $statusChecks = 0
+$activityChecks = 0
 # Minimal stand-ins for the real controls and measured text. Deliberately
 # supply wider font metrics than the design for buttons and one caption.
 foreach ($mode in 'Windows','WinPE') {
@@ -134,8 +135,8 @@ foreach ($mode in 'Windows','WinPE') {
         $actionsPanel = @{ Right=982*$layoutScale }
         $btnAssociateHost = @{ Width=96*$layoutScale }
         $btnAssign = @{ Width=94*$layoutScale }
-        $btnClearActivity = @{ Width=72*$layoutScale }
-        $btnCopyActivity = @{ Width=72*$layoutScale }
+        $btnClearActivity = @{ Width=[int](64*$layoutScale); Height=[int](24*$layoutScale) }
+        $btnCopyActivity = @{ Width=[int](64*$layoutScale); Height=[int](24*$layoutScale) }
         $activityTitle = @{ Top=604*$layoutScale }
         $activityCard = @{ Top=[int](630*$layoutScale) }
         $consoleBox = @{ Left=12*$layoutScale }
@@ -161,8 +162,14 @@ foreach ($mode in 'Windows','WinPE') {
         }
         $btnAssociate = @{Width=96*$layoutScale}
         $allActionButtons = $rowTools.Buttons + $rowExport.Buttons + $rowOffboard.Buttons + @($btnAssociate,$btnAssign,$btnSignIn,$btnUpdateName)
-        foreach ($button in ($allActionButtons + @($btnCopyActivity,$btnClearActivity))) {
+        foreach ($button in $allActionButtons) {
             $button.PreferredSize = @{Width=[int](102*$layoutScale)}
+        }
+        # Surface Laptop 3 at 96 DPI needs 64x25 in the 64x24 design box.
+        # At higher scales retain the design height if the font already fits.
+        $wantedHeight = if ($layoutScale -eq 1) { 25 } else { [int](23*$layoutScale) }
+        foreach ($button in @($btnCopyActivity,$btnClearActivity)) {
+            $button.PreferredSize = @{Width=[int](64*$layoutScale); Height=$wantedHeight}
         }
         $minimum = if ($isWinPE) { [int](66*$layoutScale) } else { [int](96*$layoutScale) }
         foreach ($pass in 1,2) {
@@ -186,6 +193,14 @@ foreach ($mode in 'Windows','WinPE') {
                 $headingChecks++
             }
             Resize-GuiLayout
+            foreach ($button in @($btnCopyActivity,$btnClearActivity)) {
+                if ($button.Height -ne [Math]::Max([int](24*$layoutScale),$wantedHeight) -or
+                    $button.Top + $button.Height -ge $activityCard.Top -or
+                    $button.Width -lt $button.PreferredSize.Width -or $activityCard.Top -ne [int](630*$layoutScale)) {
+                    throw "Activity button size or spacing failed in $mode at scale $layoutScale on pass $pass."
+                }
+                $activityChecks++
+            }
             if ($caption.Width -ne $caption.PreferredSize.Width -or $value.Left -le $caption.Width + $deviceCard.Left -or
                 $btnAssociateHost.Width -ne $btnAssociate.Width -or $btnAssign.Left + $btnAssign.Width -ge $btnAssociateHost.Left) {
                 throw "Overlapping caption or action buttons in $mode at scale $layoutScale."
@@ -223,6 +238,20 @@ foreach ($mode in 'Windows','WinPE') {
         if ($content.AutoScroll -or $activityCard.Height -ne ($content.ClientSize.Height - [int](630*$layoutScale) - [int](12*$layoutScale))) {
             throw "Activity did not expand with the window in $mode."
         }
+        # A taller fallback font on only one button must clear the log on both.
+        $btnClearActivity.PreferredSize.Height = [int](29*$layoutScale)
+        $btnCopyActivity.PreferredSize.Width = [int](102*$layoutScale)
+        foreach ($pass in 1,2) {
+            Set-GuiControlMetrics
+            Resize-GuiLayout
+            if ($btnCopyActivity.Height -ne $btnClearActivity.PreferredSize.Height -or
+                $btnClearActivity.Height -ne $btnCopyActivity.Height -or $btnCopyActivity.Width -lt $btnCopyActivity.PreferredSize.Width -or
+                $btnCopyActivity.Left + $btnCopyActivity.Width -ge $btnClearActivity.Left -or
+                $activityCard.Top -ne ($activityTitle.Top + $btnCopyActivity.Height + [int]$layoutScale)) {
+                throw "Activity controls overlap or moved after layout in $mode at scale $layoutScale."
+            }
+            $activityChecks++
+        }
         $content.ClientSize.Height = 610*$layoutScale
         Resize-GuiLayout
         if (-not $content.AutoScroll) { throw "Small window should allow scrolling in $mode." }
@@ -233,4 +262,4 @@ foreach ($mode in 'Windows','WinPE') {
         if ($content.AutoScrollMinSize.Height -ne $scrollHeight) { throw "Scrolling changed the layout in $mode." }
     }
 }
-Write-Host "PASS: $($dpiCases.Count) DPI source cases, $count WinPE and $desktopCount desktop DPI/work-area cases. $headingChecks heading and $statusChecks status height checks. Resize, metrics and scroll checks. GeometryOnly=$GeometryOnly"
+Write-Host "PASS: $($dpiCases.Count) DPI source cases, $count WinPE and $desktopCount desktop DPI/work-area cases. $headingChecks heading, $statusChecks status height and $activityChecks Activity checks. Resize, metrics and scroll checks. GeometryOnly=$GeometryOnly"

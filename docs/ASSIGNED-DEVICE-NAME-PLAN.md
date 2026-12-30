@@ -30,6 +30,38 @@ Registration and naming are separate operations. If a name update fails,
 check the existing tenant record before retrying. The [import research](https://github.com/roryvossepoel/WindowsDeviceLink/issues/95)
 found no documented way to guarantee both changes in one operation.
 
+## Clear an individual assignment
+
+Version **1.2.2** adds an explicit clear operation for
+[issue #104](https://github.com/roryvossepoel/WindowsDeviceLink/issues/104).
+Select the intended association and check its tenant, serial, ID, state and current
+name. In the GUI, erase the verified name and confirm **Clear name**.
+The equivalent standalone command requires an explicit empty string and
+the serial number, even for a pre-association. Preview it first.
+
+```powershell
+Set-WindowsDeviceLinkDeviceName -Method Interactive -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName '' -WhatIf
+```
+
+For an associated record, add `-ExpectedAssociationState Associated` to the
+preview and the actual command. Remove `-WhatIf` only after verifying the
+target. The command prompts by default. Omitted values, nulls and spaces
+are rejected. Avoid converting nullable input to a string in a script.
+Registration, Move and Repair cannot request a clear.
+
+Backend mode additionally requires `ClearAssignedDeviceName`. Only the
+[standalone name endpoint](../function-app/README.md#assigned-device-names)
+accepts `"nameAction":"Clear"` with no `deviceName` key. Older versions can
+still perform existing operations. Direct mode needs no Azure deployment.
+
+The clear sends only `{"displayName":""}` to the Device Association. A fresh
+read of the same record must confirm a present, empty or null `displayName`.
+A known empty assignment returns `Changed=False` without a PATCH. An unknown
+or changed original name blocks a write. If verification fails, refresh
+before deciding whether any further action is necessary. A successful
+clear keeps the policy, association, Windows hostname and managed-device
+name intact. It does not predict the name at the next enrollment.
+
 ## Supported routes
 
 | Entry point | Naming support |
@@ -153,7 +185,7 @@ Get-WindowsDeviceLink | Register-WindowsDeviceLink -Method DeviceCode -TenantId 
 
 ## Backend CLI and upgrade compatibility
 
-For an associated device, use the [1.2.1 Function App ZIP](AZURE-BACKEND.md#deployment-status)
+For an associated device, use the [1.2.1 or later Function App ZIP](AZURE-BACKEND.md#deployment-status)
 and verify that the authenticated catalog advertises both naming capabilities.
 Updating the module alone does not upgrade the Function. Direct mode needs
 no Function deployment.
@@ -189,7 +221,7 @@ must implement the same capability and verified-result contract to support namin
 
 In the [GUI](GUI.md#assign-a-device-name), Direct mode requires sign-in; Backend mode
 loads its catalog using the API credential. Let the cloud lookup finish before entering
-a name. Blank input leaves the assignment unchanged. **Apply name** targets only an
+a name. Blank registration input leaves the assignment unchanged. **Apply name** targets only an
 eligible record in the selected tenant. For a Backend Move or Repair, the name applies
 to the verified target pre-association after the existing lifecycle operation.
 
@@ -236,9 +268,9 @@ or substitute policy-template tokens.
 
 The [Intune field test](../TESTING.md#intune-assigned-name-field) showed that
 the portal accepted hyphens at either end and allowed the operator to clear
-an assignment. WindowsDeviceLink keeps its stricter validation. Blank input
-never requests a clear. A known empty assignment in a cloud lookup does not
-identify the Graph operation used to clear it.
+an assignment. WindowsDeviceLink keeps its stricter validation for replacement
+names. The [portal request](../TESTING.md#122-clear-an-assigned-name) established
+the payload for clearing an assignment.
 
 Inspect `Success`, `Status`, `RetrySafe` and `AssignedDeviceName` on the standalone
 result. A matching existing name is a verified no-op with `Changed=False`.
@@ -310,8 +342,8 @@ remains applicable to its tested route. This run adds no fresh OOBE, Backend Mov
 Repair or Webhook live claim.
 
 The module verifies the assigned name in Graph. Windows applies naming policy
-in OOBE. The module does not rename managed devices, set a name in the initial
-import or [clear a name](https://github.com/roryvossepoel/WindowsDeviceLink/issues/104).
+in OOBE. The module does not rename managed devices or set a name in the
+initial import. Clearing requires the standalone name operation.
 The 2026-12-10 tests did not cover Interactive sign-in or naming in ARM64 WinPE.
 The separate [ARM64 WinPE lab](../TESTING.md#arm64-winpe-lab-and-oobe-naming)
 used Direct mode with DeviceCode. Existing DeviceCode GUI responsiveness/log-copy

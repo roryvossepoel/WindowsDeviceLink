@@ -9,6 +9,9 @@ function Show-WindowsDeviceLink {
     The GUI focuses on inspecting Device Association state, onboarding, and offboarding.
     Lifecycle actions share the same implementations as the WindowsDeviceLink CLI.
 
+    To remove an individual Autopilot assignment, erase the verified name, choose
+    Clear name and confirm. This keeps the current Windows and Intune device names.
+
     Run from an elevated Windows PowerShell session. In Direct Interactive or DeviceCode mode,
     Reset local is available without sign-in or a cloud check after explicit
     confirmation. It changes local DeviceLink firmware only, not cloud registration.
@@ -806,7 +809,7 @@ public static extern uint GetDpiForSystem();
     $assignedNameInput.Size = [System.Drawing.Size]::new(220,28)
     $assignedNameInput.Enabled = $false
     $assignedNameRow.Controls.Add($assignedNameInput)
-    $toolTip.SetToolTip($assignedNameInput,'The verified cloud name is shown when known. Edit it to request a new name. An empty value never clears an assigned name.')
+    $toolTip.SetToolTip($assignedNameInput,'Edit the assigned name or erase it and confirm Clear name. A blank registration field leaves the assignment unchanged.')
 
     $btnUpdateName = New-Object System.Windows.Forms.Button
     $btnUpdateName.Text = 'Apply name'
@@ -880,9 +883,15 @@ public static extern uint GetDpiForSystem();
         # another tenant is selected, do not copy the source tenant's name.
         $sameScope = $identified -and (-not $selectedTenant -or
             [string]$cloud.TenantId -ieq [string]$selectedTenant)
-        $nameKnown = $sameScope -and $cloud.AssignedDeviceNameKnown -eq $true -and
+        $nameKnown = $sameScope -and $cloud.AssignedDeviceNameKnown -is [bool] -and $cloud.AssignedDeviceNameKnown -and
+            $cloud.PSObject.Properties.Name -contains 'AssignedDeviceName' -and
             ($null -eq $cloud.AssignedDeviceName -or $cloud.AssignedDeviceName -is [string])
         $name = if ($nameKnown) { [string]$cloud.AssignedDeviceName } else { '' }
+        # A pending deletion is specific to the name the operator erased.
+        if ($script:WdlGuiNameDraftDirty -and $assignedNameInput.Text -ceq '' -and
+            (-not $nameKnown -or -not [string]::Equals($script:WdlGuiNameBaseline,$name,[StringComparison]::Ordinal))) {
+            $DiscardDraft = $true
+        }
         $script:WdlGuiNameBaseline = $name
         $script:WdlGuiNameBaselineKnown = [bool]$nameKnown
 
@@ -898,6 +907,7 @@ public static extern uint GetDpiForSystem();
 
     function Test-GuiAssignedNameChanged {
         $requestedName = [string]$assignedNameInput.Text
+        if ($requestedName.Length -eq 0) { return (Get-GuiAssignedNameAvailability).CanClear }
         if ([string]::IsNullOrWhiteSpace($requestedName)) { return $false }
         $cloud = $script:WdlGuiCloudStatus
         if (-not $cloud -or $cloud.CloudChecked -ne $true -or
@@ -1271,8 +1281,11 @@ public static extern uint GetDpiForSystem();
 
         & $ScriptBlock 6>&1 | ForEach-Object {
             if ($_ -is [System.Management.Automation.InformationRecord]) {
-                if ($_.Tags -contains 'WindowsDeviceLinkInteractiveRetry') {
-                    Set-GuiStatus 'Intune returned HTTP 401. Signing in again once...'
+                if ($_.Tags -contains 'WindowsDeviceLinkWamRefresh') {
+                    Set-GuiStatus 'Intune returned HTTP 401. Checking the WAM session...'
+                }
+                elseif ($_.Tags -contains 'WindowsDeviceLinkInteractiveRetry') {
+                    Set-GuiStatus 'Intune returned HTTP 401. Reconnecting once...'
                 }
                 $message = [string]$_.MessageData
                 if (-not [string]::IsNullOrWhiteSpace($message)) {
@@ -1387,6 +1400,20 @@ public static extern uint GetDpiForSystem();
         $canEnter = $namingReady -and
             ($cloudKnownAbsent -or $eligibleExisting -or $nameAfterMove -or $nameAfterRepair)
         $canApply = $namingReady -and $eligibleExisting
+        # An empty field is actionable only after a deliberate edit of the same
+        # verified assignment. Never turn a registration draft into a deletion.
+        $nameKnown = $cloud -and $cloud.AssignedDeviceNameKnown -is [bool] -and $cloud.AssignedDeviceNameKnown -and
+            $cloud.PSObject.Properties.Name -contains 'AssignedDeviceName' -and
+            ($null -eq $cloud.AssignedDeviceName -or $cloud.AssignedDeviceName -is [string])
+        $clearRequested = $canApply -and $nameKnown -and $script:WdlGuiNameBaselineKnown -and
+            $script:WdlGuiNameDraftDirty -and -not $script:WdlGuiNameFieldUpdating -and
+            $assignedNameInput.Text -is [string] -and $assignedNameInput.Text.Length -eq 0 -and
+            -not [string]::IsNullOrWhiteSpace($cloud.AssignedDeviceName) -and
+            [string]::Equals($script:WdlGuiNameBaseline,$cloud.AssignedDeviceName,[StringComparison]::Ordinal) -and
+            ($cloud.AssociationId -as [guid]) -notin @($null,[guid]::Empty) -and
+            ($cloud.TenantId -as [guid]) -notin @($null,[guid]::Empty) -and
+            $script:WdlGuiNameContextKey -ieq ('{0}/{1}/{2}/{3}' -f $cloud.TenantId,$cloud.AssociationId,$cloud.SerialNumber,$cloudState)
+        $canClear = $clearRequested -and (-not $backendMode -or 'ClearAssignedDeviceName' -in @($backendCapabilities))
         $description = if (-not $backendNamesSupported) {
             'Update the Function App to enable assigned device names.'
         } elseif (-not $tenantReady) {
@@ -1405,18 +1432,28 @@ public static extern uint GetDpiForSystem();
             'Update the Function App to edit an associated device name.'
         } elseif ($sameTenant -and -not $eligibleExisting) {
             'Read-only. Refresh cloud and verify the association in Intune.'
+        } elseif ($clearRequested -and -not $canClear) {
+            'Update the Function App to clear the assigned name. You can still enter a replacement.'
         } elseif ($sameTenant) {
-            $assigned = if (-not $cloud.AssignedDeviceNameKnown) { 'Unknown' } elseif ([string]::IsNullOrEmpty([string]$cloud.AssignedDeviceName)) { 'Not assigned' } else { [string]$cloud.AssignedDeviceName }
+            $assigned = if (-not $nameKnown) { 'Unknown' } elseif ([string]::IsNullOrEmpty([string]$cloud.AssignedDeviceName)) { 'Not assigned' } else { [string]$cloud.AssignedDeviceName }
             $enrolled = if ([string]::IsNullOrEmpty([string]$cloud.ManagedDeviceName)) { 'No name reported' } else { [string]$cloud.ManagedDeviceName }
             "Assigned: $assigned | Enrolled: $enrolled | Next enrollment only"
         } else { 'Cloud name is not verified for the selected tenant.' }
-        [pscustomobject]@{ CanEnter=[bool]$canEnter; CanApply=[bool]$canApply; ApplyOnly=[bool]$eligibleAssociated; Description=$description }
+        [pscustomobject]@{
+            CanEnter=[bool]$canEnter; CanApply=[bool]$canApply; ApplyOnly=[bool]$eligibleAssociated
+            ClearRequested=[bool]$clearRequested; CanClear=[bool]$canClear; Description=$description
+        }
     }
 
     function Get-GuiRequestedDeviceName {
         param([switch]$ForNameUpdate)
         $requestedName = [string]$assignedNameInput.Text
-        if ($requestedName.Length -eq 0) { return '' }
+        if ($requestedName.Length -eq 0) {
+            if (-not $ForNameUpdate -and (Get-GuiAssignedNameAvailability).ClearRequested) {
+                throw 'Clear the assigned name separately or discard the edit before another action.'
+            }
+            return ''
+        }
 
         # A displayed, unchanged cloud assignment is informational, not an
         # explicit request to PATCH the existing record during another action.
@@ -1512,6 +1549,7 @@ public static extern uint GetDpiForSystem();
 
         $nameAvailability = Get-GuiAssignedNameAvailability
         $assignedNameInput.Enabled = $nameAvailability.CanEnter
+        $btnUpdateName.Text = if ($nameAvailability.ClearRequested) { 'Clear name' } else { 'Apply name' }
         $btnUpdateName.Enabled = $nameAvailability.CanApply -and (Test-GuiAssignedNameChanged)
         $assignedNameDescription.Text = $nameAvailability.Description
         $toolTip.SetToolTip($assignedNameDescription,$assignedNameDescription.Text)
@@ -2113,9 +2151,11 @@ public static extern uint GetDpiForSystem();
         $cloud = $script:WdlGuiCloudStatus
         try { $requestedName = Get-GuiRequestedDeviceName -ForNameUpdate }
         catch { Show-GuiError $_.Exception.Message; return }
-        if ([string]::IsNullOrEmpty($requestedName)) { return }
+        $availability = Get-GuiAssignedNameAvailability
+        $clearAssignment = $availability.CanClear
+        if ([string]::IsNullOrEmpty($requestedName) -and -not $clearAssignment) { return }
         $effectiveTenant = if (Get-SelectedTenantId) { Get-SelectedTenantId } else { [string]$script:WdlGuiSessionTenantId }
-        if (-not (Get-GuiAssignedNameAvailability).CanApply -or -not $cloud -or $cloud.AssociationPresent -ne $true -or
+        if (-not $availability.CanApply -or -not $cloud -or $cloud.AssociationPresent -ne $true -or
             -not $effectiveTenant -or [string]$cloud.TenantId -ine $effectiveTenant -or
             -not $cloud.AssociationId -or [string]::IsNullOrWhiteSpace([string]$cloud.SerialNumber)) {
             Show-GuiError 'Refresh cloud state for the selected tenant before updating the assigned name.'
@@ -2125,8 +2165,15 @@ public static extern uint GetDpiForSystem();
         $expectedId = [string]$cloud.AssociationId
         $expectedSerial = [string]$cloud.SerialNumber
         $stateLabel = if ($expectedState -eq 'associated') { 'associated' } else { 'pre-associated' }
-        $prompt = "Assign '$requestedName' to the $stateLabel device '$expectedSerial' in tenant ${effectiveTenant}?`n`nOnly the Autopilot assigned name for the next enrollment will change. This keeps the association and does not rename the current Intune device or PC."
-        if (-not (Confirm-GuiAction -Title 'Update assigned device name' -Message $prompt -DefaultNo)) { return }
+        $title = 'Update assigned device name'
+        $prompt = "Assign '$requestedName' to the $stateLabel device '$expectedSerial' in tenant ${effectiveTenant}?"
+        if ($clearAssignment) {
+            $expectedName = $script:WdlGuiNameBaseline
+            $title = 'Clear assigned device name'
+            $prompt = "Clear '$expectedName' from the $stateLabel device '$expectedSerial' in tenant ${effectiveTenant}?"
+        }
+        $prompt += "`n`nOnly the Autopilot assigned name for the next enrollment will change. This keeps the association and does not rename the current Intune device or PC."
+        if (-not (Confirm-GuiAction -Title $title -Message $prompt -DefaultNo)) { return }
         Set-GuiBusy -Busy $true -StatusText 'Updating assigned device name...'
         try {
             $parameters = if ($backendMode) { Get-GuiBackendParameters } else { Get-GuiAuthParameters }
@@ -2138,6 +2185,10 @@ public static extern uint GetDpiForSystem();
             $parameters.AssociationId = [guid]$expectedId
             $parameters.SerialNumber = $expectedSerial
             $parameters.DeviceName = $requestedName
+            if ($clearAssignment) {
+                $parameters.ClearAssignment = $true
+                $parameters.ExpectedAssignedDeviceName = $expectedName
+            }
             $parameters.Confirm = $false
             $commandText = if ($backendMode) { "Set-WindowsDeviceLinkDeviceName -BackendUri <configured> -TargetTenantId $effectiveTenant" } else { "Set-WindowsDeviceLinkDeviceName -Method $Method" }
             $commandText += " -AssociationId $expectedId -DeviceName '$requestedName'"
@@ -2145,6 +2196,7 @@ public static extern uint GetDpiForSystem();
                 $parameters.ExpectedAssociationState = 'Associated'
                 $commandText += ' -ExpectedAssociationState Associated -SerialNumber <current device>'
             }
+            elseif ($clearAssignment) { $commandText += ' -SerialNumber <current device>' }
             Write-GuiConsole -Message $commandText -Command
             $results = @(Invoke-GuiInformationCommand -ScriptBlock { Set-WindowsDeviceLinkDeviceNameCore @parameters })
             $result = $results | Select-Object -Last 1
@@ -2161,6 +2213,8 @@ public static extern uint GetDpiForSystem();
                 throw 'The subsequent cloud lookup did not confirm the same eligible device and association. Verify in Intune before retrying.'
             }
             if ($verifiedCloud.AssignedDeviceNameKnown -isnot [bool] -or -not $verifiedCloud.AssignedDeviceNameKnown -or
+                $verifiedCloud.PSObject.Properties.Name -notcontains 'AssignedDeviceName' -or
+                ($null -ne $verifiedCloud.AssignedDeviceName -and $verifiedCloud.AssignedDeviceName -isnot [string]) -or
                 -not [string]::Equals([string]$verifiedCloud.AssignedDeviceName,$requestedName,[StringComparison]::Ordinal)) {
                 throw 'The subsequent cloud lookup did not confirm the requested assigned name.'
             }

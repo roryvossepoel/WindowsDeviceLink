@@ -17,6 +17,8 @@ $names = @(
     'Update-GuiAssignedNameDraft',
     'Sync-GuiAssignedNameInput',
     'Test-GuiAssignedNameChanged',
+    'Set-GuiCapabilities',
+    'Test-GuiLocalResetAvailable',
     'Get-GuiAssignedNameAvailability',
     'Get-GuiRequestedDeviceName'
 )
@@ -245,4 +247,61 @@ Sync-GuiAssignedNameInput
 Assert-True ($assignedNameInput.Text -ceq 'CLOUD-PC-001' -and -not $script:WdlGuiNameDraftDirty -and
     -not (Test-GuiAssignedNameChanged)) 'An existing association inherited the name intended for a new registration.'
 Write-Host 'PASS: discovering an associated device discards a pending new-registration name'
+
+# Exercise the button text and capability gate with the actual GUI handlers.
+foreach ($control in @('btnRefresh','btnSignIn','btnOnline','btnExport','btnAssign','btnAssociate',
+    'btnCloudOffboard','btnLocalOffboard','btnFullOffboard','btnUpdateName','assignedNameDescription')) {
+    Set-Variable -Name $control -Value @{}
+}
+$toolTip=[pscustomobject]@{}
+$toolTip | Add-Member ScriptMethod SetToolTip { param($Control,$Message) }
+Set-OperatorName ''
+Set-GuiCapabilities
+Assert-True ($btnUpdateName.Text -eq 'Clear name' -and -not $btnUpdateName.Enabled -and
+    $assignedNameDescription.Text -like '*Update the Function App*') 'An older backend did not explain why Clear name was blocked.'
+Set-OperatorName 'REPLACEMENT'
+Set-GuiCapabilities
+Assert-True ($btnUpdateName.Text -eq 'Apply name' -and $btnUpdateName.Enabled) 'An older backend lost the ability to replace names.'
+$backendCapabilities+='ClearAssignedDeviceName'
+Set-OperatorName ''
+Set-GuiCapabilities
+Assert-True ($btnUpdateName.Text -eq 'Clear name' -and $btnUpdateName.Enabled) 'Erasing a verified assignment should allow a confirmed clear.'
+Set-OperatorName '   '
+Set-GuiCapabilities
+Assert-True (-not $btnUpdateName.Enabled -and $btnUpdateName.Text -eq 'Apply name') 'Whitespace enabled a name mutation.'
+Set-OperatorName ''
+$script:WdlGuiCloudStatus.AssignedDeviceName='REPLACED'
+Assert-True (-not (Test-GuiAssignedNameChanged)) 'A stale blank edit targeted an unseen name.'
+Sync-GuiAssignedNameInput
+Set-GuiCapabilities
+Assert-True ($assignedNameInput.Text -eq 'REPLACED' -and -not $btnUpdateName.Enabled) 'A remote replacement retained a pending deletion.'
+Set-OperatorName ''
+$script:WdlGuiCloudStatus.SerialNumber='DIFFERENT-SERIAL'
+Assert-True (-not (Test-GuiAssignedNameChanged)) 'An edited blank field moved to a different device.'
+$script:WdlGuiCloudStatus.SerialNumber='SYNTHETIC-SERIAL'
+$script:WdlGuiCloudStatus=$null
+Sync-GuiAssignedNameInput
+$script:WdlGuiCloudStatus=New-TestCloud -Name 'REPLACED'
+Sync-GuiAssignedNameInput
+Assert-True ($assignedNameInput.Text -eq 'REPLACED' -and -not (Test-GuiAssignedNameChanged)) 'An unsuccessful lookup left a pending deletion.'
+$backendMode=$false
+$usesInteractiveUserAuthentication=$true
+Set-OperatorName ''
+Set-GuiCapabilities
+Assert-True ($btnUpdateName.Enabled -and $btnUpdateName.Text -eq 'Clear name') 'Direct clear did not activate after an explicit edit.'
+foreach ($case in 'Empty','Null','Unknown','Missing','WrongType','Whitespace') {
+    $script:WdlGuiCloudStatus=New-TestCloud -Name ''
+    switch ($case) {
+        Null { $script:WdlGuiCloudStatus.AssignedDeviceName=$null }
+        Unknown { $script:WdlGuiCloudStatus.AssignedDeviceNameKnown=$false }
+        Missing { $script:WdlGuiCloudStatus.PSObject.Properties.Remove('AssignedDeviceName') }
+        WrongType { $script:WdlGuiCloudStatus.AssignedDeviceNameKnown='true'; $script:WdlGuiCloudStatus.AssignedDeviceName='DO-NOT-CLEAR' }
+        Whitespace { $script:WdlGuiCloudStatus.AssignedDeviceName='   ' }
+    }
+    Sync-GuiAssignedNameInput -DiscardDraft
+    Set-OperatorName ''
+    Set-GuiCapabilities
+    Assert-True (-not $btnUpdateName.Enabled -and $btnUpdateName.Text -eq 'Apply name') "$case cloud assignment enabled Clear name."
+}
+Write-Host 'PASS: clear requires a deliberate empty edit of the same known name and backend support'
 Write-Host 'PASS: assigned-name GUI prefill and Apply-name decision regression completed without cloud or firmware changes.'

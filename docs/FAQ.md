@@ -260,17 +260,24 @@ In 1.2.1 and later, select **Refresh cloud**, verify the tenant and
 association, edit **Assigned device name** and select **Apply name**.
 The change targets the next enrollment, even if the device is already enrolled.
 The existing Intune managed-device name and Windows hostname stay unchanged.
-Leaving the field blank never clears an assignment. [Issue #104](https://github.com/roryvossepoel/WindowsDeviceLink/issues/104)
-tracks explicit clearing.
 
 The [standalone command](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices)
-requires `-ExpectedAssociationState Associated` and `-SerialNumber` for this
-operation. In Backend mode, the [Function App](AZURE-BACKEND.md#individual-assigned-names)
+requires `-ExpectedAssociationState Associated` and `-SerialNumber` for associated
+devices. In Backend mode, the [Function App](AZURE-BACKEND.md#individual-assigned-names)
 must advertise both naming capabilities.
 
 Version `1.2.0` can read an assignment after association. Its **Apply name**
 button is limited to pre-associated records. In the [Surface test](../TESTING.md#assigned-name-after-association),
 Intune saved the change while the device was **Associated** and **Not enrolled**.
+
+## Can I remove an assigned device name?
+
+Starting with 1.2.2, [clear a verified assignment](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment)
+by erasing the name and confirming **Clear name**. For the standalone command,
+supply `-DeviceName ''` and `-SerialNumber`. Backend mode also requires
+`ClearAssignedDeviceName`. A blank registration field leaves the name alone.
+The association and policy stay in place. A template may apply at the next
+enrollment. Verify the actual name separately in OOBE.
 
 <a id="i-already-have-a-preassociation-and-want-to-complete-the-local-association"></a>
 

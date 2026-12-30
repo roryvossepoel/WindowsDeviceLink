@@ -3,7 +3,9 @@
 ## Changes after 1.2.1
 
 [1.2.2](1.2.2.md) improves dashboard scaling on Windows 11 AMD64 and ARM64.
-Existing 1.2.1 Function Apps can stay in place. See the
+It adds an explicit clear action for assigned names and WAM refresh for
+Interactive lookup failures. The 1.2.1 Function App supports existing
+operations. Backend clearing requires the 1.2.2 Function package. See the
 [validation checklist](../VALIDATION-CHECKLIST.md#122-dashboard-scaling)
 and the [release archive](../README.md#release-status).
 

@@ -328,6 +328,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           .\tests\Interactive-Lookup-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
+          .\tests\Wam-Refresh-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
           .\tests\Gui-Interactive-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
           .\tests\DeviceCode-Streaming-Validation.ps1 -ModulePath $env:WDL_MODULE_PATH
 

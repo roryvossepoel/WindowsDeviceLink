@@ -85,6 +85,9 @@ function Get-WindowsDeviceLinkStatusCore {
             AssociationError=$null
         }
     }
+    if ($signIn) {
+        Write-Information 'Checking WAM' -Tags WindowsDeviceLinkWamRefresh -InformationAction Continue
+    }
     Write-Information 'Retrying once' -Tags WindowsDeviceLinkInteractiveRetry -InformationAction Continue
     if ($failed) {
         return [pscustomobject]@{CloudChecked=$true; AssociationState='Unknown'; AssociationPresent=$null; AssociationError='HTTP 401 after one new Interactive sign-in'}
@@ -106,7 +109,8 @@ foreach ($signIn in @($true,$false)) {
             Invoke-GuiOnline
             $expected = if ($failed) { 'Cloud lookup failed' } else { 'Cloud lookup completed' }
         }
-        if ($script:lookups -ne 1 -or @($script:statuses -like '*401*').Count -ne 1 -or
+        if ($script:lookups -ne 1 -or @($script:statuses -like '*401*Reconnecting once*').Count -ne 1 -or
+            @($script:statuses -like '*401*Checking the WAM session*').Count -ne [int]$signIn -or
             $script:statuses[-1] -ne $expected -or $script:WdlGuiBusy -or -not $btnOnline.Enabled -or
             -not $script:WdlGuiSessionAuthenticated -or $script:WdlGuiSessionTenantId -ne $context.TenantId -or
             $script:WdlGuiSessionAccountName -ne $context.Account) {

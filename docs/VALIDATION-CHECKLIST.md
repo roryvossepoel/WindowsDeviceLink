@@ -5,6 +5,20 @@
 Reviewed on 2026-12-30. See the [validation record](../TESTING.md) for
 artifacts, hashes, test environments and earlier versions.
 
+## 1.2.2 clear an assigned name
+
+- [x] Record the [Intune request and status](../TESTING.md#122-clear-an-assigned-name) without identifiers.
+- [x] Exercise Direct and Backend clearing with mocked Graph, including missing and stale values.
+- [x] Clear a pre-associated name in Direct mode. Confirm the empty result in Intune and the GUI and verify the same association.
+- [ ] Verify cancellation on a live lab record without changing its name.
+- [ ] Verify clearing on a separate test backend advertising `ClearAssignedDeviceName`.
+
+## 1.2.2 Interactive recovery
+
+- [x] Verify that the standalone refresh restores real Intune reads for the same operator.
+- [x] Verify a simulated 401 with live WAM renewal and a successful follow-up GET in the same process.
+- [ ] Confirm [automatic recovery](../TESTING.md#122-interactive-recovery) from a real Interactive 401 before publication.
+
 ## 1.2.2 dashboard scaling
 
 The [release notes](releases/1.2.2.md) describe the module upgrade. See the
@@ -13,7 +27,7 @@ The [release notes](releases/1.2.2.md) describe the module upgrade. See the
 - [x] Check live Backend state and the status bar on Windows 11 ARM64 at 150% (`dpilab4`).
 - [x] Recheck **Copy** and **Clear** on Windows 11 AMD64 at 100% (`dpilab5`). Both offline layouts reported zero findings.
 - [x] Exercise Windows and WinPE sizing, scrolling and substituted font metrics in automated tests.
-- [x] Prepare version 1.2.2 with an empty prerelease field and keep the tested dashboard code unchanged.
+- [x] Prepare version 1.2.2 with an empty prerelease field and retain the tested scaling behavior.
 
 Before publication, verify all three Module CI jobs and the staged packages
 for the exact [candidate](https://github.com/roryvossepoel/WindowsDeviceLink/pull/106).

@@ -74,7 +74,7 @@ Review the [assignment modes](TENANT-ASSIGNMENT-MODES.md) before a move.
 | `Set-WindowsDeviceLinkTenant` | Direct checks one tenant and creates a missing pre-association when eligible. Backend searches the catalog and can create, retain, move or explicitly repair a record. |
 | `Initialize-WindowsDeviceLink` | Register a verified `LocalOnly` device. Add `-Associate` to complete on Windows 11. The initializer blocks implicit tenant moves. |
 | `Register-WindowsDeviceLink` | Pipe in a DeviceLink object to create a pre-association through Direct sign-in or `-Method Webhook`. |
-| `Set-WindowsDeviceLinkDeviceName` | Supply the tenant and association ID. The default is `Preassociated`. Backend always requires the serial number. For an [associated device](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices) in 1.2.1 or later, supply `-ExpectedAssociationState Associated` and `-SerialNumber` in either mode. This sets the name for the next enrollment only. |
+| `Set-WindowsDeviceLinkDeviceName` | Supply the tenant and association ID. The default is `Preassociated`. Backend always requires the serial number. For an [associated device](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices), supply `-ExpectedAssociationState Associated` and `-SerialNumber` in either mode. The [clear action in 1.2.2](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment) accepts `-DeviceName ''` with `-SerialNumber` to remove the individual assignment for the next enrollment. |
 | `Complete-WindowsDeviceLinkAssociation` | On supported Windows 11, complete an existing pre-association and verify the local firmware and JWT. In [WinPE](WINPE-WORKFLOW.md), leave completion to Windows during OOBE. |
 
 > [!WARNING]

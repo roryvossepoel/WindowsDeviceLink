@@ -14,7 +14,8 @@ If setup fails, start with [troubleshooting](#troubleshooting).
 > [1.2.1 module](https://www.powershellgallery.com/packages/WindowsDeviceLink/1.2.1).
 
 Direct mode needs only the module. The 1.2.2 dashboard works with the existing
-1.2.1 Function App. For assigned-name updates after association, the
+1.2.1 Function App. To clear an assigned name through Backend mode, deploy
+the 1.2.2 Function package and verify `ClearAssignedDeviceName`. The
 [compatibility guide](BACKEND-CONFIGURATION.md#module-and-function-version-compatibility)
 lists the required capabilities.
 

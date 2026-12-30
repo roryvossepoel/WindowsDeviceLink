@@ -45,10 +45,13 @@
             Prerelease = ''
             ReleaseNotes = @'
 WindowsDeviceLink 1.2.2
+- On HTTP 401 during an Interactive association lookup, try to refresh the verified WAM session and retain the sign-in record for the one-time Graph reconnect.
+- Clear an individual assignment with Clear name or Set-WindowsDeviceLinkDeviceName -DeviceName '' and the device serial number.
+- Backend clearing requires ClearAssignedDeviceName. Direct mode uses the association only.
 - Scale the dashboard to the opening monitor on Windows 11 AMD64 and ARM64.
 - Use Show-WindowsDeviceLink -ScalePercent 150 to request a specific scale on Windows 11 (100-300).
 - Fit the row headings, action buttons and status text to the available space. Keep the status bar visible while scrolling.
-- Existing commands and authentication keep their defaults. No Function App update is needed for this change.
+- Existing backends continue to support their original operations.
 '@
             RequireLicenseAcceptance = $false
         }

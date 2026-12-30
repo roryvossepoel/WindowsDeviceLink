@@ -92,6 +92,89 @@ Assert-True ($transport.Result.Success -and -not $transport.Failed.Success -and 
 Assert-True (-not $transport.Failed.Message.Contains($key)) 'Backend name transport leaked its API key.'
 Write-Host 'PASS: name-only payload, transport failure and secret redaction'
 
+# Test the transport independently of the catalog, including the GUI's original name guard.
+$clearChecks=& $module {
+    param($Tenant,$Association,$Key)
+    $script:NamePosts=0
+    $call=@{
+        BackendUri='https://example.test/api/devicelink'; BackendApiKey=$Key; TargetTenantId=$Tenant
+        AssociationId=$Association; SerialNumber='TEST-SERIAL'; DeviceName=''; ClearAssignment=$true
+        ExpectedAssignedDeviceName='DEVICE-010'
+        RequestScript={
+            param($Uri,$Headers,$Body,$Timeout)
+            $script:NamePosts++
+            $request=$Body | ConvertFrom-Json
+            if ($request.schemaVersion -ne 1 -or $request.requestType -cne 'DeviceLinkAssignedName' -or
+                $request.nameAction -cne 'Clear' -or $request.expectedAssignedDeviceName -cne 'DEVICE-010' -or
+                $request.PSObject.Properties['deviceName'] -or $request.PSObject.Properties['expectedAssociationState']) {
+                throw 'Incorrect pre-associated clear request.'
+            }
+            $name=[pscustomobject]@{
+                success=$true; changed=$true; status='Verified'; tenantId=$request.targetTenantId
+                associationId=$request.associationId; serialNumber=$request.serialNumber; associationState='preassociated'
+                requestedDeviceName=''; previousAssignedDeviceName='DEVICE-010'; nameAction='Clear'
+                assignedDeviceName=''; assignedDeviceNameKnown=$true
+            }
+            $outer=[pscustomobject]@{
+                success=$true; changed=$true; status='Verified'; requestId=$Headers['X-WindowsDeviceLink-RequestId']
+                nameUpdateSucceeded=$true; nameUpdateResult=$name; requestedDeviceName=''
+                assignedDeviceName=''; assignedDeviceNameKnown=$true
+            }
+            switch ($script:NameScenario) {
+                ExplicitNull { $name.assignedDeviceName=$null; $outer.assignedDeviceName=$null }
+                NoOp { $name.changed=$false; $outer.changed=$false; $name.previousAssignedDeviceName=$null }
+                Stale { $name.previousAssignedDeviceName='DEVICE-011' }
+                MissingName { $name.PSObject.Properties.Remove('assignedDeviceName') }
+                MissingOuterName { $outer.PSObject.Properties.Remove('assignedDeviceName') }
+                NotCleared { $name.assignedDeviceName='DEVICE-010' }
+                MissingRequested { $name.PSObject.Properties.Remove('requestedDeviceName') }
+                NullRequested { $outer.requestedDeviceName=$null }
+                MissingAction { $name.PSObject.Properties.Remove('nameAction') }
+                MissingState { $name.PSObject.Properties.Remove('associationState') }
+                MalformedName { $name.assignedDeviceName=@() }
+                Whitespace { $name.assignedDeviceName=' ' }
+                Unknown { $name.assignedDeviceNameKnown=$false }
+                WrongState { $name.associationState='associated' }
+                WrongRequest { $outer.requestId='another-request' }
+                WrongIdentity { $name.serialNumber='ANOTHER-SERIAL' }
+                Failure {
+                    $outer.success=$false; $outer.nameUpdateSucceeded=$false; $name.success=$false
+                    $name.message="HTTP 500 Bearer $($Headers['X-WindowsDeviceLink-Key'])"
+                }
+                Timeout { throw 'Timeout during clear.' }
+            }
+            $outer
+        }
+    }
+    foreach ($invalid in @(
+        @{DeviceName=$null}, @{DeviceName=' '}, @{DeviceName='OTHER-PC'}, @{DeviceName=@('')},
+        @{ClearAssignment=$false}, @{ExpectedAssignedDeviceName=' '}, @{ExpectedAssignedDeviceName=$null}
+    )) {
+        $argsForTest=$call.Clone()
+        foreach ($field in $invalid.Keys) { $argsForTest[$field]=$invalid[$field] }
+        $failed=$false
+        try { $null=Invoke-WindowsDeviceLinkBackendName @argsForTest } catch { $failed=$true }
+        if (-not $failed -or $script:NamePosts) { throw 'Invalid clear was not blocked before transport.' }
+    }
+    foreach ($scenario in @('Verified','ExplicitNull','NoOp','Stale','MissingName','MissingOuterName','NotCleared','MissingRequested','NullRequested','MissingAction','MissingState','MalformedName','Whitespace','Unknown','WrongState','WrongRequest','WrongIdentity','Failure','Timeout')) {
+        $script:NameScenario=$scenario
+        $script:NamePosts=0
+        $result=Invoke-WindowsDeviceLinkBackendName @call
+        [pscustomobject]@{Scenario=$scenario;Result=$result;Posts=$script:NamePosts}
+    }
+} $tenant $association $key
+foreach ($check in $clearChecks) {
+    $result=$check.Result
+    $scenario=$check.Scenario
+    $verified=$scenario -in @('Verified','ExplicitNull','NoOp')
+    Assert-True ($check.Posts -eq 1 -and $result.Success -eq $verified -and $result.RetrySafe -eq $verified) "$scenario returned incorrect clear proof or repeated a write. $($result.Message)"
+    Assert-True ($result.Changed -eq ($verified -and $scenario -ne 'NoOp') -and -not $result.Message.Contains($key)) "$scenario reported the wrong change or leaked a key."
+    if ($verified) {
+        Assert-True ($result.AssignedDeviceNameKnown -and [string]::IsNullOrEmpty($result.AssignedDeviceName) -and $result.RequestedDeviceName -ceq '') "$scenario lacks explicit clear evidence."
+    }
+}
+Write-Host 'PASS: Backend clear requires explicit intent, a matching original name and unambiguous empty read-back'
+
 foreach ($scenario in @('Verified','WhatIf','OldBackend')) {
     $module=Import-TestModule
     & $module {
@@ -134,6 +217,7 @@ $module=Import-TestModule
             $capabilities=@('TenantCatalog','MultitenantLookup','Reconcile','Offboarding')
             if ($script:NameScenario -ne 'MissingBase') { $capabilities+='AssignedDeviceName' }
             if ($script:NameScenario -ne 'Legacy') { $capabilities+='AssociatedDeviceName' }
+            if ($script:NameScenario -in @('Clear','ClearPreview')) { $capabilities+='ClearAssignedDeviceName' }
             return [pscustomobject]@{
                 success=$true;apiVersion='1.0';minimumModuleVersion='1.0.0';capabilities=$capabilities
                 tenantCount=1;tenants=@([pscustomobject]@{tenantId=$script:NameTenant;name='Test'})
@@ -153,12 +237,24 @@ $module=Import-TestModule
         }
         if ($Method -eq 'POST' -and $Uri.AbsolutePath -eq '/api/devicelink/name') {
             $script:NameBody=$Body | ConvertFrom-Json
+            if ($script:NameBody.nameAction -ceq 'Clear') {
+                $record.assignedDeviceName=$null
+                $record | Add-Member -NotePropertyMembers @{success=$true;changed=$true;status='Verified';requestedDeviceName='';nameAction='Clear';previousAssignedDeviceName='DEVICE-010'}
+                return [pscustomobject]@{
+                    success=$true;nameUpdateSucceeded=$true;requestId=$Headers['X-WindowsDeviceLink-RequestId'];nameUpdateResult=$record
+                    requestedDeviceName='';assignedDeviceName=$null;assignedDeviceNameKnown=$true;changed=$true;status='Verified'
+                }
+            }
             $record | Add-Member -NotePropertyMembers @{success=$true;changed=$true;status='Verified';requestedDeviceName='DEVICE-010'}
             return [pscustomobject]@{success=$true;nameUpdateSucceeded=$true;requestId=$Headers['X-WindowsDeviceLink-RequestId'];nameUpdateResult=$record}
         }
         if ($Method -eq 'GET' -and $Uri.PathAndQuery -eq '/api/devicelink/lookup?serialNumber=TEST-SERIAL') {
             $record | Add-Member -NotePropertyMembers @{managedDeviceId=$null;managedDeviceName=$null;enrolledDateTime=$null}
             switch ($script:NameScenario) {
+                MissingName { $record.PSObject.Properties.Remove('assignedDeviceName') }
+                ExplicitNull { $record.assignedDeviceName=$null }
+                ExplicitEmpty { $record.assignedDeviceName='' }
+                InvalidName { $record.assignedDeviceName=@() }
                 MissingId   { $record.PSObject.Properties.Remove('managedDeviceId') }
                 MissingDate { $record.PSObject.Properties.Remove('enrolledDateTime') }
                 Enrolled    {
@@ -199,6 +295,35 @@ foreach ($scenario in @('Verified','Legacy','MissingBase','MissingState','WrongS
     }
 }
 Write-Host 'PASS: associated name opt-in, catalog capability and verified Backend proof'
+
+foreach ($scenario in @('MissingName','ExplicitNull','ExplicitEmpty','InvalidName')) {
+    $status=& $module {
+        param($Scenario,$Key)
+        $script:NameScenario=$Scenario
+        Get-WindowsDeviceLinkBackendStatus -BackendUri 'https://example.test/api/devicelink' -BackendApiKey $Key
+    } $scenario $key
+    Assert-True (-not $status.AssociationError -and $status.AssignedDeviceNameKnown -eq ($scenario -in @('ExplicitNull','ExplicitEmpty'))) "$scenario confused absent or invalid evidence with a clear."
+}
+Write-Host 'PASS: Backend status distinguishes an explicit empty assignment from absent or malformed data'
+
+$clearParameters=$associatedParameters.Clone()
+$clearParameters.DeviceName=''
+foreach ($scenario in @('Clear','ClearPreview','NoClearCapability')) {
+    & $module { param($Scenario) $script:NameScenario=$Scenario; $script:NameCalls=@(); $script:NameBody=$null } $scenario
+    $failure=$null; $result=$null
+    try { $result=Set-WindowsDeviceLinkDeviceName @clearParameters -WhatIf:($scenario -eq 'ClearPreview') -Confirm:$false } catch { $failure=$_.Exception.Message }
+    $calls=& $module { $script:NameCalls -join ', ' }
+    if ($scenario -eq 'Clear') {
+        $request=& $module { $script:NameBody }
+        Assert-True (-not $failure -and $calls -eq 'GET /api/devicelink/tenants, POST /api/devicelink/name' -and $result.Success -and $result.Changed) "Clear failed: $failure $($result.Message)"
+        Assert-True ($request.nameAction -ceq 'Clear' -and $request.expectedAssociationState -ceq 'associated' -and -not $request.PSObject.Properties['deviceName'] -and -not $request.PSObject.Properties['expectedAssignedDeviceName']) 'Clear must never send an implicit or replacement name.'
+    } else {
+        Assert-True ($calls -eq 'GET /api/devicelink/tenants') "$scenario attempted a mutation."
+        if ($scenario -eq 'ClearPreview') { Assert-True (-not $failure -and $result.Status -eq 'Skipped') "Preview failed: $failure" }
+        else { Assert-True ($failure -match 'ClearAssignedDeviceName') 'A version without ClearAssignedDeviceName must block the clear.' }
+    }
+}
+Write-Host 'PASS: Backend clear supports preview and rejects a backend without the clear capability'
 
 foreach ($scenario in @('Eligible','Legacy','MissingBase','MissingFlag','FalseFlag','StringFlag','MissingId','MissingDate','Enrolled')) {
     $status=& $module {

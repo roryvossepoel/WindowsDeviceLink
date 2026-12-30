@@ -11,7 +11,8 @@ Function package released with `1.1.0` additionally advertises optional `Assigne
 requesting a name must verify that capability before a lifecycle mutation. The
 1.2.1 Function also advertises `AssociatedDeviceName` for explicitly requested
 name updates after association, including on enrolled devices. Clients fail closed
-when the version or required capabilities do not match.
+when the version or required capabilities do not match. The 1.2.2 Function package
+adds `ClearAssignedDeviceName` for explicitly removing an individual assignment.
 
 ## Endpoint
 
@@ -183,7 +184,7 @@ schema v1 headers, the API key, and this body shape:
 ```
 
 To change the assigned name on an **associated** device, including one already
-enrolled, use the [1.2.1 Function ZIP](#deployment-package). Verify both
+enrolled, use the [1.2.1 or later Function ZIP](#deployment-package). Verify both
 `AssignedDeviceName` and `AssociatedDeviceName` in the authenticated tenant
 catalog and add `"expectedAssociationState": "associated"`
 to this standalone request. Omitting the field or specifying `"preassociated"`
@@ -201,8 +202,43 @@ single `displayName` PATCH rechecks eligibility. An exact read-back is required 
 success is returned. A matching existing name is a verified no-op. Transport or
 read-back failures produce an unverified outcome without a repeated PATCH.
 
+### Clear the individual name in 1.2.2
+
+Use the standalone `POST /api/devicelink/name` endpoint. Check the same naming
+capabilities as for a replacement and additionally require `ClearAssignedDeviceName`.
+Remove the `deviceName` key entirely and supply `"nameAction": "Clear"`. For example,
+the following request checks the operator's last seen name on an associated device.
+
+```json
+{
+  "schemaVersion": 1,
+  "requestType": "DeviceLinkAssignedName",
+  "requestId": "<request-id>",
+  "targetTenantId": "<tenant-id>",
+  "associationId": "<association-id>",
+  "serialNumber": "<serial-number>",
+  "expectedAssociationState": "associated",
+  "nameAction": "Clear",
+  "expectedAssignedDeviceName": "EXAMPLE-PC-003"
+}
+```
+
+The optional `expectedAssignedDeviceName` must match the existing name exactly
+before a write. If the assignment is already empty, the operation succeeds
+without a write. An unknown or changed assignment blocks the write. The
+Function sends only `{"displayName":""}` to the association in Microsoft Graph
+beta. It verifies the result with a fresh GET that must explicitly return
+`displayName` as an empty string or null. A missing property leaves the
+outcome unverified. A verified result includes `nameUpdateResult.nameAction`
+set to `Clear`, a known empty assignment and the verified association state.
+The existing managed device, hostname and device preparation policy stay intact.
+Any policy naming template may apply at a future enrollment.
+
+### Naming during registration
+
 Preassociate and reconcile requests accept the same optional **top-level** `deviceName`.
-Their naming step still requires a pre-associated target.
+Their naming step still requires a pre-associated target. Both endpoints reject
+`nameAction` and `expectedAssignedDeviceName` before making lifecycle changes.
 The name is validated before any lifecycle mutation and applied after the target
 association is verified. This includes New, same-tenant Update, Move and Repair.
 The Graph import body remains unchanged. Requests without `deviceName` retain their
@@ -217,8 +253,8 @@ combined operations report both `associationSucceeded` and `nameUpdateSucceeded`
 Lookup results expose `assignedDeviceName` and `assignedDeviceNameKnown` separately
 from `managedDeviceName`. Missing or malformed assigned-name data remains unknown.
 The literal-name input follows the module's conservative validation.
-Clearing a name, expanding policy templates and renaming an enrolled device
-are outside this operation's scope.
+Expanding policy templates and renaming an enrolled device remain outside this
+operation's scope.
 
 The automated runtime suite executes these Function routes with simulated HTTP,
 including the certificate and client-secret profiles. On 2026-12-10, runtime candidate

@@ -197,6 +197,10 @@ The Function writes only the Device Association `displayName` for the next
 enrollment. The current Intune managed-device name and Windows hostname remain
 unchanged. Direct mode needs no Azure deployment.
 
+The [clear action in 1.2.2](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment)
+requires the additional `ClearAssignedDeviceName` capability only for clearing
+an assignment through the backend. Use the 1.2.2 Function package to add this capability.
+
 The Function verifies the requested name separately after registration or Move.
 An unverified name does not delete the created association or repeat the lifecycle.
 Clients inspect the structured success/name result before local completion. See the

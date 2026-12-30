@@ -252,12 +252,21 @@ In Direct mode, **Sign in** and **Refresh cloud** both read the Intune Device
 Association. The same lookup runs in `Get-WindowsDeviceLinkAssociation` and
 `Get-WindowsDeviceLinkStatus -Online` with `-Method Interactive`.
 
-If the GET returns HTTP 401 and WindowsDeviceLink can verify the delegated
-Interactive session, it disconnects the Graph session in this PowerShell
-process and starts Interactive sign-in again. **Choose the same account** if
-prompted. WindowsDeviceLink checks that the tenant, account, client ID and
-Graph environment still match before retrying only the failed GET. It allows
-one such retry per lookup, even when the results span multiple pages.
+If the GET returns HTTP 401, WindowsDeviceLink verifies the original delegated
+Interactive session. Starting in **1.2.2**, it first tries to refresh
+the signed-in WAM account when the default Graph client is using the Global
+cloud and the operator's home tenant. This requires an existing `User.Read`
+grant to check the operator with `/me`. No additional scope is requested.
+**WAM session refreshed** in Activity confirms the broker step. Check that the
+cloud lookup also succeeds.
+
+After successful broker refresh, WindowsDeviceLink reconnects without first
+disconnecting, so the SDK can reuse its sign-in record. If silent refresh is
+unavailable, it disconnects the process session and attempts one ordinary
+Interactive sign-in. **Choose the same account** if prompted. It checks
+the tenant, account, client and Graph environment again before retrying only
+the failed GET. A detected identity mismatch stops recovery. There is one
+retry per lookup across all pages.
 
 HTTP 403 and unverifiable sessions do not trigger recovery. WindowsDeviceLink
 never repeats a write, switches to DeviceCode automatically, changes WAM
@@ -303,7 +312,8 @@ in both Direct and Backend modes. See the
    Check **Assigned** and the Activity result. Successful naming leaves the verified
    name visible in the input and disables **Apply name** until it changes.
 
-A cloud refresh does not overwrite an unfinished edit. Failed or unknown lookups
+A cloud refresh preserves normal edits to the same record. A pending clear
+is discarded if the verified name changes or becomes unknown. Failed or unknown lookups
 disable name updates; previously displayed cloud values are not treated as verified.
 Changing the target tenant discards the old draft, and changing the underlying
 association ID also prevents a draft from being applied to the wrong record.
@@ -318,7 +328,15 @@ include this new field behavior.
 separately reported managed-device name. **No name reported** does not establish that
 Windows has completed enrollment or that its current name matches the assignment.
 
-Blank input leaves an existing assignment unchanged. In `1.2.0`, **Apply name**
+In **1.2.2**, erase the verified name of an existing
+association to change **Apply name** to **Clear name**. Select the button
+and check the serial number, tenant and name in the confirmation. **No**
+cancels. After confirmation, check **Assigned: Not assigned** and verify
+that **Enrolled** is unchanged. Clearing the activity log is unrelated.
+Backend mode requires the additional `ClearAssignedDeviceName` capability.
+See [clear an individual assignment](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment).
+
+A blank registration field leaves the assignment unchanged. In `1.2.0`, **Apply name**
 requires an eligible `preassociated` record without a managed-device link in the
 selected tenant. During a Backend Move, the input applies to the new target
 pre-association. **Apply name** cannot write to the source tenant.

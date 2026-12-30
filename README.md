@@ -19,7 +19,9 @@ assign a computer name and verify the result.
 
 > [!NOTE]
 > [Version 1.2.2](docs/releases/1.2.2.md) scales the dashboard to the opening monitor on Windows 11 AMD64 and ARM64.
-> The status bar stays visible on short screens. An existing 1.2.1 Function App needs no update.
+> The status bar stays visible on short screens. Existing features work with a 1.2.1 Function App.
+> [Clear an individual assigned name](docs/ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment) in Direct mode or with a backend advertising `ClearAssignedDeviceName`.
+> Interactive lookups can [refresh the WAM session](docs/GUI.md#http-401-after-interactive-sign-in) after HTTP 401.
 
 ## Quick start
 

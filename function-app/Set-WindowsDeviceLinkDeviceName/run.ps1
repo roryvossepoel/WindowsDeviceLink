@@ -62,10 +62,29 @@ try {
         }
         $expectedState=$body.expectedAssociationState
     }
-    Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $body.deviceName
+    # A missing, null or blank literal name must never imply permission to clear.
+    $hasExpectedName=Test-WindowsDeviceLinkBackendRecordProperty -Record $body -Name 'expectedAssignedDeviceName'
+    if (Test-WindowsDeviceLinkBackendRecordProperty -Record $body -Name 'nameAction') {
+        if ($body.nameAction -isnot [string] -or $body.nameAction -cne 'Clear' -or
+            (Test-WindowsDeviceLinkBackendRecordProperty -Record $body -Name 'deviceName')) {
+            throw 'Invalid or conflicting name action.'
+        }
+        $nameParameters=@{ Clear=$true }
+        if ($hasExpectedName) {
+            if ($body.expectedAssignedDeviceName -isnot [string] -or [string]::IsNullOrWhiteSpace($body.expectedAssignedDeviceName)) {
+                throw 'Expected an existing assigned name.'
+            }
+            $nameParameters.ExpectedAssignedDeviceName=$body.expectedAssignedDeviceName
+        }
+    }
+    else {
+        if ($hasExpectedName) { throw 'expectedAssignedDeviceName is reserved for clearing a name.' }
+        Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $body.deviceName
+        $nameParameters=@{ DeviceName=$body.deviceName }
+    }
 }
 catch {
-    Write-JsonResponse -StatusCode 400 -Body @{ success=$false; requestId=$requestId; error='InvalidRequest'; message='Supply a matching request ID, target tenant, association, serial number and supported literal name. Optional expectedAssociationState must be preassociated or associated.' }
+    Write-JsonResponse -StatusCode 400 -Body @{ success=$false; requestId=$requestId; error='InvalidRequest'; message='Supply a matching request ID, target tenant, association, serial number and either a supported literal deviceName or nameAction Clear. Optional expectedAssociationState must be preassociated or associated.' }
     return
 }
 try { $allowed=@(Get-WindowsDeviceLinkAllowedTenants) }
@@ -78,7 +97,7 @@ if ($tenantId.ToString() -notin $allowed) {
     return
 }
 try {
-    $result=Set-WindowsDeviceLinkBackendAssignedName -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -DeviceName ([string]$body.deviceName) -ExpectedAssociationState $expectedState
+    $result=Set-WindowsDeviceLinkBackendAssignedName -TenantId $tenantId -AssociationId $associationId -SerialNumber $serialNumber -ExpectedAssociationState $expectedState @nameParameters
     Write-JsonResponse -StatusCode 200 -Body @{
         success=[bool]$result.success
         requestId=$requestId
@@ -86,7 +105,7 @@ try {
         targetTenantId=$tenantId.ToString()
         associationId=$associationId.ToString()
         serialNumber=$serialNumber
-        requestedDeviceName=[string]$body.deviceName
+        requestedDeviceName=$result.requestedDeviceName
         assignedDeviceName=$result.assignedDeviceName
         assignedDeviceNameKnown=[bool]$result.assignedDeviceNameKnown
         changed=[bool]$result.changed

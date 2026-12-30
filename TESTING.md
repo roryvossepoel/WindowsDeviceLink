@@ -3,10 +3,51 @@
 Last updated on 2026-12-30. See the [validation checklist](docs/VALIDATION-CHECKLIST.md)
 for release checks. Each result applies to the tested artifact and environment.
 
+## 1.2.2 clear an assigned name
+
+On 2026-12-30 the operator captured Intune saving an empty individual
+assignment on an associated ARM64 Surface. The portal sent
+`PATCH /beta/deviceManagement/tenantAssociatedDevices/{associationId}`
+with only `{"displayName":""}` and received HTTP 200.
+
+On a Surface Laptop 3, the operator used `1.2.2-clearlab1` in Direct mode
+with DeviceCode to set a test name on a pre-associated device. After the
+operator erased the name and confirmed **Clear name**, Intune showed an
+empty assignment. The dashboard reported **Not assigned**. A later Interactive
+lookup showed the same pre-association ID, a known assignment with no name
+and unchanged local firmware state (2/4). No enrollment was performed.
+
+Offline tests cover both association states, missing and stale values,
+known empty results, WhatIf, backend capability checks and ambiguous writes.
+A live clear through a Function App remains unverified. For the procedure,
+see [clear an individual assignment](docs/ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment).
+
+## 1.2.2 Interactive recovery
+
+On the same Windows 11 AMD64 device, Interactive lookups returned HTTP 401
+while DeviceCode returned HTTP 200. This was reproduced outside the module.
+A standalone WAM refresh restored access for the same operator. In a new
+process, the enrollment and association reads both returned 200. The GUI
+then read the existing association. The cause of the initial refusal is
+unconfirmed.
+
+Both WAM previews exercised the module recovery path after a successful
+initial read by simulating a 401 locally. WAM renewal and the subsequent
+Intune GET were real. The first preview required two sign-ins. With
+`wamlab2`, the broker refreshed the session, the account matched and the GET
+returned 200 with no prompts. The second preview retained the SDK sign-in
+record. A silent sign-in can still depend on the session and tenant policy.
+
+A live 401 followed by a successful automatic retry in the same process
+remains unverified. A normal 200 or locally simulated 401 cannot establish
+that result. Record the initial HTTP status, recovery message and final
+status. Exclude credentials, device codes and identifying details.
+
 ## 1.2.2 dashboard scaling
 
-The [1.2.2 update](docs/releases/1.2.2.md) retains the dashboard code from
-`1.2.2-dpilab5`. The release manifest removes the preview suffix.
+The [1.2.2 update](docs/releases/1.2.2.md) retains the scaling changes from
+`1.2.2-dpilab5`. The combined candidate includes the naming and authentication
+changes above and has an empty prerelease field.
 
 | Date | Windows 11 device and build | Mode and display | Observation |
 |---|---|---|---|

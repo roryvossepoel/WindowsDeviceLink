@@ -53,6 +53,8 @@ For [updates after association](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices)
 modules from 1.2.1 onward also check for `AssociatedDeviceName` in the authenticated
 catalog. Module 1.2.2 works with an existing 1.2.1 Function App. An older
 Function with only `AssignedDeviceName` can still update pre-associated devices.
+The [clear action in 1.2.2](ASSIGNED-DEVICE-NAME-PLAN.md#clear-an-individual-assignment)
+also checks for `ClearAssignedDeviceName` before clearing. It adds no settings.
 
 ## Shared multitenant application
 

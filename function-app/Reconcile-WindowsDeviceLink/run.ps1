@@ -102,6 +102,10 @@ try {
     if (-not $body.device) { throw 'device is required.' }
     if ([string]::IsNullOrWhiteSpace([string]$body.device.serialNumber)) { throw 'device.serialNumber is required.' }
     if ([string]::IsNullOrWhiteSpace([string]$body.device.deviceLink)) { throw 'device.deviceLink is required.' }
+    if ((Test-WindowsDeviceLinkBackendRecordProperty -Record $body -Name 'nameAction') -or
+        (Test-WindowsDeviceLinkBackendRecordProperty -Record $body -Name 'expectedAssignedDeviceName')) {
+        throw 'Clear requests require the standalone name endpoint.'
+    }
     $nameRequested = Test-WindowsDeviceLinkBackendRecordProperty -Record $body -Name 'deviceName'
     if ($nameRequested) { Assert-WindowsDeviceLinkBackendDeviceName -DeviceName $body.deviceName }
 }

@@ -283,7 +283,7 @@ function Invoke-NamingGraphMock {
     }
     if ($Method -eq 'PATCH') {
         $payload=$Body | ConvertFrom-Json
-        Assert-True (@($payload.PSObject.Properties).Count -eq 1 -and [string]$payload.displayName -ceq $global:wdlBackendTest_requestedName) 'Name PATCH must contain only the exact displayName.'
+        Assert-True (@($payload.PSObject.Properties).Count -eq 1 -and $payload.displayName -is [string] -and $payload.displayName -ceq $global:wdlBackendTest_requestedName) 'Name PATCH must contain only the exact displayName string.'
         $global:wdlBackendTest_namingPatchCount++
         if ($scenario -match '^naming-patch(400|403|404|429|500|504)$') {
             Throw-UpstreamTestError ([int]$Matches[1]) '{"error":{"code":"UnknownError","message":"DO-NOT-EXPOSE-UPSTREAM-BODY"}}'
@@ -314,6 +314,9 @@ function Invoke-NamingGraphMock {
         'naming-missing-managed' { $copy.PSObject.Properties.Remove('managedDeviceId') }
         'naming-race-id' { if ($race) { $copy.id='99999999-9999-9999-9999-999999999999' } }
         'naming-race-serial' { if ($race) { $copy.serialNumber='ANOTHER-DEVICE' } }
+        'naming-race-name' { if ($race) { $copy.displayName='A-NEW-ASSIGNMENT' } }
+        'naming-race-missing' { if ($race) { $copy.PSObject.Properties.Remove('displayName') } }
+        'naming-race-empty' { if ($race) { $copy.displayName='' } }
         'naming-race-state' { if ($race) { $copy.associationState='associated' } }
         'naming-race-managed' { if ($race) { $copy.managedDeviceId='99999999-9999-9999-9999-999999999999' } }
         'naming-race-enrolled' { if ($race) { $copy.enrolledDateTime='2026-01-01T10:00:00Z' } }
@@ -324,6 +327,9 @@ function Invoke-NamingGraphMock {
         'naming-postread-mismatch' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.displayName='UNEXPECTED-NAME' } }
         'naming-postread-missing' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.PSObject.Properties.Remove('displayName') } }
         'naming-postread-malformed' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.displayName=12345 } }
+        'naming-postread-null' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.displayName=$null } }
+        'naming-postread-whitespace' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.displayName=' ' } }
+        'naming-postread-serial' { if ($global:wdlBackendTest_namingPatchCount -gt 0) { $copy.serialNumber='ANOTHER-DEVICE' } }
     }
     $copy
 }
@@ -339,6 +345,7 @@ function Invoke-NamingTest {
         [hashtable]$RecordOverrides=@{},
         [string[]]$OmitRecordFields=@(),
         [switch]$OmitName,
+        [switch]$JsonBody,
         [switch]$RepairExistingAssociation,
         [string]$ApiKey='synthetic-api-key',
         [hashtable]$BodyOverrides=@{},
@@ -392,6 +399,7 @@ function Invoke-NamingTest {
     $headers=@{ 'X-WindowsDeviceLink-Key'=$ApiKey; 'X-WindowsDeviceLink-Schema'='1'; 'X-WindowsDeviceLink-RequestId'=$requestId }
     foreach ($key in $HeaderOverrides.Keys) { $headers[$key]=$HeaderOverrides[$key] }
     $request=[pscustomobject]@{ Headers=$headers; Body=$body; Query=@{ serialNumber=$global:wdlBackendTest_serial } }
+    if ($JsonBody) { $request.Body=($body | ConvertTo-Json -Depth 6 -Compress) }
     $relative=if ($FunctionName -eq 'Name') { 'Set-WindowsDeviceLinkDeviceName/run.ps1' } else { "$FunctionName-WindowsDeviceLink/run.ps1" }
     $logs=& (Join-Path $global:wdlBackendTest_stageRoot $relative) -Request $request -TriggerMetadata @{} *>&1
     Assert-True ($null -ne $global:wdlBackendTest_response) "$FunctionName / $Scenario produced no response."
@@ -469,6 +477,7 @@ try {
     Assert-True ($tenantBody.apiVersion -eq '1.0' -and $tenantBody.minimumModuleVersion -eq '0.10.0') 'Tenant catalog did not return the expected compatibility contract.'
     Assert-True (@($tenantBody.capabilities).Count -ge 5 -and 'Reconcile' -in @($tenantBody.capabilities) -and 'Offboarding' -in @($tenantBody.capabilities) -and 'AssignedDeviceName' -in @($tenantBody.capabilities)) 'Tenant catalog did not advertise required capabilities.'
     Assert-True ('AssociatedDeviceName' -in @($tenantBody.capabilities)) 'Tenant catalog did not advertise associated name changes.'
+    Assert-True ('ClearAssignedDeviceName' -in @($tenantBody.capabilities)) 'Tenant catalog did not advertise explicit name clearing.'
     Assert-True (@($tenantBody.tenants | Where-Object name -eq 'Tenant A').Count -eq 1) 'Tenant catalog lost its friendly-name mapping.'
     Assert-True (-not $tenantBody.tenants[0].PSObject.Properties['authenticationProfile']) 'Tenant catalog exposed an internal authentication profile.'
     Assert-True (-not (($tenantLogs | Out-String) + $global:wdlBackendTest_response.Body).Contains('synthetic-api-key')) 'Tenant catalog leaked the API key.'
@@ -663,6 +672,68 @@ try {
     $result=Invoke-NamingTest -Associated -Scenario naming-noop -BodyOverrides $optIn -RecordOverrides $enrolledFields
     Assert-True ($result.Body.success -and $result.Body.nameUpdateResult.canUpdateAssociatedName -and -not $result.Body.changed -and $result.PatchCount -eq 0) 'Matching associated name must remain a verified no-op.'
     Write-Host 'PASS: associated device naming before and after enrollment, preserved enrollment details and no managed device rename'
+
+    # The standalone Function request omits deviceName. Its only Graph write must set displayName to "".
+    $clear=@{ OmitName=$true; DeviceName=''; BodyOverrides=@{nameAction='Clear'} }
+    $clearAssociated=@{
+        OmitName=$true; DeviceName=''; Associated=$true; RecordOverrides=$enrolledFields; JsonBody=$true
+        BodyOverrides=@{nameAction='Clear';expectedAssociationState='associated';expectedAssignedDeviceName='OLD-NAME'}
+    }
+    foreach ($case in @($clear,$clearAssociated)) {
+        $state=if ($case.Associated) { 'associated' } else { 'preassociated' }
+        foreach ($scenario in @('naming-success','naming-postread-null')) {
+            $result=Invoke-NamingTest @case -Scenario $scenario
+            $verified=$result.Body.nameUpdateResult
+            Assert-True ($result.StatusCode -eq 200 -and $result.Body.nameUpdateSucceeded -and $verified.nameAction -ceq 'Clear' -and $verified.associationState -ceq $state -and $verified.previousAssignedDeviceName -ceq 'OLD-NAME') "Clear lacks target or action evidence for $state."
+            foreach ($proof in @($result.Body,$verified)) {
+                Assert-True ($proof.success -and $proof.changed -and $proof.status -ceq 'Verified' -and $proof.requestedDeviceName -is [string] -and $proof.requestedDeviceName -ceq '') 'Clear requires an explicit requested empty string.'
+                Assert-True ($proof.assignedDeviceNameKnown -is [bool] -and $proof.assignedDeviceNameKnown -and $null -ne $proof.PSObject.Properties['assignedDeviceName'] -and [string]::IsNullOrEmpty($proof.assignedDeviceName)) 'Clear lacks a verified empty name.'
+            }
+            $after=$global:wdlBackendTest_namingState[$global:wdlBackendTest_tenantB]
+            $associationUri="https://graph.microsoft.com/beta/deviceManagement/tenantAssociatedDevices/$($after.id)"
+            $graphCalls=@($global:wdlBackendTest_httpCalls.ToArray() | Where-Object { $_.Uri -like 'https://graph.microsoft.com/*' })
+            Assert-True (($graphCalls.Method -join ',') -eq 'GET,GET,PATCH,GET' -and @($graphCalls | Where-Object Uri -ne $associationUri).Count -eq 0) 'Clear must use only the exact Device Association URI and independently verify the change.'
+            if ($case.Associated) {
+                Assert-True ($verified.canUpdateAssociatedName -and $after.managedDeviceId -eq $enrolledFields.managedDeviceId -and $after.managedDeviceName -ceq $enrolledFields.managedDeviceName -and $after.enrolledDateTime -eq $enrolledFields.enrolledDateTime) 'Clear must leave enrollment details untouched.'
+            }
+        }
+    }
+    foreach ($empty in @($null,'')) {
+        $result=Invoke-NamingTest @clear -RecordOverrides @{displayName=$empty}
+        Assert-True ($result.Body.success -and -not $result.Body.changed -and $result.Body.assignedDeviceNameKnown -and $result.NameReadCount -eq 1 -and $result.PatchCount -eq 0) 'Already empty assignments require no mutation.'
+    }
+    $result=Invoke-NamingTest @clearAssociated -Scenario naming-race-empty
+    Assert-True ($result.Body.success -and -not $result.Body.changed -and $result.Body.nameUpdateResult.associationState -ceq 'associated' -and $result.NameReadCount -eq 2 -and $result.PatchCount -eq 0) 'An assignment cleared concurrently must become a verified no-op.'
+    Write-Host 'PASS: explicit Clear for pre-associated and enrolled devices, empty-string PATCH, independent reads and no-op'
+
+    foreach ($invalid in @(
+        @{}, @{nameAction=$null}, @{nameAction=1}, @{nameAction='clear'}, @{nameAction='Clear '}, @{nameAction=@('Clear')},
+        @{nameAction='Clear';deviceName='NEW-NAME'}, @{nameAction='Clear';deviceName=''}, @{nameAction='Clear';deviceName=$null},
+        @{nameAction='Clear';expectedAssignedDeviceName=$null}, @{nameAction='Clear';expectedAssignedDeviceName=' '},
+        @{nameAction='Clear';expectedAssignedDeviceName=1}, @{expectedAssignedDeviceName='OLD-NAME';deviceName='NEW-NAME'}
+    )) {
+        $result=Invoke-NamingTest -OmitName -BodyOverrides $invalid
+        Assert-True ($result.StatusCode -eq 400 -and $global:wdlBackendTest_httpCalls.Count -eq 0) 'Unknown, ambiguous or malformed clear requests must fail before outbound HTTP.'
+    }
+    foreach ($route in @('Register','Reconcile')) {
+        $result=Invoke-NamingTest @clear -FunctionName $route -Existing Other
+        Assert-True ($result.StatusCode -eq 400 -and $global:wdlBackendTest_httpCalls.Count -eq 0) "$route must refuse Clear before lifecycle changes."
+    }
+    foreach ($badName in @(' ',123,$false,@('OLD-NAME'))) {
+        $result=Invoke-NamingTest @clear -RecordOverrides @{displayName=$badName}
+        Assert-True (-not $result.Body.success -and $result.PatchCount -eq 0) 'Malformed initial names cannot authorize Clear.'
+    }
+    $result=Invoke-NamingTest -OmitName -BodyOverrides @{nameAction='Clear';expectedAssignedDeviceName='old-name'}
+    Assert-True (-not $result.Body.success -and $result.PatchCount -eq 0) 'Clear must match the exact expected assignment.'
+    foreach ($scenario in @('naming-initial-missing','naming-associated','naming-race-name','naming-race-missing','naming-race-serial','naming-race-state','naming-wrong-tenant','naming-race-id')) {
+        $result=Invoke-NamingTest @clear -Scenario $scenario
+        Assert-True (-not $result.Body.success -and $result.Body.status -eq 'Blocked' -and $result.PatchCount -eq 0) "Clear must block $scenario before PATCH."
+    }
+    foreach ($scenario in @('naming-committed500','naming-patch403','naming-postread503','naming-postread-missing','naming-postread-malformed','naming-postread-whitespace','naming-postread-serial','naming-postread-mismatch','naming-postread-preassociated')) {
+        $result=Invoke-NamingTest @clearAssociated -Scenario $scenario
+        Assert-True (-not $result.Body.success -and $result.Body.status -eq 'Unverified' -and -not $result.Body.retrySafe -and $result.PatchCount -eq 1 -and $result.DeleteCount -eq 0 -and $result.ImportCount -eq 0) "Clear must report $scenario without retrying a mutation."
+    }
+    Write-Host 'PASS: Clear rejects malformed and stale requests and requires fresh, explicit read-back evidence'
 
     foreach ($case in @(
         @{OmitRecordFields='associationState'}, @{RecordOverrides=@{associationState='pendingRemoval'}}, @{RecordOverrides=@{associationState=@('associated')}}

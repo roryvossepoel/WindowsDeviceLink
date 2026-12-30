@@ -186,9 +186,9 @@ If the capability is missing, update the Function code. Named operations
 stop before changing state on an incompatible backend. A configured
 `defaultTenantId` lets a named Webhook registration use the default tenant.
 
-Version 1.2.1 adds standalone [updates after association](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices),
-including on enrolled devices. Deploy the [matching Function ZIP](#deployment-status)
-to enable this feature in Backend mode. Verify both `AssignedDeviceName` and
+Version 1.2.1 introduced standalone [updates after association](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices),
+including on enrolled devices. The 1.2.2 dashboard works with the existing
+1.2.1 Function App. In Backend mode, verify both `AssignedDeviceName` and
 `AssociatedDeviceName` in the authenticated catalog. If either is missing,
 the module stops before sending the associated name request.
 

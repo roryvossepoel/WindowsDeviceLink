@@ -15,7 +15,7 @@ template configured. The operator stopped before enrollment.
 [Version 1.1.0](releases/1.1.0.md) introduced naming in Direct, Backend and
 Webhook workflows. [1.1.2](releases/1.1.2.md) added dashboard prefill and
 change detection. [1.2.0](releases/1.2.0.md) supports updates on pre-associated
-devices. The staged 1.2.1 module adds standalone updates after association. See
+devices. [Version 1.2.1](releases/1.2.1.md) added standalone updates after association. See
 [issue #84](https://github.com/roryvossepoel/WindowsDeviceLink/issues/84)
 and [PR #85](https://github.com/roryvossepoel/WindowsDeviceLink/pull/85)
 for the implementation history.
@@ -65,7 +65,7 @@ GUI name update using the deployment's configured application identity.
 
 ## Associated devices
 
-With 1.2.1, **Apply name** and `Set-WindowsDeviceLinkDeviceName` work on an
+With 1.2.1 and later, **Apply name** and `Set-WindowsDeviceLinkDeviceName` work on an
 `Associated` record, including a device already enrolled in Intune.
 The action changes only the Autopilot **Assigned device name** for the
 next enrollment. It leaves the
@@ -78,7 +78,7 @@ The standalone command requires `-ExpectedAssociationState Associated` and
 default and its managed-device link check. Registration, Move and Repair
 continue to name only a verified pre-association.
 
-Import the staged 1.2.1 manifest by path in a fresh session. Verify the loaded
+Import the staged module manifest by path in a fresh session. Verify the loaded
 module, then preview **one** route using identifiers from your test environment.
 
 ```powershell
@@ -96,7 +96,7 @@ Set-WindowsDeviceLinkDeviceName -Method Interactive -TenantId $tenantId `
     -ExpectedAssociationState Associated -DeviceName 'EXAMPLE-PC-007' -WhatIf
 ```
 
-**Backend** requires the [matching Function](#backend-cli-and-upgrade-compatibility).
+**Backend** requires a [compatible Function](#backend-cli-and-upgrade-compatibility).
 Check for both `AssignedDeviceName` and `AssociatedDeviceName` in the catalog.
 
 ```powershell

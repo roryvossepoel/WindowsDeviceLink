@@ -323,7 +323,7 @@ requires an eligible `preassociated` record without a managed-device link in the
 selected tenant. During a Backend Move, the input applies to the new target
 pre-association. **Apply name** cannot write to the source tenant.
 
-In 1.2.1, **Apply name** also works on an
+In 1.2.1 and later, **Apply name** also works on an
 [associated device](ASSIGNED-DEVICE-NAME-PLAN.md#associated-devices), including
 one already enrolled. The dashboard shows **Next enrollment only**. Windows and
 the effective policy determine the name applied then.
@@ -346,7 +346,7 @@ type, WAM setting and whether the session includes
 Backend naming requires `AssignedDeviceName` in the Function catalog. Updates
 after association also require `AssociatedDeviceName`. If that capability is
 missing, [upgrade the Function App](AZURE-BACKEND.md#deployment-status) with
-the 1.2.1 ZIP and refresh the catalog. Compatible older backends can still
+the 1.2.1 or later ZIP and refresh the catalog. Compatible older backends can still
 name pre-associations with `AssignedDeviceName` alone. Direct mode uses no Function.
 
 Registration and naming have separate outcomes. If registration or Move succeeds but
@@ -376,10 +376,18 @@ dashboard scrolls while the status bar stays visible. Its text uses the
 same font as the row descriptions. The progress indicator shares the bar
 during an operation. Reopen the dashboard after changing the display scale.
 
-If the Windows host reports a different DPI than expected, add
-`-ScalePercent 150` to `Show-WindowsDeviceLink` to request 150% for this
-window only. A narrow work area can limit the scale. WinPE keeps its own
-automatic sizing. The option leaves Windows display settings unchanged.
+On Windows 11, the dashboard opens on the monitor under the pointer. To
+request a specific scale for one window, use `-ScalePercent` with an integer
+from 100 to 300. For example, to request 150% in Direct mode, run
+
+```powershell
+Show-WindowsDeviceLink -ScalePercent 150
+```
+
+The same parameter works with the Backend connection parameters. A narrow
+work area can limit the scale. Omit the parameter to restore automatic sizing
+on the next launch. WinPE always uses automatic sizing. The option leaves
+Windows display settings unchanged.
 
 The table covers AMD64 WinPE with a compatible runtime. For ARM64 WinPE, use the [WinPE support matrix](WINPE-WORKFLOW.md#support-matrix).
 

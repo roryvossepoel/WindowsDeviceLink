@@ -42,16 +42,13 @@
             LicenseUri = 'https://github.com/roryvossepoel/WindowsDeviceLink/blob/main/LICENSE'
             ProjectUri = 'https://github.com/roryvossepoel/WindowsDeviceLink'
             IconUri    = 'https://raw.githubusercontent.com/roryvossepoel/WindowsDeviceLink/main/docs/images/windowsdevicelink-gallery.png'
-            Prerelease = 'dpilab5'
+            Prerelease = ''
             ReleaseNotes = @'
-WindowsDeviceLink 1.2.2-dpilab5 (private preview)
-- Fit Copy and Clear to their measured height and keep both buttons clear of the activity log.
-- Match the status bar to the row text and reserve space for progress without changing the footer height.
-- Fit the six row headings to their measured height while preserving the description baseline.
-- Scale the dashboard, text and controls together on Windows 11 AMD64 and ARM64.
-- Measure DPI on the window and support an optional Windows-only -ScalePercent override.
-- Fit action labels and allow vertical scrolling on short displays.
-- Uses the existing backend. No Function App update required.
+WindowsDeviceLink 1.2.2
+- Scale the dashboard to the opening monitor on Windows 11 AMD64 and ARM64.
+- Use Show-WindowsDeviceLink -ScalePercent 150 to request a specific scale on Windows 11 (100-300).
+- Fit the row headings, action buttons and status text to the available space. Keep the status bar visible while scrolling.
+- Existing commands and authentication keep their defaults. No Function App update is needed for this change.
 '@
             RequireLicenseAcceptance = $false
         }
